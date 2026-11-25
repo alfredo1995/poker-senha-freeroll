@@ -1,20 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-echo "=== Preparando VM Google Cloud e2-micro para Alerta Freeroll de Poker ==="
+echo "=== Preparando VM Oracle Cloud Always Free para Alerta Freeroll de Poker ==="
 
-if [[ ! -r /etc/os-release ]]; then
-  echo "Não foi possível identificar a distribuição Linux." >&2
-  exit 1
-fi
-
-. /etc/os-release
-if [[ "${ID:-}" != "ubuntu" && "${ID:-}" != "debian" ]]; then
-  echo "Este setup requer Ubuntu ou Debian; sistema detectado: ${ID:-desconhecido}." >&2
-  exit 1
-fi
-
-# 1. Criar swap de 2 GB para reduzir a pressão de memória no e2-micro.
+# 1. Criar swap para reduzir a pressão de memória na VM de 1 GB.
 if ! swapon --show=NAME | grep -Fxq '/swapfile'; then
   if [[ ! -f /swapfile ]]; then
     sudo fallocate -l 2G /swapfile
