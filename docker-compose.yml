@@ -1,0 +1,24 @@
+services:
+  freeroll-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: poker-freeroll-alert
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      - DOTNET_ENVIRONMENT=Production
+      - TZ=America/Sao_Paulo
+    volumes:
+      - ./data:/app/data
+      - ./src/PokerFreerollAlert.Worker/appsettings.json:/app/appsettings.json:ro
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
