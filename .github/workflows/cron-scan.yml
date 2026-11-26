@@ -9,6 +9,7 @@ permissions: {}
 jobs:
   scan:
     name: Call production scan endpoint
+    environment: CRON_SECRET
     runs-on: ubuntu-latest
     timeout-minutes: 4
     env:
