@@ -14,6 +14,9 @@ export const metadata: Metadata = {
     template: "%s | Senha Freeroll de Poker",
   },
   description: pageDescription,
+  verification: {
+    google: "Ydek8cdGbWUKBS03DiOfvS1qKZNMOXevSCsKV5ofZ8A",
+  },
   keywords: [
     "senha freeroll poker",
     "senha de freeroll hoje",
