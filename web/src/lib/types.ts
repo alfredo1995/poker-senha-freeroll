@@ -1,0 +1,52 @@
+export const POKER_ROOMS = [
+  "GGPoker",
+  "ACR",
+  "WPT",
+  "PokerStars",
+  "888poker",
+  "PartyPoker",
+] as const;
+
+export type PokerRoom = (typeof POKER_ROOMS)[number];
+export type PasswordStatus = "available" | "pending" | "none" | "unknown";
+
+export type FreerollTournament = {
+  id: string;
+  room: PokerRoom;
+  name: string;
+  startAt: string;
+  guaranteedUsd: number | null;
+  password: string | null;
+  passwordStatus: PasswordStatus;
+  sourceName: string;
+  sourceUrl: string;
+  updatedAt: string;
+};
+
+export type TournamentRow = {
+  id: string;
+  room: PokerRoom;
+  name: string;
+  start_at: string;
+  guaranteed_usd: number | null;
+  password: string | null;
+  password_status: PasswordStatus;
+  source_name: string;
+  source_url: string;
+  updated_at: string;
+};
+
+export function toTournament(row: TournamentRow): FreerollTournament {
+  return {
+    id: row.id,
+    room: row.room,
+    name: row.name,
+    startAt: row.start_at,
+    guaranteedUsd: row.guaranteed_usd,
+    password: row.password,
+    passwordStatus: row.password_status,
+    sourceName: row.source_name,
+    sourceUrl: row.source_url,
+    updatedAt: row.updated_at,
+  };
+}

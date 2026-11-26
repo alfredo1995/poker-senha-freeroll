@@ -1,0 +1,125 @@
+@import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap");
+
+:root {
+  color-scheme: dark;
+  --background: #090d0d;
+  --panel: #111817;
+  --panel-soft: #151d1b;
+  --line: #25302d;
+  --text: #f0f3ef;
+  --muted: #91a09a;
+  --green: #b6f36a;
+  --green-dark: #1c3218;
+}
+
+* { box-sizing: border-box; }
+
+html { min-height: 100%; background: var(--background); }
+
+body {
+  margin: 0;
+  color: var(--text);
+  font-family: "DM Sans", Arial, sans-serif;
+  background:
+    radial-gradient(ellipse at 18% 0%, rgba(86, 145, 58, 0.11), transparent 34rem),
+    var(--background);
+}
+
+button, a { font: inherit; }
+button { color: inherit; }
+a { color: inherit; text-decoration: none; }
+
+.page-shell { width: min(1120px, calc(100% - 48px)); margin: 0 auto; }
+.topbar { height: 82px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(145, 160, 154, 0.16); }
+.brand { display: inline-flex; gap: 10px; align-items: center; font: 700 19px "Space Grotesk", sans-serif; letter-spacing: -0.5px; }
+.brand-mark { display: grid; width: 32px; height: 32px; place-items: center; border-radius: 9px; color: #172010; background: var(--green); font-size: 20px; }
+.brand-accent { color: var(--green); }
+.live-indicator { display: inline-flex; align-items: center; gap: 8px; color: #a7b3ae; font-size: 12px; }
+.live-indicator i { width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 12px rgba(182, 243, 106, 0.7); }
+
+.hero { min-height: 300px; padding: 60px 0 55px; display: flex; justify-content: space-between; align-items: center; gap: 32px; }
+.eyebrow { margin: 0 0 13px; color: var(--green); font-size: 10px; font-weight: 700; letter-spacing: 1.7px; }
+h1, h2, h3, p { margin-top: 0; }
+h1, h2, h3 { font-family: "Space Grotesk", sans-serif; }
+h1 { margin-bottom: 17px; font-size: clamp(38px, 5vw, 57px); line-height: 1.03; letter-spacing: -2.6px; }
+h1 span { color: var(--green); }
+.hero-description { max-width: 470px; margin-bottom: 0; color: var(--muted); font-size: 14px; line-height: 1.7; }
+.hero-card { width: 278px; min-height: 190px; padding: 22px; display: flex; flex-direction: column; border: 1px solid #29352e; border-radius: 14px; background: linear-gradient(140deg, rgba(28, 50, 24, 0.85), rgba(17, 24, 23, 0.93)); }
+.hero-card-icon { align-self: flex-end; color: var(--green); font-size: 23px; }
+.hero-card-label { margin-top: 5px; color: #a7b3ae; font-size: 10px; font-weight: 700; letter-spacing: 1.4px; }
+.hero-card strong { margin-top: 3px; font: 600 42px "Space Grotesk", sans-serif; }
+.hero-card-foot { margin-top: auto; color: #a7b3ae; font-size: 10px; }
+
+.schedule { padding: 32px 0 48px; border-top: 1px solid rgba(145, 160, 154, 0.16); }
+.section-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; }
+.section-heading .eyebrow { margin-bottom: 7px; }
+h2 { margin-bottom: 0; font-size: 27px; letter-spacing: -0.8px; }
+.refresh-button { display: inline-flex; align-items: center; gap: 8px; padding: 10px 13px; border: 1px solid var(--line); border-radius: 8px; background: #101615; color: #dce5df; cursor: pointer; font-size: 12px; transition: border-color .2s, color .2s; }
+.refresh-button:hover:not(:disabled) { border-color: var(--green); color: var(--green); }
+.refresh-button:disabled { opacity: .6; cursor: wait; }
+.refresh-icon { font-size: 16px; }
+.spinning { display: inline-block; animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.room-filters { display: flex; gap: 8px; margin: 25px 0 20px; overflow-x: auto; padding-bottom: 3px; }
+.filter { flex: 0 0 auto; padding: 8px 12px; border: 1px solid var(--line); border-radius: 7px; color: #a9b5b0; background: #0e1312; cursor: pointer; font-size: 11px; }
+.filter.active { border-color: var(--green); color: var(--green); background: rgba(182, 243, 106, .08); }
+.filter span { margin-left: 5px; color: inherit; opacity: .7; }
+
+.tournament-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
+.tournament-card { min-width: 0; padding: 18px; border: 1px solid var(--line); border-radius: 11px; background: linear-gradient(145deg, rgba(20, 28, 26, .95), rgba(14, 19, 18, .98)); transition: border-color .2s, transform .2s; }
+.tournament-card:hover { border-color: #3e5540; transform: translateY(-2px); }
+.card-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.room-badge { display: inline-flex; padding: 5px 8px; border: 1px solid #34413b; border-radius: 5px; color: #c4d2c9; background: #19211e; font-size: 10px; font-weight: 700; }
+.room-ggpoker { color: #f4cb5c; border-color: #514a2c; }
+.room-acr { color: #f29c74; border-color: #50352b; }
+.room-wpt { color: #a8c9ff; border-color: #30425a; }
+.room-pokerstars { color: #ff9a9a; border-color: #573636; }
+.room-888poker { color: #f3a5cc; border-color: #54364a; }
+.room-partypoker { color: #c4a4ff; border-color: #463a58; }
+.prize { display: flex; flex-direction: column; align-items: flex-end; color: var(--green); font: 600 13px "Space Grotesk", sans-serif; }
+.prize span { margin-bottom: 2px; color: #83918a; font: 700 8px "DM Sans", sans-serif; letter-spacing: 1px; }
+.tournament-card h3 { margin: 15px 0 11px; font-size: 16px; line-height: 1.35; letter-spacing: -.3px; }
+.tournament-time { display: flex; align-items: center; gap: 7px; color: #c3cdc7; font-size: 11px; }
+.clock-icon { color: var(--green); font-size: 16px; }
+.timezone { color: #7e8d85; font-size: 9px; }
+.password-row { min-height: 48px; margin-top: 16px; padding: 9px 10px; display: flex; justify-content: space-between; align-items: center; gap: 10px; border: 1px solid #29372d; border-radius: 7px; background: rgba(182, 243, 106, .035); }
+.password-label { color: #89978f; font-size: 9px; font-weight: 700; letter-spacing: 1px; }
+.password-value { display: inline-flex; align-items: center; gap: 11px; border: 0; background: none; color: var(--green); cursor: pointer; }
+.password-value code { font: 600 12px "DM Sans", sans-serif; }
+.password-value span { color: #84918a; font-size: 9px; }
+.password-pending { color: #a0aaa4; font-size: 11px; }
+.card-footer { margin-top: 14px; display: flex; justify-content: space-between; gap: 10px; color: #748179; font-size: 9px; }
+.card-footer a { color: #91a09a; }
+.card-footer a:hover { color: var(--green); }
+.notice { margin: 15px 0; padding: 12px 14px; display: flex; flex-wrap: wrap; gap: 4px 8px; border: 1px solid; border-radius: 8px; font-size: 11px; line-height: 1.5; }
+.error-notice { border-color: #704239; color: #ffc0ad; background: rgba(94, 41, 32, .2); }
+.error-notice span { width: 100%; }
+.warning-notice { border-color: #65582f; color: #e7d598; background: rgba(87, 72, 26, .16); }
+.empty-state { min-height: 220px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 9px; border: 1px dashed #29332f; border-radius: 10px; color: var(--muted); font-size: 12px; }
+.empty-state strong { color: #dce5df; font-size: 14px; }
+.empty-icon { color: #49584e; font-size: 28px; }
+.loader { width: 18px; height: 18px; border: 2px solid #354239; border-top-color: var(--green); border-radius: 50%; animation: spin 1s linear infinite; }
+.page-footer { padding: 22px 0 35px; border-top: 1px solid rgba(145, 160, 154, 0.13); color: #77847d; text-align: center; font-size: 10px; }
+.seo-content { max-width: 760px; margin: 0 auto 42px; padding: 24px; border: 1px solid var(--line); border-radius: 11px; background: rgba(17, 24, 23, .62); }
+.seo-content .eyebrow { margin-bottom: 8px; }
+.seo-content h2 { margin-bottom: 12px; font-size: 20px; }
+.seo-content p:not(.eyebrow) { margin-bottom: 10px; color: var(--muted); font-size: 12px; line-height: 1.8; }
+.seo-content p:last-child { margin-bottom: 0; }
+
+@media (max-width: 720px) {
+  .page-shell { width: min(100% - 32px, 560px); }
+  .topbar { height: 68px; }
+  .hero { min-height: auto; padding: 45px 0 38px; }
+  .hero-card { display: none; }
+  h1 { font-size: clamp(39px, 11vw, 52px); }
+  .section-heading { align-items: flex-start; }
+  .tournament-grid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 420px) {
+  .live-indicator { font-size: 10px; }
+  .section-heading { flex-direction: column; }
+  .refresh-button { align-self: flex-end; }
+  .room-filters { margin-top: 18px; }
+}
