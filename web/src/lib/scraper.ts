@@ -455,7 +455,7 @@ export async function collectTournaments(now = new Date()) {
         const response = await fetch(source.url, {
           cache: "no-store",
           headers: { "User-Agent": "FreerollRadar/1.0 (public tournament listings)" },
-          signal: AbortSignal.timeout(12_000),
+          signal: AbortSignal.timeout(8_000),
         });
         if (!response.ok) {
           throw new Error(`HTTP ${response.status}`);

@@ -7,6 +7,7 @@ import { POKER_ROOMS } from "@/lib/types";
 type ApiResponse = {
   tournaments?: FreerollTournament[];
   sourceOutcomes?: { source: string; records: number; error?: string }[];
+  persistenceEnabled?: boolean;
   error?: string;
 };
 
@@ -76,6 +77,7 @@ export default function Home() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [sourceWarnings, setSourceWarnings] = useState<string[]>([]);
+  const [persistenceEnabled, setPersistenceEnabled] = useState(true);
 
   const loadTournaments = useCallback(async (refresh = false) => {
     if (refresh) setRefreshing(true);
@@ -90,6 +92,7 @@ export default function Home() {
       const result = (await response.json()) as ApiResponse;
       if (!response.ok) throw new Error(result.error ?? "Não foi possível carregar os torneios.");
       setTournaments(result.tournaments ?? []);
+      setPersistenceEnabled(result.persistenceEnabled !== false);
       setSourceWarnings(
         (result.sourceOutcomes ?? [])
           .filter((outcome) => outcome.error)
@@ -187,6 +190,12 @@ export default function Home() {
           <div className="notice warning-notice" role="status">
             Algumas fontes estão indisponíveis: {sourceWarnings.join(", ")}. Os dados salvos
             continuam visíveis.
+          </div>
+        )}
+        {!persistenceEnabled && (
+          <div className="notice warning-notice" role="status">
+            Exibição temporária direto das fontes públicas. Configure o Supabase para salvar
+            a agenda; os alertas do Telegram ainda precisam ser ativados.
           </div>
         )}
 

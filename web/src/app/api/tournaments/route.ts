@@ -8,8 +8,34 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   try {
-    const supabase = getSupabase();
     const refresh = new URL(request.url).searchParams.get("refresh") === "1";
+    const hasSupabaseUrl = Boolean(process.env.SUPABASE_URL);
+    const hasSupabaseKey = Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY);
+
+    if (!hasSupabaseUrl && !hasSupabaseKey) {
+      const { tournaments, outcomes } = await collectTournaments();
+      return NextResponse.json(
+        {
+          tournaments: tournaments.map((tournament) => ({
+            id: tournament.id,
+            room: tournament.room,
+            name: tournament.name,
+            startAt: tournament.start_at,
+            guaranteedUsd: tournament.guaranteed_usd,
+            password: tournament.password,
+            passwordStatus: tournament.password_status,
+            sourceName: tournament.source_name,
+            sourceUrl: tournament.source_url,
+            updatedAt: tournament.updated_at,
+          })),
+          sourceOutcomes: outcomes,
+          persistenceEnabled: false,
+        },
+        { headers: { "Cache-Control": "no-store" } },
+      );
+    }
+
+    const supabase = getSupabase();
     let sourceOutcomes:
       | Awaited<ReturnType<typeof collectTournaments>>["outcomes"]
       | undefined;
@@ -40,7 +66,7 @@ export async function GET(request: Request) {
     const tournaments = (data as TournamentRow[]).map(toTournament);
 
     return NextResponse.json(
-      { tournaments, sourceOutcomes },
+      { tournaments, sourceOutcomes, persistenceEnabled: true },
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (error) {
