@@ -1,4 +1,4 @@
-# Freeroll Radar
+# Senha Freeroll de Poker
 
 Agenda web para consultar freerolls e senhas públicas de **GGPoker, ACR, WPT Global, PokerStars, 888poker e PartyPoker**, com alertas no Telegram aproximadamente 10 minutos antes do início.
 
