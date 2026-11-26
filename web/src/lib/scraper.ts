@@ -6,7 +6,7 @@ type ScraperSource = {
   name: string;
   url: string;
   rooms: readonly PokerRoom[];
-  format: "freerolls-brasil" | "labeled-posts";
+  format: "freerolls-brasil" | "labeled-posts" | "acr-official-schedule";
 };
 
 export type ScrapedTournament = {
@@ -37,6 +37,12 @@ const freerollsBrasilRooms: readonly PokerRoom[] = [
 ];
 
 const sources: ScraperSource[] = [
+  {
+    name: "ACR Poker (oficial)",
+    url: "https://www.acrpoker.eu/promotions/freerolls/",
+    rooms: ["ACR"],
+    format: "acr-official-schedule",
+  },
   ...freerollsBrasilRooms.map((room) => ({
     name: "Freerolls Brasil",
     url: `https://freerollsbrasil.com.br/salas/${roomPath(room)}`,
@@ -185,7 +191,8 @@ function brazilParts(date: Date) {
   return Object.fromEntries(parts.map(({ type, value }) => [type, value]));
 }
 
-function brazilLocalToUtc(
+function zonedLocalToUtc(
+  timeZone: string,
   year: number,
   month: number,
   day: number,
@@ -194,7 +201,7 @@ function brazilLocalToUtc(
 ) {
   const wallTime = Date.UTC(year, month - 1, day, hour, minute);
   const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/Sao_Paulo",
+    timeZone,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -211,6 +218,16 @@ function brazilLocalToUtc(
     Number(values.minute),
   );
   return new Date(wallTime - (representedAsUtc - wallTime));
+}
+
+function brazilLocalToUtc(
+  year: number,
+  month: number,
+  day: number,
+  hour: number,
+  minute: number,
+) {
+  return zonedLocalToUtc("America/Sao_Paulo", year, month, day, hour, minute);
 }
 
 function parseEnglishDate(value: string) {
@@ -279,8 +296,9 @@ function makeTournament(
   prizeText: string | undefined,
   passwordText: string | undefined,
   now: Date,
+  startAtOverride?: Date,
 ): ScrapedTournament | undefined {
-  const startAt = parseStartAt(dateText, timeText, now);
+  const startAt = startAtOverride ?? parseStartAt(dateText, timeText, now);
   const cleanName = name.trim().replace(/\s+/g, " ");
   if (!startAt || !cleanName) return undefined;
   if (startAt.getTime() < now.getTime() - 10 * 60_000) return undefined;
@@ -414,14 +432,108 @@ function parseLabeledPosts(
   return results;
 }
 
+function parseAcrOfficialSchedule(
+  html: string,
+  source: ScraperSource,
+  now: Date,
+): ScrapedTournament[] {
+  const $ = load(html);
+  const schedule = new Map<string, { hour: number; minute: number; name: string }[]>();
+  let currentDay: string | undefined;
+
+  $("table tr").each((_, row) => {
+    const cells = $(row)
+      .find("th, td")
+      .toArray()
+      .map((cell) => $(cell).text().replace(/\s+/g, " ").trim());
+    if (cells.length < 2) return;
+
+    const day = cells[0].toUpperCase().match(
+      /^(SUNDAY|MONDAY|TUESDAY|WEDNESDAY|THURSDAY|FRIDAY|SATURDAY)\b/,
+    )?.[1];
+    if (day) {
+      currentDay = day;
+      return;
+    }
+
+    const time = cells[0].match(/^(\d{1,2}):(\d{2})$/);
+    if (!currentDay || !time || !cells[1]) return;
+
+    const events = schedule.get(currentDay) ?? [];
+    events.push({ hour: Number(time[1]), minute: Number(time[2]), name: cells[1] });
+    schedule.set(currentDay, events);
+  });
+
+  const localDateParts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/New_York",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+  const localDate = Object.fromEntries(
+    localDateParts.map(({ type, value }) => [type, value]),
+  );
+  const results: ScrapedTournament[] = [];
+  const earliest = now.getTime() - 10 * 60_000;
+  const latest = now.getTime() + 24 * 60 * 60_000;
+
+  for (let offset = 0; offset <= 1; offset += 1) {
+    const date = new Date(
+      Date.UTC(
+        Number(localDate.year),
+        Number(localDate.month) - 1,
+        Number(localDate.day) + offset,
+      ),
+    );
+    const weekday = new Intl.DateTimeFormat("en-US", {
+      timeZone: "UTC",
+      weekday: "long",
+    })
+      .format(date)
+      .toUpperCase();
+
+    for (const event of schedule.get(weekday) ?? []) {
+      const startAt = zonedLocalToUtc(
+        "America/New_York",
+        date.getUTCFullYear(),
+        date.getUTCMonth() + 1,
+        date.getUTCDate(),
+        event.hour,
+        event.minute,
+      );
+      if (startAt.getTime() < earliest || startAt.getTime() > latest) continue;
+
+      const tournament = makeTournament(
+        source,
+        "ACR",
+        event.name,
+        "",
+        "",
+        "$50",
+        undefined,
+        now,
+        startAt,
+      );
+      if (tournament) results.push(tournament);
+    }
+  }
+
+  return results;
+}
+
 export function parseSourceHtml(
   html: string,
   source: ScraperSource,
   now = new Date(),
 ): ScrapedTournament[] {
-  return source.format === "freerolls-brasil"
-    ? parseBrazilCards(html, source, now)
-    : parseLabeledPosts(html, source, now);
+  switch (source.format) {
+    case "freerolls-brasil":
+      return parseBrazilCards(html, source, now);
+    case "labeled-posts":
+      return parseLabeledPosts(html, source, now);
+    case "acr-official-schedule":
+      return parseAcrOfficialSchedule(html, source, now);
+  }
 }
 
 function mergeTournament(
@@ -481,7 +593,9 @@ export async function collectTournaments(now = new Date()) {
   );
 
   return {
-    tournaments: [...collected.values()],
+    tournaments: [...collected.values()].sort(
+      (a, b) => Date.parse(a.start_at) - Date.parse(b.start_at),
+    ),
     outcomes: outcomes.sort((a, b) => a.source.localeCompare(b.source)),
   };
 }

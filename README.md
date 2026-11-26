@@ -7,7 +7,7 @@ Agenda web para consultar freerolls e senhas públicas de **GGPoker, ACR, WPT Gl
 - **Next.js** em `web/`, pronto para deploy na Vercel.
 - **Supabase PostgreSQL** guarda torneios e evita alertas duplicados.
 - **Telegram Bot API** envia mensagens com sala, horário de Brasília, premiação e senha quando publicada.
-- **Coleta de fontes públicas**: páginas GGPoker/ACR/WPT/888poker/PartyPoker do Freerolls Brasil, páginas GGPoker/ACR/WPT/PokerStars/888poker do Freeroll Passwords e ACR Freeroll Passwords USA. O PokerStars não tem página de sala no Freerolls Brasil; sua fonte configurada é a página pública do Freeroll Passwords.
+- **Coleta de fontes públicas**: grade semanal oficial da ACR, páginas GGPoker/ACR/WPT/888poker/PartyPoker do Freerolls Brasil, páginas GGPoker/ACR/WPT/PokerStars/888poker do Freeroll Passwords e ACR Freeroll Passwords USA. A grade oficial da ACR informa horários e premiação, mas não publica as senhas; elas só aparecem quando uma fonte as informa. O PokerStars não tem página de sala no Freerolls Brasil; sua fonte configurada é a página pública do Freeroll Passwords.
 
 As fontes podem mudar, atrasar senhas ou bloquear consultas automatizadas. A agenda identifica a fonte de cada entrada, mostra quando a senha ainda não foi divulgada e permite uma atualização manual. Confirme sempre o horário, a senha e a disponibilidade no lobby da sala. Se uma fonte estiver indisponível, os erros aparecem nos logs da Vercel e os dados já salvos continuam disponíveis. Sem Supabase configurado, a agenda busca as fontes diretamente e informa que os dados são temporários.
 
@@ -37,12 +37,12 @@ As fontes podem mudar, atrasar senhas ou bloquear consultas automatizadas. A age
    | `TELEGRAM_CHAT_ID` | Usuário, grupo ou canal de destino |
    | `CRON_SECRET` | Segredo aleatório longo para proteger o endpoint agendado |
    | `ALERT_LEAD_MINUTES` | `10` |
-   | `NEXT_PUBLIC_SITE_URL` | URL pública principal, por exemplo `https://seu-dominio.vercel.app` |
+   | `NEXT_PUBLIC_SITE_URL` | `https://senha-freeroll-poker.vercel.app` |
 
 4. Faça o deploy. Para ligar os alertas, configure o Supabase e o Telegram e escolha um agendador externo para chamar `/api/cron/scan` com `Authorization: Bearer <CRON_SECRET>`. O plano Vercel Hobby permite cron no máximo diário, portanto não serve para alertas com 10 minutos de antecedência; a execução precisa de um plano/agendador com frequência de minutos.
 5. Abra o domínio publicado. A primeira carga consulta o banco; **Atualizar agora** busca as fontes imediatamente.
 
-O título, a descrição, os metadados sociais e o conteúdo da página incluem termos de busca como **senha freeroll poker** e **senha de freeroll hoje**. Configure `NEXT_PUBLIC_SITE_URL` para gerar os links canônicos e o sitemap corretos; o arquivo `robots.txt` também disponibiliza o sitemap aos buscadores.
+O título, a descrição, os metadados sociais, o sitemap e o conteúdo usam o domínio `https://senha-freeroll-poker.vercel.app` e termos de busca como **senha freeroll poker** e **senha de freeroll hoje**. Após publicar, cadastre o domínio e envie `/sitemap.xml` pelo Google Search Console; a indexação depende do Google e não é imediata.
 
 Para desenvolvimento local, copie `web/.env.local.example` para `web/.env.local`, preencha os mesmos valores e execute:
 

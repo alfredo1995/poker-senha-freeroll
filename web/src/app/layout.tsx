@@ -1,17 +1,17 @@
 import type { Metadata } from "next";
+import { SITE_URL } from "@/lib/site";
 import "./globals.css";
 
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL;
 const pageTitle = "Senha freeroll poker hoje | Freeroll Radar";
 const pageDescription =
-  "Encontre senha de freeroll de poker, horários e torneios grátis de GGPoker, ACR, WPT, PokerStars, 888poker e PartyPoker. Alertas no Telegram.";
+  "Encontre senha de freeroll de poker, horários e torneios grátis de GGPoker, ACR, WPT, PokerStars, 888poker e PartyPoker.";
 const canIndex = process.env.VERCEL_ENV === "production";
 
 export const metadata: Metadata = {
-  metadataBase: siteUrl ? new URL(siteUrl) : undefined,
+  metadataBase: new URL(SITE_URL),
   title: {
     default: pageTitle,
-    template: "%s | Freeroll Radar",
+    template: "%s | Senha Freeroll de Poker",
   },
   description: pageDescription,
   keywords: [
@@ -24,14 +24,14 @@ export const metadata: Metadata = {
     "senha freeroll ACR",
     "senha freeroll PokerStars",
   ],
-  alternates: siteUrl ? { canonical: "/" } : undefined,
+  alternates: { canonical: "/" },
   openGraph: {
     type: "website",
     locale: "pt_BR",
-    siteName: "Freeroll Radar",
+    siteName: "Senha Freeroll de Poker",
     title: pageTitle,
     description: pageDescription,
-    ...(siteUrl ? { url: siteUrl } : {}),
+    url: SITE_URL,
   },
   twitter: {
     card: "summary",

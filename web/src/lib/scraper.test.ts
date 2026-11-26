@@ -80,4 +80,34 @@ describe("parseSourceHtml", () => {
     expect(tournament.password).toBeNull();
     expect(tournament.password_status).toBe("pending");
   });
+
+  it("adds upcoming ACR events from the official weekly schedule in Eastern time", () => {
+    const source = {
+      name: "ACR Poker (oficial)",
+      url: "https://www.acrpoker.eu/promotions/freerolls/",
+      rooms: ["ACR"] as const,
+      format: "acr-official-schedule" as const,
+    };
+    const html = `
+      <table>
+        <tr><th>ET</th><th>Tournament Name</th><th>Detail</th></tr>
+        <tr><td><strong>THURSDAY</strong></td><td></td><td></td></tr>
+        <tr><td>12:00</td><td>$50 GTD – Freeroll 6-Max</td><td>6-Max</td></tr>
+        <tr><td>15:00</td><td>$50 GTD – Freeroll 6-Max</td><td>6-Max</td></tr>
+      </table>`;
+
+    const tournaments = parseSourceHtml(html, source, now);
+
+    expect(tournaments).toHaveLength(2);
+    expect(tournaments[0]).toMatchObject({
+      room: "ACR",
+      name: "$50 GTD – Freeroll 6-Max",
+      start_at: "2026-11-26T17:00:00.000Z",
+      guaranteed_usd: 50,
+      password: null,
+      password_status: "unknown",
+      source_name: "ACR Poker (oficial)",
+    });
+    expect(tournaments[1].start_at).toBe("2026-11-26T20:00:00.000Z");
+  });
 });

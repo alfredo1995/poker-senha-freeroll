@@ -30,30 +30,18 @@ button { color: inherit; }
 a { color: inherit; text-decoration: none; }
 
 .page-shell { width: min(1120px, calc(100% - 48px)); margin: 0 auto; }
-.topbar { height: 82px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(145, 160, 154, 0.16); }
+.topbar { min-height: 66px; display: flex; align-items: center; border-bottom: 1px solid rgba(145, 160, 154, 0.16); }
 .brand { display: inline-flex; gap: 10px; align-items: center; font: 700 19px "Space Grotesk", sans-serif; letter-spacing: -0.5px; }
 .brand-mark { display: grid; width: 32px; height: 32px; place-items: center; border-radius: 9px; color: #172010; background: var(--green); font-size: 20px; }
-.brand-accent { color: var(--green); }
-.live-indicator { display: inline-flex; align-items: center; gap: 8px; color: #a7b3ae; font-size: 12px; }
-.live-indicator i { width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 12px rgba(182, 243, 106, 0.7); }
 
-.hero { min-height: 300px; padding: 60px 0 55px; display: flex; justify-content: space-between; align-items: center; gap: 32px; }
 .eyebrow { margin: 0 0 13px; color: var(--green); font-size: 10px; font-weight: 700; letter-spacing: 1.7px; }
 h1, h2, h3, p { margin-top: 0; }
 h1, h2, h3 { font-family: "Space Grotesk", sans-serif; }
-h1 { margin-bottom: 17px; font-size: clamp(38px, 5vw, 57px); line-height: 1.03; letter-spacing: -2.6px; }
-h1 span { color: var(--green); }
-.hero-description { max-width: 470px; margin-bottom: 0; color: var(--muted); font-size: 14px; line-height: 1.7; }
-.hero-card { width: 278px; min-height: 190px; padding: 22px; display: flex; flex-direction: column; border: 1px solid #29352e; border-radius: 14px; background: linear-gradient(140deg, rgba(28, 50, 24, 0.85), rgba(17, 24, 23, 0.93)); }
-.hero-card-icon { align-self: flex-end; color: var(--green); font-size: 23px; }
-.hero-card-label { margin-top: 5px; color: #a7b3ae; font-size: 10px; font-weight: 700; letter-spacing: 1.4px; }
-.hero-card strong { margin-top: 3px; font: 600 42px "Space Grotesk", sans-serif; }
-.hero-card-foot { margin-top: auto; color: #a7b3ae; font-size: 10px; }
 
-.schedule { padding: 32px 0 48px; border-top: 1px solid rgba(145, 160, 154, 0.16); }
+.schedule { padding: 28px 0 48px; }
 .section-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; }
 .section-heading .eyebrow { margin-bottom: 7px; }
-h2 { margin-bottom: 0; font-size: 27px; letter-spacing: -0.8px; }
+.section-heading h1 { margin-bottom: 0; font-size: 27px; letter-spacing: -0.8px; }
 .refresh-button { display: inline-flex; align-items: center; gap: 8px; padding: 10px 13px; border: 1px solid var(--line); border-radius: 8px; background: #101615; color: #dce5df; cursor: pointer; font-size: 12px; transition: border-color .2s, color .2s; }
 .refresh-button:hover:not(:disabled) { border-color: var(--green); color: var(--green); }
 .refresh-button:disabled { opacity: .6; cursor: wait; }
@@ -67,7 +55,7 @@ h2 { margin-bottom: 0; font-size: 27px; letter-spacing: -0.8px; }
 .filter span { margin-left: 5px; color: inherit; opacity: .7; }
 
 .tournament-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
-.tournament-card { min-width: 0; padding: 18px; border: 1px solid var(--line); border-radius: 11px; background: linear-gradient(145deg, rgba(20, 28, 26, .95), rgba(14, 19, 18, .98)); transition: border-color .2s, transform .2s; }
+.tournament-card { min-width: 0; min-height: 230px; padding: 18px; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 11px; background: linear-gradient(145deg, rgba(20, 28, 26, .95), rgba(14, 19, 18, .98)); transition: border-color .2s, transform .2s; }
 .tournament-card:hover { border-color: #3e5540; transform: translateY(-2px); }
 .card-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .room-badge { display: inline-flex; padding: 5px 8px; border: 1px solid #34413b; border-radius: 5px; color: #c4d2c9; background: #19211e; font-size: 10px; font-weight: 700; }
@@ -79,17 +67,21 @@ h2 { margin-bottom: 0; font-size: 27px; letter-spacing: -0.8px; }
 .room-partypoker { color: #c4a4ff; border-color: #463a58; }
 .prize { display: flex; flex-direction: column; align-items: flex-end; color: var(--green); font: 600 13px "Space Grotesk", sans-serif; }
 .prize span { margin-bottom: 2px; color: #83918a; font: 700 8px "DM Sans", sans-serif; letter-spacing: 1px; }
-.tournament-card h3 { margin: 15px 0 11px; font-size: 16px; line-height: 1.35; letter-spacing: -.3px; }
-.tournament-time { display: flex; align-items: center; gap: 7px; color: #c3cdc7; font-size: 11px; }
+.tournament-card h3 { margin: 15px 0 11px; font-size: 16px; line-height: 1.4; letter-spacing: -.3px; }
+.tournament-time { display: flex; align-items: center; gap: 7px; color: #d3ded7; font-size: 12px; font-variant-numeric: tabular-nums; }
 .clock-icon { color: var(--green); font-size: 16px; }
 .timezone { color: #7e8d85; font-size: 9px; }
-.password-row { min-height: 48px; margin-top: 16px; padding: 9px 10px; display: flex; justify-content: space-between; align-items: center; gap: 10px; border: 1px solid #29372d; border-radius: 7px; background: rgba(182, 243, 106, .035); }
+.password-row { min-height: 52px; margin-top: 16px; padding: 10px 12px; display: flex; justify-content: space-between; align-items: center; gap: 10px; border: 1px solid #29372d; border-radius: 7px; background: rgba(182, 243, 106, .035); }
 .password-label { color: #89978f; font-size: 9px; font-weight: 700; letter-spacing: 1px; }
-.password-value { display: inline-flex; align-items: center; gap: 11px; border: 0; background: none; color: var(--green); cursor: pointer; }
+.password-value { min-height: 32px; padding: 4px 8px; display: inline-flex; align-items: center; gap: 11px; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--green); cursor: pointer; }
+.password-value:hover { border-color: rgba(182, 243, 106, .3); background: rgba(182, 243, 106, .08); }
+.password-value:focus-visible, .filter:focus-visible, .refresh-button:focus-visible, .card-footer a:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
 .password-value code { font: 600 12px "DM Sans", sans-serif; }
 .password-value span { color: #84918a; font-size: 9px; }
-.password-pending { color: #a0aaa4; font-size: 11px; }
-.card-footer { margin-top: 14px; display: flex; justify-content: space-between; gap: 10px; color: #748179; font-size: 9px; }
+.password-pending { color: #e7d598; font-size: 11px; }
+.password-none { color: #a0aaa4; }
+.password-unknown { color: #bbc6bf; }
+.card-footer { margin-top: auto; padding-top: 14px; display: flex; justify-content: space-between; gap: 10px; color: #748179; font-size: 10px; }
 .card-footer a { color: #91a09a; }
 .card-footer a:hover { color: var(--green); }
 .notice { margin: 15px 0; padding: 12px 14px; display: flex; flex-wrap: wrap; gap: 4px 8px; border: 1px solid; border-radius: 8px; font-size: 11px; line-height: 1.5; }
@@ -109,17 +101,15 @@ h2 { margin-bottom: 0; font-size: 27px; letter-spacing: -0.8px; }
 
 @media (max-width: 720px) {
   .page-shell { width: min(100% - 32px, 560px); }
-  .topbar { height: 68px; }
-  .hero { min-height: auto; padding: 45px 0 38px; }
-  .hero-card { display: none; }
-  h1 { font-size: clamp(39px, 11vw, 52px); }
+  .brand { font-size: 17px; }
+  .section-heading h1 { font-size: 24px; }
   .section-heading { align-items: flex-start; }
   .tournament-grid { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 420px) {
-  .live-indicator { font-size: 10px; }
   .section-heading { flex-direction: column; }
-  .refresh-button { align-self: flex-end; }
+  .refresh-button { align-self: stretch; justify-content: center; }
   .room-filters { margin-top: 18px; }
+  .card-footer { align-items: flex-start; flex-direction: column; }
 }

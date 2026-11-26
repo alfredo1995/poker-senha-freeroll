@@ -66,8 +66,12 @@ function Password({ tournament }: { tournament: FreerollTournament }) {
       ? "Aguardando publicação"
       : tournament.passwordStatus === "none"
         ? "Sem senha"
-        : "Não informada";
-  return <span className="password-pending">{label}</span>;
+        : "Confira no lobby";
+  return (
+    <span className={`password-pending password-${tournament.passwordStatus}`}>
+      {label}
+    </span>
+  );
 }
 
 export default function Home() {
@@ -121,35 +125,17 @@ export default function Home() {
   return (
     <main className="page-shell">
       <header className="topbar">
-        <a className="brand" href="/" aria-label="Freeroll Radar início">
+        <a className="brand" href="/" aria-label="Senha Freeroll de Poker - início">
           <span className="brand-mark">♠</span>
-          <span>Freeroll<span className="brand-accent">Radar</span></span>
+          <span>Senha Freeroll de Poker</span>
         </a>
-        <span className="live-indicator"><i /> Atualização automática</span>
       </header>
-
-      <section className="hero">
-        <div className="hero-copy">
-          <p className="eyebrow">AGENDA DE TORNEIOS GRÁTIS</p>
-          <h1>Senha de freeroll<br /><span>poker grátis hoje.</span></h1>
-          <p className="hero-description">
-            Encontre poker senha freeroll, horários e torneios grátis nas principais salas.
-            As senhas aparecem quando publicadas; confirme os detalhes no lobby antes de jogar.
-          </p>
-        </div>
-        <div className="hero-card">
-          <span className="hero-card-icon">♧</span>
-          <span className="hero-card-label">SALAS MONITORADAS</span>
-          <strong>06</strong>
-          <span className="hero-card-foot">GGPoker · ACR · WPT · PS · 888 · Party</span>
-        </div>
-      </section>
 
       <section className="schedule" aria-labelledby="schedule-title">
         <div className="section-heading">
           <div>
             <p className="eyebrow">ENCONTRE SEU JOGO</p>
-            <h2 id="schedule-title">Próximos torneios</h2>
+            <h1 id="schedule-title">Próximos torneios</h1>
           </div>
           <button
             className="refresh-button"
@@ -223,17 +209,17 @@ export default function Home() {
                   )}
                 </div>
                 <h3>{tournament.name}</h3>
-                <div className="tournament-time">
+                <time className="tournament-time" dateTime={tournament.startAt}>
                   <span className="clock-icon">◷</span>
                   {formatStart(tournament.startAt)} <span className="timezone">BRT</span>
-                </div>
+                </time>
                 <div className="password-row">
                   <span className="password-label">SENHA</span>
                   <Password tournament={tournament} />
                 </div>
                 <footer className="card-footer">
                   <a href={tournament.sourceUrl} target="_blank" rel="noreferrer">
-                    Fonte: {tournament.sourceName} ↗
+                    Ver fonte: {tournament.sourceName} ↗
                   </a>
                   <span>Atualizado {formatUpdated(tournament.updatedAt)}</span>
                 </footer>
