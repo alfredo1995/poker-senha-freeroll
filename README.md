@@ -8,6 +8,7 @@ Agenda web para consultar freerolls e senhas públicas de **GGPoker, ACR, WPT Gl
 - **Supabase PostgreSQL** guarda torneios e evita alertas duplicados.
 - **Telegram Bot API** envia mensagens com sala, horário de Brasília, premiação e senha quando publicada.
 - **Coleta de fontes públicas**: grade semanal oficial da ACR, páginas GGPoker/ACR/WPT/888poker/PartyPoker do Freerolls Brasil, páginas GGPoker/ACR/WPT/PokerStars/888poker do Freeroll Passwords e ACR Freeroll Passwords USA. A grade oficial da ACR informa horários e premiação, mas não publica as senhas; elas só aparecem quando uma fonte as informa. O PokerStars não tem página de sala no Freerolls Brasil; sua fonte configurada é a página pública do Freeroll Passwords.
+- Os cards usam ícones de marca locais em `web/public/rooms/` para identificar visualmente cada sala.
 
 As fontes podem mudar, atrasar senhas ou bloquear consultas automatizadas. A agenda identifica a fonte de cada entrada, mostra quando a senha ainda não foi divulgada e permite uma atualização manual. Confirme sempre o horário, a senha e a disponibilidade no lobby da sala. Se uma fonte estiver indisponível, os erros aparecem nos logs da Vercel e os dados já salvos continuam disponíveis. Sem Supabase configurado, a agenda busca as fontes diretamente e informa que os dados são temporários.
 
@@ -22,6 +23,8 @@ As fontes podem mudar, atrasar senhas ou bloquear consultas automatizadas. A age
 1. Crie um bot com `@BotFather` e copie o token.
 2. Inicie uma conversa com o bot ou adicione-o ao grupo que receberá os avisos; configure o `TELEGRAM_CHAT_ID` correto.
 3. Cadastre o token e o chat ID nas variáveis de ambiente da Vercel. Não os inclua no código ou em commits.
+
+O botão Telegram da página abre `@SenhaFreerollPokerBot`; ele não inscreve visitantes automaticamente nos alertas. O envio continua dependendo do `TELEGRAM_CHAT_ID` configurado no servidor.
 
 ## Deploy na Vercel
 

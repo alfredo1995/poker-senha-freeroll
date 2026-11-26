@@ -1,8 +1,13 @@
 "use client";
 
+import Image from "next/image";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FreerollTournament, PokerRoom } from "@/lib/types";
 import { POKER_ROOMS } from "@/lib/types";
+
+const LIVEPIX_DONATION_URL =
+  "https://widget.livepix.gg/embed/15b92809-708f-45ca-bc93-56d4ef7f22b0";
+const TELEGRAM_BOT_URL = "https://t.me/SenhaFreerollPokerBot";
 
 type ApiResponse = {
   tournaments?: FreerollTournament[];
@@ -20,15 +25,38 @@ const roomLabels: Record<PokerRoom, string> = {
   PartyPoker: "PartyPoker",
 };
 
-function formatStart(value: string) {
-  return new Intl.DateTimeFormat("pt-BR", {
-    timeZone: "America/Sao_Paulo",
-    weekday: "short",
-    day: "2-digit",
-    month: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(new Date(value));
+const roomLogos: Record<PokerRoom, string> = {
+  GGPoker: "ggpoker.webp",
+  ACR: "acr.jpg",
+  WPT: "wpt.png",
+  PokerStars: "pokerstars.png",
+  "888poker": "888poker.png",
+  PartyPoker: "partypoker.png",
+};
+
+const weekdayFormatter = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: "America/Sao_Paulo",
+  weekday: "long",
+});
+const dateFormatter = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: "America/Sao_Paulo",
+  day: "2-digit",
+  month: "short",
+});
+const timeFormatter = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: "America/Sao_Paulo",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+function getStartDisplay(value: string) {
+  const start = new Date(value);
+  return {
+    weekday: weekdayFormatter.format(start),
+    date: dateFormatter.format(start),
+    time: timeFormatter.format(start),
+  };
 }
 
 function formatUpdated(value: string) {
@@ -195,53 +223,94 @@ export default function Home() {
           </div>
         ) : (
           <div className="tournament-grid">
-            {visibleTournaments.map((tournament) => (
-              <article className="tournament-card" key={tournament.id}>
-                <div className="card-top">
-                  <span className={`room-badge room-${tournament.room.toLowerCase()}`}>
-                    {roomLabels[tournament.room]}
-                  </span>
-                  {tournament.guaranteedUsd !== null && (
-                    <span className="prize">
-                      <span>PRÊMIO</span>
-                      US$ {tournament.guaranteedUsd.toLocaleString("pt-BR")}
+            {visibleTournaments.map((tournament) => {
+              const start = getStartDisplay(tournament.startAt);
+              const roomClass = tournament.room.toLowerCase();
+
+              return (
+                <article className={`tournament-card tournament-${roomClass}`} key={tournament.id}>
+                  <div className="card-top">
+                    <span className={`room-badge room-${roomClass}`}>
+                      <span className={`room-icon room-icon-${roomClass}`} aria-hidden="true">
+                        <Image
+                          className="room-logo"
+                          src={`/rooms/${roomLogos[tournament.room]}`}
+                          alt=""
+                          width={32}
+                          height={32}
+                        />
+                      </span>
+                      <span>{roomLabels[tournament.room]}</span>
                     </span>
-                  )}
-                </div>
-                <h3>{tournament.name}</h3>
-                <time className="tournament-time" dateTime={tournament.startAt}>
-                  <span className="clock-icon">◷</span>
-                  {formatStart(tournament.startAt)} <span className="timezone">BRT</span>
-                </time>
-                <div className="password-row">
-                  <span className="password-label">SENHA</span>
-                  <Password tournament={tournament} />
-                </div>
-                <footer className="card-footer">
-                  <a href={tournament.sourceUrl} target="_blank" rel="noreferrer">
-                    Ver fonte: {tournament.sourceName} ↗
-                  </a>
-                  <span>Atualizado {formatUpdated(tournament.updatedAt)}</span>
-                </footer>
-              </article>
-            ))}
+                    {tournament.guaranteedUsd !== null && (
+                      <span className="prize">
+                        <span>PRÊMIO</span>
+                        US$ {tournament.guaranteedUsd.toLocaleString("pt-BR")}
+                      </span>
+                    )}
+                  </div>
+                  <h3>{tournament.name}</h3>
+                  <time
+                    className="tournament-time"
+                    dateTime={tournament.startAt}
+                    aria-label={`${start.weekday}, ${start.date}, às ${start.time}, horário de Brasília`}
+                  >
+                    <span className="schedule-icon" aria-hidden="true">◷</span>
+                    <span className="schedule-date-group">
+                      <span className="schedule-weekday">{start.weekday}</span>
+                      <span className="schedule-date">{start.date}</span>
+                    </span>
+                    <span className="schedule-time-group">
+                      <span className="schedule-time">{start.time}</span>
+                      <span className="timezone">BRT</span>
+                    </span>
+                  </time>
+                  <div className="password-row">
+                    <span className="password-label">SENHA</span>
+                    <Password tournament={tournament} />
+                  </div>
+                  <footer className="card-footer">
+                    <a href={tournament.sourceUrl} target="_blank" rel="noreferrer">
+                      Ver fonte: {tournament.sourceName} ↗
+                    </a>
+                    <span>Atualizado {formatUpdated(tournament.updatedAt)}</span>
+                  </footer>
+                </article>
+              );
+            })}
           </div>
         )}
       </section>
 
-      <section className="seo-content" aria-labelledby="password-guide-title">
-        <p className="eyebrow">GUIA RÁPIDO</p>
-        <h2 id="password-guide-title">Como encontrar senha de freeroll de poker?</h2>
-        <p>
-          Escolha uma sala e confira os próximos torneios freeroll, o horário de Brasília
-          e a senha quando estiver disponível. Alguns organizadores divulgam a senha
-          perto do início; nesses casos, a agenda mostra que ela ainda está pendente.
-        </p>
-        <p>
-          Acompanhe freerolls de GGPoker, ACR, WPT Global, PokerStars, 888poker e
-          PartyPoker. As informações vêm de fontes públicas e podem mudar, então confirme
-          a senha, as regras e o horário no lobby oficial da sala antes de se registrar.
-        </p>
+      <section className="support-section" aria-labelledby="support-title">
+        <div className="support-copy">
+          <p className="eyebrow">APOIE O PROJETO</p>
+          <h2 id="support-title">Ajude o radar a continuar no ar</h2>
+          <p>
+            Se a agenda de freerolls é útil para você, contribua pelo LivePix ou conheça
+            o bot do projeto no Telegram.
+          </p>
+        </div>
+        <div className="support-actions">
+          <a
+            className="support-action support-action-primary"
+            href={LIVEPIX_DONATION_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <span>Apoiar pelo LivePix</span>
+            <span aria-hidden="true">↗</span>
+          </a>
+          <a
+            className="support-action"
+            href={TELEGRAM_BOT_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <span>Abrir bot no Telegram</span>
+            <span aria-hidden="true">↗</span>
+          </a>
+        </div>
       </section>
 
       <footer className="page-footer">
