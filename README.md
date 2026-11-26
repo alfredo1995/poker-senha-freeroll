@@ -42,8 +42,9 @@ O botão Telegram da página abre `@SenhaFreerollPokerBot`; ele não inscreve vi
    | `ALERT_LEAD_MINUTES` | `10` |
    | `NEXT_PUBLIC_SITE_URL` | `https://senha-freeroll-poker.vercel.app` |
 
-4. Faça o deploy. Para ligar os alertas, configure o Supabase e o Telegram e escolha um agendador externo para chamar `/api/cron/scan` com `Authorization: Bearer <CRON_SECRET>`. O plano Vercel Hobby permite cron no máximo diário, portanto não serve para alertas com 10 minutos de antecedência; a execução precisa de um plano/agendador com frequência de minutos.
-5. Abra o domínio publicado. A primeira carga consulta o banco; **Atualizar agora** busca as fontes imediatamente.
+4. No GitHub, em **Settings → Secrets and variables → Actions**, crie o segredo de repositório `CRON_SECRET` com o mesmo valor configurado na Vercel. Se não guardou esse valor, substitua-o nas duas plataformas e faça novo deploy.
+5. O workflow [cron-scan.yml](.github/workflows/cron-scan.yml) chama `/api/cron/scan` a cada cinco minutos. O agendamento do plano Vercel Hobby é no máximo diário, então os alertas usam o GitHub Actions; os horários do GitHub podem sofrer atrasos e não são garantidos ao minuto.
+6. Abra o domínio publicado. A primeira carga consulta o banco; **Atualizar agora** busca as fontes imediatamente.
 
 O título, a descrição, os metadados sociais, o sitemap e o conteúdo usam o domínio `https://senha-freeroll-poker.vercel.app` e termos de busca como **senha freeroll poker** e **senha de freeroll hoje**. Após publicar, cadastre o domínio e envie `/sitemap.xml` pelo Google Search Console; a indexação depende do Google e não é imediata.
 

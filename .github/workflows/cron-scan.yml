@@ -1,0 +1,31 @@
+name: Scan freeroll tournaments
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+
+permissions: {}
+
+jobs:
+  scan:
+    name: Call production scan endpoint
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    env:
+      CRON_SECRET: ${{ secrets.CRON_SECRET }}
+    steps:
+      - name: Require CRON_SECRET
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "::error::Add the CRON_SECRET repository secret in GitHub Actions settings."
+            exit 1
+          fi
+      - name: Scan and deliver alerts
+        run: |
+          curl \
+            --fail-with-body \
+            --silent \
+            --show-error \
+            --max-time 180 \
+            --header "Authorization: Bearer ${CRON_SECRET}" \
+            "https://senha-freeroll-poker.vercel.app/api/cron/scan"
