@@ -235,8 +235,8 @@ export default function Home() {
                         className="room-logo"
                         src={`/rooms/${roomLogos[tournament.room]}`}
                         alt=""
-                        width={68}
-                        height={68}
+                        width={112}
+                        height={112}
                       />
                     </span>
                     <span>{roomLabels[tournament.room]}</span>

@@ -57,10 +57,10 @@ h1, h2, h3 { font-family: "Space Grotesk", sans-serif; }
 .tournament-card { position: relative; min-width: 0; min-height: 570px; padding: 25px; display: flex; flex-direction: column; overflow: hidden; border: 1px solid #506248; border-radius: 25px; background: radial-gradient(ellipse at 50% -10%, rgba(24, 28, 31, .75), transparent 48%), linear-gradient(155deg, #121417, #20242a 70%, #15181c); box-shadow: inset 0 0 0 4px rgba(66, 211, 111, .14), 0 18px 42px rgba(0, 0, 0, .28); transition: border-color .2s, transform .2s, box-shadow .2s; }
 .tournament-card::before { position: absolute; inset: 5px; border: 1px solid rgba(102, 207, 116, .42); border-radius: 20px; content: ""; pointer-events: none; }
 .tournament-card:hover { border-color: var(--accent); box-shadow: inset 0 0 0 4px rgba(66, 211, 111, .2), 0 22px 48px rgba(0, 0, 0, .36); transform: translateY(-3px); }
-.card-brand { width: 100%; min-height: 82px; display: flex; align-items: center; justify-content: center; gap: 13px; color: #f5f6f7; font: 700 27px "Space Grotesk", sans-serif; }
+.card-brand { width: 100%; min-height: 124px; margin-bottom: 12px; padding: 10px 24px; display: flex; align-items: center; justify-content: space-between; gap: 18px; border: 1px solid rgba(66, 211, 111, .24); border-radius: 20px; background: radial-gradient(ellipse at 50% 50%, rgba(37, 91, 48, .16), transparent 70%), linear-gradient(110deg, rgba(14, 19, 17, .9), rgba(20, 25, 27, .7)); color: #f5f6f7; font: 700 clamp(28px, 4vw, 42px) "Space Grotesk", sans-serif; }
 .tournament-ggpoker, .room-ggpoker, .tournament-acr, .room-acr, .tournament-wpt, .room-wpt, .tournament-pokerstars, .room-pokerstars, .tournament-888poker, .room-888poker, .tournament-partypoker, .room-partypoker { --room-accent: var(--accent); }
-.room-icon { width: 68px; height: 68px; flex: 0 0 68px; padding: 5px; display: grid; place-items: center; border: 1px solid rgba(66, 211, 111, .22); border-radius: 12px; background: #111915; }
-.room-icon-acr { background: #f3f6fb; }
+.room-icon { width: 112px; height: 112px; flex: 0 0 112px; padding: 2px; display: grid; place-items: center; border: 0; border-radius: 12px; background: transparent; }
+.room-icon-acr { background: transparent; }
 .room-logo { display: block; width: 100%; height: 100%; object-fit: contain; }
 .tournament-card h3 { min-height: 78px; margin: 17px 0 17px; display: grid; place-items: center; color: #f8f9fa; text-align: center; font-size: clamp(20px, 2.5vw, 29px); line-height: 1.2; letter-spacing: -.5px; }
 .prize-panel { min-height: 118px; margin-bottom: 24px; padding: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border: 1px solid #4bbd69; border-radius: 21px; background: linear-gradient(130deg, rgba(74, 115, 32, .62), rgba(14, 49, 31, .94) 55%, rgba(18, 83, 49, .85)); box-shadow: inset 0 0 0 4px rgba(133, 207, 78, .12), 0 10px 28px rgba(31, 159, 78, .15); text-align: center; }
@@ -119,8 +119,8 @@ h1, h2, h3 { font-family: "Space Grotesk", sans-serif; }
   .tournament-grid { grid-template-columns: 1fr; }
   .tournament-card { min-height: 530px; padding: 21px; }
   .tournament-card h3 { min-height: 65px; font-size: 25px; }
-  .card-brand { min-height: 72px; font-size: 24px; }
-  .room-icon { width: 58px; height: 58px; flex-basis: 58px; }
+  .card-brand { min-height: 112px; padding: 8px 18px; font-size: clamp(26px, 6vw, 36px); }
+  .room-icon { width: 96px; height: 96px; flex-basis: 96px; }
   .prize-panel { min-height: 100px; }
   .schedule-time { font-size: 48px; }
   .support-section { grid-template-columns: 1fr; gap: 20px; padding: 21px; }
@@ -133,8 +133,8 @@ h1, h2, h3 { font-family: "Space Grotesk", sans-serif; }
   .card-footer { align-items: flex-start; flex-direction: column; }
   .tournament-card { min-height: 495px; padding: 17px; border-radius: 21px; }
   .tournament-card::before { border-radius: 16px; }
-  .card-brand { min-height: 64px; font-size: 22px; }
-  .room-icon { width: 52px; height: 52px; flex-basis: 52px; }
+  .card-brand { min-height: 100px; padding: 7px 12px; font-size: clamp(22px, 7vw, 30px); }
+  .room-icon { width: 82px; height: 82px; flex-basis: 82px; }
   .tournament-time { gap: 9px; }
   .schedule-icon { width: 48px; height: 48px; flex-basis: 48px; border-radius: 14px; font-size: 26px; }
   .schedule-weekday { font-size: 14px; white-space: nowrap; }
