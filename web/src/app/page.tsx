@@ -229,27 +229,27 @@ export default function Home() {
 
               return (
                 <article className={`tournament-card tournament-${roomClass}`} key={tournament.id}>
-                  <div className="card-top">
-                    <span className={`room-badge room-${roomClass}`}>
-                      <span className={`room-icon room-icon-${roomClass}`} aria-hidden="true">
-                        <Image
-                          className="room-logo"
-                          src={`/rooms/${roomLogos[tournament.room]}`}
-                          alt=""
-                          width={32}
-                          height={32}
-                        />
-                      </span>
-                      <span>{roomLabels[tournament.room]}</span>
+                  <div className="card-brand">
+                    <span className={`room-icon room-icon-${roomClass}`} aria-hidden="true">
+                      <Image
+                        className="room-logo"
+                        src={`/rooms/${roomLogos[tournament.room]}`}
+                        alt=""
+                        width={68}
+                        height={68}
+                      />
                     </span>
-                    {tournament.guaranteedUsd !== null && (
-                      <span className="prize">
-                        <span>PRÊMIO</span>
-                        US$ {tournament.guaranteedUsd.toLocaleString("pt-BR")}
-                      </span>
-                    )}
+                    <span>{roomLabels[tournament.room]}</span>
                   </div>
                   <h3>{tournament.name}</h3>
+                  <div className="prize-panel">
+                    <span className="prize-label">PRÊMIO</span>
+                    <strong>
+                      {tournament.guaranteedUsd !== null
+                        ? `US$ ${tournament.guaranteedUsd.toLocaleString("pt-BR")}`
+                        : "Freeroll"}
+                    </strong>
+                  </div>
                   <time
                     className="tournament-time"
                     dateTime={tournament.startAt}
@@ -258,7 +258,7 @@ export default function Home() {
                     <span className="schedule-icon" aria-hidden="true">◷</span>
                     <span className="schedule-date-group">
                       <span className="schedule-weekday">{start.weekday}</span>
-                      <span className="schedule-date">{start.date}</span>
+                      <span className="schedule-date">{start.date.replace(".", "")}</span>
                     </span>
                     <span className="schedule-time-group">
                       <span className="schedule-time">{start.time}</span>
@@ -266,13 +266,12 @@ export default function Home() {
                     </span>
                   </time>
                   <div className="password-row">
-                    <span className="password-label">SENHA</span>
-                    <Password tournament={tournament} />
+                    <div className="password-content">
+                      <span className="password-label">SENHA</span>
+                      <Password tournament={tournament} />
+                    </div>
                   </div>
                   <footer className="card-footer">
-                    <a href={tournament.sourceUrl} target="_blank" rel="noreferrer">
-                      Ver fonte: {tournament.sourceName} ↗
-                    </a>
                     <span>Atualizado {formatUpdated(tournament.updatedAt)}</span>
                   </footer>
                 </article>
@@ -315,6 +314,16 @@ export default function Home() {
 
       <footer className="page-footer">
         Senhas e horários podem mudar. Confirme as informações diretamente na sala de poker.
+        <span className="developer-credit">
+          Desenvolvido por <strong>Alfredo Gomes Pereira de Oliveira</strong>
+          <a
+            href="https://wa.me/5531975038835"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            WhatsApp: +55 (31) 97503-8835
+          </a>
+        </span>
       </footer>
     </main>
   );

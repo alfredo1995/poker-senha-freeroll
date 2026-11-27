@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseSourceHtml } from "./scraper";
+import { collectTournaments, parseSourceHtml } from "./scraper";
 
 const now = new Date("2026-11-26T12:00:00.000Z");
 
@@ -109,5 +109,121 @@ describe("parseSourceHtml", () => {
       source_name: "ACR Poker (oficial)",
     });
     expect(tournaments[1].start_at).toBe("2026-11-26T20:00:00.000Z");
+  });
+
+  it("parses Cardmates events with explicit dates and times as pending when the password is announced later", () => {
+    const source = {
+      name: "Cardmates",
+      url: "https://cardmates.com.br/freerolls/888poker",
+      rooms: ["888poker"] as const,
+      format: "cardmates-daily" as const,
+    };
+    const html = `
+      <h2>Senhas de freeroll hoje, sexta-feira 27/11 (atualizado às 11:50)</h2>
+      <div class="table-overflow"><table>
+        <tbody>
+          <tr><th>Sala</th><th>Torneio</th><th>Horário (Brasília)</th><th>Prêmio</th><th>Senha</th></tr>
+          <tr><td>888poker</td><td>Cardmates.com.br Freeroll</td><td>20:00</td><td>US$100</td><td>sai às 19:00 no Telegram da Cardmates</td></tr>
+          <tr><td>888poker</td><td>PokerNews Exclusive Freeroll</td><td>ver lobby</td><td>US$150</td><td>revelada no site no dia</td></tr>
+        </tbody>
+      </table></div>`;
+
+    const tournaments = parseSourceHtml(html, source, now);
+
+    expect(tournaments).toHaveLength(1);
+    expect(tournaments[0]).toMatchObject({
+      room: "888poker",
+      name: "Cardmates 888poker Freeroll",
+      password: null,
+      password_status: "pending",
+      guaranteed_usd: 100,
+      start_at: "2026-11-27T23:00:00.000Z",
+    });
+  });
+
+  it("schedules Cardmates weekly freerolls for their next Brazil-local weekday and time", () => {
+    const source = {
+      name: "Cardmates",
+      url: "https://cardmates.com.br/freerolls/cardmates",
+      rooms: ["GGPoker", "888poker"] as const,
+      format: "cardmates-weekly" as const,
+    };
+    const html = `
+      <h2>Agenda semanal do Cardmates Freeroll (horário de Brasília)</h2>
+      <div class="table-overflow"><table>
+        <tbody>
+          <tr><th>Sala</th><th>Torneio</th><th>Dia / Horário (BRT)</th><th>Senha / Acesso</th><th>Premiação</th></tr>
+          <tr><td>888poker</td><td>Cardmates Freeroll BR Only (888poker)</td><td>Quartas, 20:00</td><td>A senha sai no canal do Telegram 30 minutos antes</td><td>$100 USD garantidos</td></tr>
+          <tr><td>GGPoker</td><td>Cardmates Brazilian Freeroll</td><td>Sextas – 18:00</td><td>Senha no grupo do Telegram às 17h30</td><td>$150 USD garantidos</td></tr>
+          <tr><td>7K Poker</td><td>Freeroll Cardmates</td><td>Quintas, 21:00</td><td>A senha sai no Telegram</td><td>R$ 500 garantidos</td></tr>
+        </tbody>
+      </table></div>`;
+
+    const tournaments = parseSourceHtml(html, source, now);
+
+    expect(tournaments).toHaveLength(2);
+    expect(tournaments).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          room: "GGPoker",
+          name: "Cardmates GGPoker Freeroll",
+          start_at: "2026-11-27T21:00:00.000Z",
+          guaranteed_usd: 150,
+          password_status: "pending",
+        }),
+        expect.objectContaining({
+          room: "888poker",
+          name: "Cardmates 888poker Freeroll",
+          start_at: "2026-12-02T23:00:00.000Z",
+          guaranteed_usd: 100,
+          password_status: "pending",
+        }),
+      ]),
+    );
+  });
+
+  it("promotes a pending Cardmates password when another source publishes it for the same event", async () => {
+    const originalFetch = globalThis.fetch;
+    const cardmatesHtml = `
+      <h2>Senhas de freeroll hoje, sexta-feira 27/11</h2>
+      <div class="table-overflow"><table>
+        <tbody>
+          <tr><th>Sala</th><th>Torneio</th><th>Horário (Brasília)</th><th>Prêmio</th><th>Senha</th></tr>
+          <tr><td>888poker</td><td>Cardmates.com.br Freeroll</td><td>20:00</td><td>US$100</td><td>sai às 19:00 no Telegram</td></tr>
+        </tbody>
+      </table></div>`;
+    const publishedPasswordHtml = `
+      <p>Poker Room: 888poker<br>
+      Date: November 27, 2026<br>
+      Time: 20:00<br>
+      Prize Pool: $100<br>
+      Name: Cardmates.com.br Freeroll<br>
+      Password: CMATES100</p>`;
+
+    globalThis.fetch = async (input) => {
+      const url = String(input);
+      if (url === "https://cardmates.com.br/freerolls/888poker") {
+        return new Response(cardmatesHtml);
+      }
+      if (url === "https://freeroll-password.com/888poker/") {
+        return new Response(publishedPasswordHtml);
+      }
+      return new Response("");
+    };
+
+    try {
+      const { tournaments } = await collectTournaments(now);
+      const tournament = tournaments.find(
+        ({ name }) => name === "Cardmates 888poker Freeroll",
+      );
+
+      expect(tournament).toMatchObject({
+        room: "888poker",
+        password: "CMATES100",
+        password_status: "available",
+      });
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });

@@ -6,7 +6,12 @@ type ScraperSource = {
   name: string;
   url: string;
   rooms: readonly PokerRoom[];
-  format: "freerolls-brasil" | "labeled-posts" | "acr-official-schedule";
+  format:
+    | "freerolls-brasil"
+    | "labeled-posts"
+    | "acr-official-schedule"
+    | "cardmates-daily"
+    | "cardmates-weekly";
 };
 
 export type ScrapedTournament = {
@@ -85,6 +90,18 @@ const sources: ScraperSource[] = [
     rooms: ["ACR"],
     format: "labeled-posts",
   },
+  {
+    name: "Cardmates",
+    url: "https://cardmates.com.br/freerolls/888poker",
+    rooms: ["888poker"],
+    format: "cardmates-daily",
+  },
+  {
+    name: "Cardmates",
+    url: "https://cardmates.com.br/freerolls/cardmates",
+    rooms: ["GGPoker", "888poker"],
+    format: "cardmates-weekly",
+  },
 ];
 
 const roomAliases: Record<string, PokerRoom> = {
@@ -156,10 +173,15 @@ function parsePassword(value: string | undefined): {
 } {
   if (!value) return { password: null, status: "unknown" };
   const normalized = value.trim();
-  if (/^(em breve|a definir|aguardando|coming soon)$/i.test(normalized)) {
+  if (
+    /^(em breve|a definir|aguardando|coming soon)$/i.test(normalized) ||
+    /\b(?:telegram|grupo|canal|ser[aá] divulgad[oa]|ser[aá] publicad[oa]|sai\s+[àa]s)\b/i.test(
+      normalized,
+    )
+  ) {
     return { password: null, status: "pending" };
   }
-  if (/^(?:no|none|sem senha|aberto|[-–—])$/i.test(normalized)) {
+  if (/^(?:no|none|sem senha|aberto)(?:\b|[,.])|^[-–—]$/i.test(normalized)) {
     return { password: null, status: "none" };
   }
   return { password: normalized, status: "available" };
@@ -299,7 +321,15 @@ function makeTournament(
   startAtOverride?: Date,
 ): ScrapedTournament | undefined {
   const startAt = startAtOverride ?? parseStartAt(dateText, timeText, now);
-  const cleanName = name.trim().replace(/\s+/g, " ");
+  const rawName = name.trim().replace(/\s+/g, " ");
+  const cleanName =
+    /\bcardmates\b/i.test(rawName) && /\bfreeroll\b/i.test(rawName)
+      ? room === "888poker"
+        ? "Cardmates 888poker Freeroll"
+        : room === "GGPoker"
+          ? "Cardmates GGPoker Freeroll"
+          : rawName
+      : rawName;
   if (!startAt || !cleanName) return undefined;
   if (startAt.getTime() < now.getTime() - 10 * 60_000) return undefined;
   if (startAt.getTime() > now.getTime() + 14 * 86_400_000) return undefined;
@@ -367,6 +397,187 @@ function parseBrazilCards(
     );
     if (tournament) results.push(tournament);
   });
+
+  return results;
+}
+
+function parseCardmatesDaily(
+  html: string,
+  source: ScraperSource,
+  now: Date,
+): ScrapedTournament[] {
+  const $ = load(html);
+  const heading = $("h1, h2, h3, h4")
+    .filter((_, element) => /senhas de freeroll hoje/i.test($(element).text()))
+    .first();
+  const dateText = heading
+    .text()
+    .match(/\b\d{1,2}\/\d{1,2}(?:\/\d{4})?\b/)?.[0];
+  if (!dateText) return [];
+
+  let table = heading.nextAll().find("table").first();
+  if (!table.length) {
+    table = heading.parent().nextAll().find("table").first();
+  }
+  if (!table.length) return [];
+
+  const headers = table
+    .find("tr")
+    .first()
+    .find("th, td")
+    .toArray()
+    .map((cell) => $(cell).text());
+  const indexes = cardmatesColumnIndexes(headers);
+  if (indexes.room < 0 || indexes.name < 0 || indexes.time < 0) return [];
+
+  const results: ScrapedTournament[] = [];
+  const rows = table.find("tr").toArray().slice(1);
+  for (const row of rows) {
+    const cells = $(row).find("th, td").toArray();
+    const value = (index: number) =>
+      index < 0 || !cells[index] ? "" : $(cells[index]).text().trim();
+    const room = getRoom(value(indexes.room), source.rooms);
+    const name = value(indexes.name);
+    const rowDate = value(indexes.date) || dateText;
+    const timeText = value(indexes.time);
+    if (!room || !name) continue;
+
+    const times = timeText.match(/\b\d{1,2}[:.]\d{2}\b/g) ?? [];
+    for (const time of times) {
+      const tournament = makeTournament(
+        source,
+        room,
+        name,
+        rowDate,
+        time,
+        value(indexes.prize),
+        value(indexes.password),
+        now,
+      );
+      if (tournament) results.push(tournament);
+    }
+  }
+
+  return results;
+}
+
+function cardmatesColumnIndexes(headers: string[]) {
+  const indexes = {
+    room: -1,
+    name: -1,
+    date: -1,
+    time: -1,
+    prize: -1,
+    password: -1,
+  };
+  headers.forEach((header, index) => {
+    const label = header
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .trim();
+    if (label.includes("sala") || label.includes("room")) indexes.room = index;
+    else if (label.includes("torneio") || label.includes("tournament")) indexes.name = index;
+    else if (label.includes("data") || label.includes("date")) indexes.date = index;
+    else if (label.includes("horario") || label.includes("time")) indexes.time = index;
+    else if (label.includes("premi") || label.includes("prize")) indexes.prize = index;
+    else if (label.includes("senha") || label.includes("password")) indexes.password = index;
+  });
+  return indexes;
+}
+
+function parseCardmatesWeekly(
+  html: string,
+  source: ScraperSource,
+  now: Date,
+): ScrapedTournament[] {
+  const $ = load(html);
+  const heading = $("h1, h2, h3, h4")
+    .filter((_, element) => /agenda semanal do cardmates freeroll/i.test($(element).text()))
+    .first();
+  if (!heading.length) return [];
+
+  const table = heading.nextAll().find("table").first();
+  if (!table.length) return [];
+
+  const headers = table
+    .find("tr")
+    .first()
+    .find("th, td")
+    .toArray()
+    .map((cell) => $(cell).text());
+  const indexes = cardmatesColumnIndexes(headers);
+  if (indexes.room < 0 || indexes.name < 0 || indexes.time < 0) return [];
+
+  const brazilDate = brazilParts(now);
+  const currentDate = new Date(
+    Date.UTC(
+      Number(brazilDate.year),
+      Number(brazilDate.month) - 1,
+      Number(brazilDate.day),
+    ),
+  );
+  const currentWeekday = currentDate.getUTCDay();
+  const weekdayIndexes = [
+    "domingo",
+    "segunda",
+    "terca",
+    "quarta",
+    "quinta",
+    "sexta",
+    "sabado",
+  ];
+  const results: ScrapedTournament[] = [];
+
+  for (const row of table.find("tr").toArray().slice(1)) {
+    const cells = $(row).find("th, td").toArray();
+    const value = (index: number) =>
+      index < 0 || !cells[index] ? "" : $(cells[index]).text().trim();
+    const room = getRoom(value(indexes.room), source.rooms);
+    const name = value(indexes.name);
+    const schedule = value(indexes.time)
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase();
+    const weekday = schedule.match(
+      /\b(domingo|segunda|terca|quarta|quinta|sexta|sabado)s?\b/,
+    )?.[1];
+    const weekdayIndex = weekday ? weekdayIndexes.indexOf(weekday) : -1;
+    const clock = parseClock(value(indexes.time));
+    if (!room || !name || weekdayIndex < 0 || !clock) continue;
+
+    let daysUntil = (weekdayIndex - currentWeekday + 7) % 7;
+    let startAt = brazilLocalToUtc(
+      Number(brazilDate.year),
+      Number(brazilDate.month),
+      Number(brazilDate.day) + daysUntil,
+      clock.hour,
+      clock.minute,
+    );
+    if (startAt.getTime() <= now.getTime()) {
+      daysUntil += 7;
+      startAt = brazilLocalToUtc(
+        Number(brazilDate.year),
+        Number(brazilDate.month),
+        Number(brazilDate.day) + daysUntil,
+        clock.hour,
+        clock.minute,
+      );
+    }
+
+    const tournament = makeTournament(
+      source,
+      room,
+      name,
+      "",
+      "",
+      value(indexes.prize),
+      value(indexes.password),
+      now,
+      startAt,
+    );
+    if (tournament) results.push(tournament);
+  }
 
   return results;
 }
@@ -533,6 +744,10 @@ export function parseSourceHtml(
       return parseLabeledPosts(html, source, now);
     case "acr-official-schedule":
       return parseAcrOfficialSchedule(html, source, now);
+    case "cardmates-daily":
+      return parseCardmatesDaily(html, source, now);
+    case "cardmates-weekly":
+      return parseCardmatesWeekly(html, source, now);
   }
 }
 
