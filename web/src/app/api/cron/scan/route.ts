@@ -248,6 +248,7 @@ export async function POST(request: Request) {
         typeof (page as { url?: unknown }).url === "string" &&
         typeof (page as { html?: unknown }).html === "string" &&
         ((page as { url: string }).url.startsWith("https://freerollpass.com/pt") ||
+          (page as { url: string }).url === "https://freerollpass.com/yapoker" ||
           (page as { url: string }).url === "https://freerollsdb.com/poker-freeroll-passwords" ||
           (page as { url: string }).url === "https://freeroll.today/redstar-poker-freeroll-passwords/" ||
           (page as { url: string }).url === "https://freeroll.today/pokerking-freeroll-passwords/" ||

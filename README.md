@@ -1,13 +1,13 @@
 # Senha Freeroll de Poker
 
-Agenda web para consultar freerolls e senhas públicas de **GGPoker, ACR, WPT Global, PokerStars, 888poker, PartyPoker, ChampionPoker, KKPoker e PokerKing**, com alertas no Telegram aproximadamente 10 minutos antes do início.
+Agenda web para consultar freerolls e senhas públicas de **GGPoker, ACR, WPT Global, PokerStars, 888poker, PartyPoker, ChampionPoker, KKPoker, PokerKing, Ignition e YaPoker**, com alertas no Telegram aproximadamente 10 minutos antes do início.
 
 ## Arquitetura
 
 - **Next.js** em `web/`, pronto para deploy na Vercel.
 - **Supabase PostgreSQL** guarda torneios e evita alertas duplicados.
 - **Telegram Bot API** envia mensagens com sala, horário de Brasília, premiação e senha quando publicada.
-- **Coleta de fontes públicas**: além das fontes oficiais e regionais já existentes, a aplicação consulta páginas de PokerKing no FreerollPass e no Freeroll.today e usa a grade atualizada do FreerollTracker como fonte adicional de horários e senhas publicados. ChampionPoker e KKPoker também são salas aceitas pelo catálogo e pelos agregadores genéricos quando estes as identificam. Senhas de torneios restritos a convite, clube ou conta afiliada só entram quando a fonte as publica publicamente; anúncios oficiais da KKPoker podem oferecer tickets de freeroll sem senha, mas não significam que a inscrição seja aberta a todos.
+- **Coleta de fontes p?blicas**: fontes oficiais e agregadores p?blicos. YaPoker usa a p?gina dedicada do FreerollPass; PokerKing consulta FreerollPass e Freeroll.today. O FreerollTracker complementa as salas que identifica. Ignition entra no cat?logo e nos parsers agregadores; senhas e torneios s? aparecem quando uma fonte identifica a sala e publica os dados. Requisitos de ticket, dep?sito ou elegibilidade da sala continuam indicados pela fonte.
 - O agregador [Poker Freeroll Passwords](https://freerollpasswords.com/) também é consultado para salas compatíveis; a senha só é exibida quando a fonte a publica.
 - Os cards usam ícones de marca locais em `web/public/rooms/` para identificar visualmente cada sala.
 
@@ -17,7 +17,7 @@ As fontes podem mudar, atrasar senhas ou bloquear consultas automatizadas. A age
 
 1. Crie um projeto no [Supabase](https://supabase.com/).
 2. No **SQL Editor**, execute [`web/supabase/schema.sql`](web/supabase/schema.sql).
-   Em um projeto que jÃ¡ usa o schema anterior, execute [`web/supabase/migrations/20261129_add_extra_poker_rooms.sql`](web/supabase/migrations/20261129_add_extra_poker_rooms.sql) para permitir as novas salas.
+   Em um projeto que jÃ¡ usa o schema anterior, execute [`web/supabase/migrations/20261129_add_ignition_yapoker.sql`](web/supabase/migrations/20261129_add_ignition_yapoker.sql) para permitir as novas salas.
 3. Copie a URL do projeto e a chave `service_role` para as variáveis de ambiente da Vercel. Essa chave é secreta e não deve receber o prefixo `NEXT_PUBLIC_`.
 
 ## Configuração do Telegram

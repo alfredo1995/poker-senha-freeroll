@@ -18,6 +18,7 @@ PAGES = [
     "https://freerollpass.com/pt/888poker",
     "https://freerollpass.com/pt/partypoker",
     "https://freerollpass.com/pt/pokerking",
+    "https://freerollpass.com/yapoker",
     "https://freerollsdb.com/poker-freeroll-passwords",
     "https://freeroll.today/redstar-poker-freeroll-passwords/",
     "https://freeroll.today/pokerking-freeroll-passwords/",

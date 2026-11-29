@@ -4,7 +4,7 @@ import "./globals.css";
 
 const pageTitle = "SENHA FREEROLL POKER";
 const pageDescription =
-  "Encontre senhas e horários de freerolls de GGPoker, ACR, WPT, PokerStars, 888poker, PartyPoker, ChampionPoker, KKPoker e PokerKing.";
+  "Encontre senhas e horários de freerolls de GGPoker, ACR, WPT, PokerStars, 888poker, PartyPoker, ChampionPoker, KKPoker, PokerKing, Ignition e YaPoker.";
 const canIndex = process.env.VERCEL_ENV === "production";
 
 export const metadata: Metadata = {
@@ -30,6 +30,8 @@ export const metadata: Metadata = {
     "senha freeroll KKPoker",
     "senha freeroll PokerKing",
     "senha freeroll ChampionPoker",
+    "senha freeroll Ignition",
+    "senha freeroll YaPoker",
   ],
   alternates: { canonical: "/" },
   openGraph: {

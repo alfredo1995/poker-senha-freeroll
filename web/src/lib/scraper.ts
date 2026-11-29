@@ -54,7 +54,7 @@ const freerollsBrasilRooms: readonly PokerRoom[] = [
 ];
 
 const freerollPassRooms: readonly PokerRoom[] = [
-  "GGPoker", "ACR", "WPT", "PokerStars", "888poker", "PartyPoker", "CoinPoker", "RedStar", "PokerKing",
+  "GGPoker", "ACR", "WPT", "PokerStars", "888poker", "PartyPoker", "CoinPoker", "RedStar", "PokerKing", "YaPoker",
 ];
 
 const sources: ScraperSource[] = [
@@ -164,6 +164,13 @@ const sources: ScraperSource[] = [
     format: "freerollpass",
     allowNoPassword: true,
   },
+  {
+    name: "FreerollPass YaPoker",
+    url: "https://freerollpass.com/yapoker",
+    rooms: ["YaPoker"],
+    format: "freerollpass",
+    allowNoPassword: true,
+  },
   ...([
     ["GGPoker", "ggpoker"],
     ["ACR", "acrpoker"],
@@ -188,7 +195,7 @@ const sources: ScraperSource[] = [
   {
     name: "FreerollsDB",
     url: "https://freerollsdb.com/poker-freeroll-passwords",
-    rooms: ["GGPoker", "ACR", "WPT", "PokerStars", "888poker", "PartyPoker", "CoinPoker", "RedStar", "ChampionPoker", "KKPoker", "PokerKing"],
+    rooms: ["GGPoker", "ACR", "WPT", "PokerStars", "888poker", "PartyPoker", "CoinPoker", "RedStar", "ChampionPoker", "KKPoker", "PokerKing", "Ignition", "YaPoker"],
     format: "freerollsdb",
     allowNoPassword: true,
   },
@@ -209,7 +216,7 @@ const sources: ScraperSource[] = [
   {
     name: "FreerollTracker",
     url: "https://www.freerolltracker.com/",
-    rooms: ["GGPoker", "ACR", "WPT", "PokerStars", "888poker", "PartyPoker", "CoinPoker", "RedStar", "ChampionPoker", "KKPoker", "PokerKing"],
+    rooms: ["GGPoker", "ACR", "WPT", "PokerStars", "888poker", "PartyPoker", "CoinPoker", "RedStar", "ChampionPoker", "KKPoker", "PokerKing", "Ignition", "YaPoker"],
     format: "freeroll-tracker",
     allowNoPassword: true,
   },
@@ -243,6 +250,11 @@ const roomAliases: Record<string, PokerRoom> = {
   "kk poker": "KKPoker",
   pokerking: "PokerKing",
   "poker king": "PokerKing",
+  ignition: "Ignition",
+  "ignition poker": "Ignition",
+  "ignition usa&australia": "Ignition",
+  yapoker: "YaPoker",
+  "ya poker": "YaPoker",
 };
 
 const passwordStatusRank: Record<PasswordStatus, number> = {
