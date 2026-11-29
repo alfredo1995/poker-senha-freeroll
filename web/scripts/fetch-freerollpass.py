@@ -17,9 +17,12 @@ PAGES = [
     "https://freerollpass.com/pt/pokerstars",
     "https://freerollpass.com/pt/888poker",
     "https://freerollpass.com/pt/partypoker",
+    "https://freerollpass.com/pt/pokerking",
     "https://freerollsdb.com/poker-freeroll-passwords",
     "https://freeroll.today/redstar-poker-freeroll-passwords/",
+    "https://freeroll.today/pokerking-freeroll-passwords/",
     "https://cardmates.com.br/freerolls/cardmates",
+    "https://www.freerolltracker.com/",
 ]
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -40,7 +43,7 @@ REQUEST_HEADERS = [
 
 def fetch_page(url):
     try:
-        command = ["curl", "--silent", "--show-error", "--location", "--max-time", "15", "--max-filesize", "300000", "--user-agent", USER_AGENT]
+        command = ["curl", "--silent", "--show-error", "--location", "--max-time", "15", "--max-filesize", "800000", "--user-agent", USER_AGENT]
         for header in REQUEST_HEADERS:
             command.extend(["--header", header])
         command.extend(["--write-out", "\n__STATUS__%{http_code}", url])

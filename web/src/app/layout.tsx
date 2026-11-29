@@ -4,11 +4,12 @@ import "./globals.css";
 
 const pageTitle = "SENHA FREEROLL POKER";
 const pageDescription =
-  "Encontre senha de freeroll de poker, horários e torneios grátis de GGPoker, ACR, WPT, PokerStars, 888poker e PartyPoker.";
+  "Encontre senhas e horários de freerolls de GGPoker, ACR, WPT, PokerStars, 888poker, PartyPoker, ChampionPoker, KKPoker e PokerKing.";
 const canIndex = process.env.VERCEL_ENV === "production";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
+  icons: { icon: "/favicon.svg", shortcut: "/favicon.svg" },
   title: {
     default: pageTitle,
     template: "%s | SENHA FREEROLL POKER",
@@ -26,6 +27,9 @@ export const metadata: Metadata = {
     "senha freeroll GGPoker",
     "senha freeroll ACR",
     "senha freeroll PokerStars",
+    "senha freeroll KKPoker",
+    "senha freeroll PokerKing",
+    "senha freeroll ChampionPoker",
   ],
   alternates: { canonical: "/" },
   openGraph: {

@@ -234,11 +234,11 @@ export async function POST(request: Request) {
 
   try {
     const raw = await request.text();
-    if (raw.length > 2_500_000) {
+    if (raw.length > 6_000_000) {
       return NextResponse.json({ error: "Carga de páginas acima do limite." }, { status: 413 });
     }
     const payload = JSON.parse(raw) as { pages?: unknown };
-    if (!Array.isArray(payload.pages) || payload.pages.length > 12) {
+    if (!Array.isArray(payload.pages) || payload.pages.length > 20) {
       return NextResponse.json({ error: "Lista de páginas inválida." }, { status: 400 });
     }
     const pages = payload.pages.filter(
@@ -250,8 +250,10 @@ export async function POST(request: Request) {
         ((page as { url: string }).url.startsWith("https://freerollpass.com/pt") ||
           (page as { url: string }).url === "https://freerollsdb.com/poker-freeroll-passwords" ||
           (page as { url: string }).url === "https://freeroll.today/redstar-poker-freeroll-passwords/" ||
+          (page as { url: string }).url === "https://freeroll.today/pokerking-freeroll-passwords/" ||
+          (page as { url: string }).url === "https://www.freerolltracker.com/" ||
           (page as { url: string }).url === "https://cardmates.com.br/freerolls/cardmates") &&
-        (page as { html: string }).html.length <= 300_000,
+        (page as { html: string }).html.length <= 800_000,
     );
     const { tournaments, outcomes } = parsePublicTournamentPages(pages);
     if (tournaments.length > 0) {

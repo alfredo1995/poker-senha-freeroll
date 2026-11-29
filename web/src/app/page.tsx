@@ -35,6 +35,9 @@ const roomLabels: Record<PokerRoom, string> = {
   PPPoker: "PPPoker",
   Suprema: "Suprema",
   "7K Poker": "7K Poker",
+  ChampionPoker: "ChampionPoker",
+  KKPoker: "KKPoker",
+  PokerKing: "PokerKing",
 };
 
 const roomBanners: Record<PokerRoom, string> = {
@@ -49,6 +52,9 @@ const roomBanners: Record<PokerRoom, string> = {
   PPPoker: "/rooms/banners/pppoker.svg",
   Suprema: "/rooms/banners/suprema.svg",
   "7K Poker": "/rooms/banners/7kpoker.svg",
+  ChampionPoker: "/rooms/banners/championpoker.svg",
+  KKPoker: "/rooms/banners/kkpoker.svg",
+  PokerKing: "/rooms/banners/pokerking.svg",
 };
 
 const weekdayFormatter = new Intl.DateTimeFormat("pt-BR", {
@@ -179,6 +185,10 @@ export default function Home() {
     () => Object.fromEntries(POKER_ROOMS.map((room) => [room, tournaments.filter((tournament) => tournament.room === room).length])) as Record<(typeof POKER_ROOMS)[number], number>,
     [tournaments],
   );
+  const sortedRooms = useMemo(
+    () => [...POKER_ROOMS].sort((a, b) => roomCounts[b] - roomCounts[a]),
+    [roomCounts],
+  );
 
   const lateRegCount = useMemo(
     () =>
@@ -225,7 +235,7 @@ export default function Home() {
         <div className="section-heading">
           <div>
             <p className="eyebrow">ENCONTRE SEU JOGO</p>
-            <h1 id="schedule-title">Próximos torneios</h1>
+            <h1 id="schedule-title">Senhas no nosso cronograma diário de freerolls de poker</h1>
           </div>
           <button
             className="refresh-button"
@@ -254,7 +264,7 @@ export default function Home() {
                   />
                   <span>Todas</span><span className="room-option-count">{tournaments.length}</span>
                 </label>
-                {POKER_ROOMS.map((room) => (
+                {sortedRooms.map((room) => (
                   <label className="room-option" key={room}>
                     <input
                       type="checkbox"

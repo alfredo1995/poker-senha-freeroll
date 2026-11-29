@@ -20,7 +20,8 @@ type ScraperSource = {
     | "freerollpass"
     | "suprema-public-schedule"
     | "freerollsdb"
-    | "redstar-freeroll-today";
+    | "freeroll-today"
+    | "freeroll-tracker";
   allowNoPassword?: boolean;
 };
 
@@ -53,7 +54,7 @@ const freerollsBrasilRooms: readonly PokerRoom[] = [
 ];
 
 const freerollPassRooms: readonly PokerRoom[] = [
-  "GGPoker", "ACR", "WPT", "PokerStars", "888poker", "PartyPoker", "CoinPoker", "RedStar",
+  "GGPoker", "ACR", "WPT", "PokerStars", "888poker", "PartyPoker", "CoinPoker", "RedStar", "PokerKing",
 ];
 
 const sources: ScraperSource[] = [
@@ -156,6 +157,13 @@ const sources: ScraperSource[] = [
     format: "freerollpass",
     allowNoPassword: true,
   },
+  {
+    name: "FreerollPass PokerKing",
+    url: "https://freerollpass.com/pt/pokerking",
+    rooms: ["PokerKing"],
+    format: "freerollpass",
+    allowNoPassword: true,
+  },
   ...([
     ["GGPoker", "ggpoker"],
     ["ACR", "acrpoker"],
@@ -180,7 +188,7 @@ const sources: ScraperSource[] = [
   {
     name: "FreerollsDB",
     url: "https://freerollsdb.com/poker-freeroll-passwords",
-    rooms: ["GGPoker", "ACR", "WPT", "PokerStars", "888poker", "PartyPoker", "CoinPoker", "RedStar"],
+    rooms: ["GGPoker", "ACR", "WPT", "PokerStars", "888poker", "PartyPoker", "CoinPoker", "RedStar", "ChampionPoker", "KKPoker", "PokerKing"],
     format: "freerollsdb",
     allowNoPassword: true,
   },
@@ -188,7 +196,21 @@ const sources: ScraperSource[] = [
     name: "Freeroll.today RedStar",
     url: "https://freeroll.today/redstar-poker-freeroll-passwords/",
     rooms: ["RedStar"],
-    format: "redstar-freeroll-today",
+    format: "freeroll-today",
+    allowNoPassword: true,
+  },
+  {
+    name: "Freeroll.today PokerKing",
+    url: "https://freeroll.today/pokerking-freeroll-passwords/",
+    rooms: ["PokerKing"],
+    format: "freeroll-today",
+    allowNoPassword: true,
+  },
+  {
+    name: "FreerollTracker",
+    url: "https://www.freerolltracker.com/",
+    rooms: ["GGPoker", "ACR", "WPT", "PokerStars", "888poker", "PartyPoker", "CoinPoker", "RedStar", "ChampionPoker", "KKPoker", "PokerKing"],
+    format: "freeroll-tracker",
     allowNoPassword: true,
   },
 ];
@@ -215,6 +237,12 @@ const roomAliases: Record<string, PokerRoom> = {
   "suprema poker": "Suprema",
   "7k poker": "7K Poker",
   "7k": "7K Poker",
+  championpoker: "ChampionPoker",
+  "champion poker": "ChampionPoker",
+  kkpoker: "KKPoker",
+  "kk poker": "KKPoker",
+  pokerking: "PokerKing",
+  "poker king": "PokerKing",
 };
 
 const passwordStatusRank: Record<PasswordStatus, number> = {
@@ -274,14 +302,15 @@ function parsePassword(value: string | undefined): {
   if (!value) return { password: null, status: "unknown" };
   const normalized = value.trim();
   if (
-    /^(em breve|a definir|aguardando(?:\s+.*)?|coming soon)$/i.test(normalized) ||
+    /^(em breve|a definir|aguardando(?:\s+.*)?|coming soon|password soon(?:\b.*)?)$/i.test(normalized) ||
+    /\b(?:will be posted|password soon)\b/i.test(normalized) ||
     /\b(?:telegram|grupo|canal|ser[aá] divulgad[oa]|ser[aá] publicad[oa]|sai\s+[àa]s)\b/i.test(
       normalized,
     )
   ) {
     return { password: null, status: "pending" };
   }
-  if (/^(?:no|none|sem senha|aberto)(?:\b|[,.])|^[-–—]$/i.test(normalized)) {
+  if (/^(?:no|none|open|sem senha|aberto|not required)(?:\b|[,.])|^[-–—]$/i.test(normalized)) {
     return { password: null, status: "none" };
   }
   return { password: normalized, status: "available" };
@@ -440,7 +469,7 @@ function makeTournament(
   const parsedPassword = parsePassword(passwordText);
   const passwordProvidedLater =
     /available|dispon[ií]vel|will be available/i.test(passwordText ?? "") &&
-    ["freerollpass", "freerollsdb", "redstar-freeroll-today"].includes(source.format);
+    ["freerollpass", "freerollsdb", "freeroll-today"].includes(source.format);
   const passwordNotRequired =
     source.allowNoPassword &&
     /n[aã]o requerida|not required|no password(?: needed)?|sem senha/i.test(passwordText ?? "");
@@ -963,7 +992,7 @@ function parseFreerollsDb(
   return results;
 }
 
-function parseRedStarFreerolls(
+function parseFreerollToday(
   html: string,
   source: ScraperSource,
   now: Date,
@@ -976,18 +1005,75 @@ function parseRedStarFreerolls(
     const timestamp = Number(card.attr("data-ts"));
     const startAt = new Date(timestamp * 1000);
     const name = card.find(".ftc-name").first().text().trim();
+    const room = getRoom(card.find(".ftc-room").first().text(), source.rooms);
     const prize = card.find(".ftc-prize b").first().text().trim();
     const password = card.find(".ftc-pwtxt").first().text().trim();
-    if (!Number.isFinite(timestamp) || !name) return;
+    if (!Number.isFinite(timestamp) || !name || !room) return;
 
     const tournament = makeTournament(
       source,
-      "RedStar",
+      room,
       name,
       "",
       "",
       prize,
       password,
+      now,
+      startAt,
+    );
+    if (tournament) results.push(tournament);
+  });
+
+  return results;
+}
+
+function parseFreerollTracker(
+  html: string,
+  source: ScraperSource,
+  now: Date,
+): ScrapedTournament[] {
+  const $ = load(html);
+  const results: ScrapedTournament[] = [];
+
+  $("table tbody tr").each((_, row) => {
+    const cells = $(row).find("td");
+    if (cells.length < 4) return;
+
+    const roomLink = $(cells[0]).find('a[href^="/play/"]').first();
+    const roomLabel = roomLink.find("img[alt]").first().attr("alt") ??
+      roomLink.find("p").eq(1).text().trim();
+    const room = getRoom(roomLabel, source.rooms);
+    const name = roomLink.find("p").first().text().trim();
+    const timing = $(cells[1]).text().match(
+      /\b(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{1,2}),?\s+(\d{1,2}:\d{2})\s+UTC\b/i,
+    );
+    if (!room || !name || !timing) return;
+
+    const currentYear = brazilParts(now).year;
+    let startAt = parseStartAt(
+      `${timing[1]} ${timing[2]}, ${currentYear}`,
+      `${timing[3]} GMT+0`,
+      now,
+    );
+    if (!startAt) return;
+    if (startAt.getTime() < now.getTime() - 7 * 86_400_000) {
+      const parts = brazilParts(startAt);
+      startAt = parseStartAt(
+        `${timing[1]} ${timing[2]}, ${Number(parts.year) + 1}`,
+        `${timing[3]} GMT+0`,
+        now,
+      );
+      if (!startAt) return;
+    }
+
+    const tournament = makeTournament(
+      source,
+      room,
+      name,
+      "",
+      "",
+      $(cells[2]).text().trim(),
+      $(cells[3]).text().trim(),
       now,
       startAt,
     );
@@ -1110,8 +1196,10 @@ export function parseSourceHtml(
       return parseSupremaSchedule(html, source, now);
     case "freerollsdb":
       return parseFreerollsDb(html, source, now);
-    case "redstar-freeroll-today":
-      return parseRedStarFreerolls(html, source, now);
+    case "freeroll-today":
+      return parseFreerollToday(html, source, now);
+    case "freeroll-tracker":
+      return parseFreerollTracker(html, source, now);
   }
 }
 
@@ -1142,7 +1230,7 @@ export function parsePublicTournamentPages(
 ) {
   const sourceByUrl = new Map(
     sources
-      .filter((source) => ["freerollpass", "freerollsdb", "redstar-freeroll-today", "cardmates-weekly"].includes(source.format))
+      .filter((source) => ["freerollpass", "freerollsdb", "freeroll-today", "freeroll-tracker", "cardmates-weekly"].includes(source.format))
       .map((source) => [source.url, source]),
   );
   const collected = new Map<string, ScrapedTournament>();

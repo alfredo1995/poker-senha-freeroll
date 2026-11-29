@@ -9,6 +9,9 @@ export const POKER_ROOMS = [
   "RedStar",
   "Suprema",
   "7K Poker",
+  "ChampionPoker",
+  "KKPoker",
+  "PokerKing",
 ] as const;
 
 // PPPoker stays parseable for historical database rows, but is intentionally
