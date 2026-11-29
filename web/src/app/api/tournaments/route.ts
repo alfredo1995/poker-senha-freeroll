@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { collectTournaments } from "@/lib/scraper";
 import { getSupabase } from "@/lib/supabase";
-import { LATE_REG_WINDOW_MS } from "@/lib/tournament-status";
+import { hasPasswordBeforeStart, LATE_REG_WINDOW_MS } from "@/lib/tournament-status";
 import { toTournament, type TournamentRow } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -17,7 +17,12 @@ export async function GET(request: Request) {
       const { tournaments, outcomes } = await collectTournaments();
       return NextResponse.json(
         {
-          tournaments: tournaments.map((tournament) => ({
+          tournaments: tournaments.filter((tournament) => hasPasswordBeforeStart({
+            startAt: tournament.start_at,
+            password: tournament.password,
+            passwordStatus: tournament.password_status,
+            passwordAvailableAt: tournament.password_available_at,
+          })).map((tournament) => ({
             id: tournament.id,
             room: tournament.room,
             name: tournament.name,
@@ -63,7 +68,7 @@ export async function GET(request: Request) {
         )
         .gte("start_at", new Date(now.getTime() - LATE_REG_WINDOW_MS).toISOString())
         .gte("guaranteed_usd", 50)
-        .or("password_status.eq.available,and(password_status.eq.pending,password_available_at.not.is.null),password_status.eq.none")
+        .or("password_status.eq.available,and(password_status.eq.pending,password_available_at.not.is.null)")
         .lte("start_at", new Date(now.getTime() + 14 * 86_400_000).toISOString())
         .order("start_at", { ascending: true });
 
@@ -84,7 +89,9 @@ export async function GET(request: Request) {
     }
 
     if (error) throw new Error(`Falha ao consultar torneios: ${error.message}`);
-    const tournaments = (data as TournamentRow[]).map(toTournament);
+    const tournaments = (data as TournamentRow[])
+      .map(toTournament)
+      .filter(hasPasswordBeforeStart);
 
     return NextResponse.json(
       { tournaments, sourceOutcomes, persistenceEnabled: true },

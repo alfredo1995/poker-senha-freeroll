@@ -21,6 +21,16 @@ export type PasswordAvailabilityInfo = {
   detail: string;
 };
 
+export function hasPasswordBeforeStart(
+  tournament: Pick<FreerollTournament, "startAt" | "password" | "passwordStatus" | "passwordAvailableAt">,
+) {
+  if (tournament.passwordStatus === "available") return Boolean(tournament.password?.trim());
+  if (tournament.passwordStatus !== "pending" || !tournament.passwordAvailableAt) return false;
+  const availableAt = Date.parse(tournament.passwordAvailableAt);
+  const startsAt = Date.parse(tournament.startAt);
+  return Number.isFinite(availableAt) && Number.isFinite(startsAt) && availableAt < startsAt;
+}
+
 const brTimeFormatter = new Intl.DateTimeFormat("pt-BR", {
   timeZone: "America/Sao_Paulo",
   hour: "2-digit",
@@ -102,35 +112,28 @@ export function getPasswordAvailabilityInfo(
   >,
   now = new Date(),
 ): PasswordAvailabilityInfo {
-  if (tournament.passwordStatus === "none") {
-    return {
-      primary: "Sem senha",
-      detail: "Entrada livre no torneio",
-    };
+  if (tournament.passwordStatus === "none" || tournament.passwordStatus === "unknown") {
+    return { primary: "", detail: "" };
   }
-  const nowMs = now.getTime();
 
   if (tournament.passwordAvailableAt) {
-    const avail = new Date(tournament.passwordAvailableAt);
-    if (Number.isFinite(avail.getTime())) {
-      if (avail.getTime() > nowMs) {
-        const when = isSameBrazilDay(avail, now)
-          ? `hoje às ${formatBrTime(avail)} BRT`
-          : `${formatBrDate(avail)} às ${formatBrTime(avail)} BRT`;
+    const availableAt = new Date(tournament.passwordAvailableAt);
+    if (Number.isFinite(availableAt.getTime())) {
+      const datePrefix = isSameBrazilDay(availableAt, now)
+        ? ""
+        : `${formatBrDate(availableAt)} `;
+      if (availableAt.getTime() > now.getTime()) {
         return {
-          primary: `Disponível ${when}`,
-          detail: "Divulgação programada pela fonte",
+          primary: `Senha: estar\u00e1 dispon\u00edvel ${datePrefix}\u00e0s ${formatBrTime(availableAt)}`,
+          detail: "Hor\u00e1rio informado pela fonte (BRT)",
         };
       }
       return {
-        primary: `Hor\u00e1rio previsto: ${formatBrDate(avail)} \u00e0s ${formatBrTime(avail)} BRT`,
-        detail: "Clique em Atualizar para verificar",
+        primary: `Senha: previs\u00e3o de libera\u00e7\u00e3o ${datePrefix}\u00e0s ${formatBrTime(availableAt)} BRT`,
+        detail: "Aguardando atualiza\u00e7\u00e3o da fonte",
       };
     }
   }
 
-  return {
-    primary: "Aguardando senha",
-    detail: "A fonte n\u00e3o informou o hor\u00e1rio de libera\u00e7\u00e3o",
-  };
+  return { primary: "", detail: "" };
 }

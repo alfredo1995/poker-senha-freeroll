@@ -1,4 +1,5 @@
 import type { FreerollTournament } from "./types";
+import { hasPasswordBeforeStart } from "./tournament-status";
 
 const formatter = new Intl.DateTimeFormat("pt-BR", {
   timeZone: "America/Sao_Paulo",
@@ -24,9 +25,7 @@ function passwordDescription(tournament: FreerollTournament) {
 }
 
 export function shouldNotifyTournament(tournament: FreerollTournament) {
-  if (tournament.passwordStatus === "available") return Boolean(tournament.password);
-  if (tournament.passwordStatus !== "pending" || !tournament.passwordAvailableAt) return false;
-  return Date.parse(tournament.passwordAvailableAt) < Date.parse(tournament.startAt);
+  return hasPasswordBeforeStart(tournament);
 }
 
 export function buildDailyTournamentDigest(tournaments: FreerollTournament[]) {

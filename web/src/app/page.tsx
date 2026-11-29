@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   getPasswordAvailabilityInfo,
   getTournamentStatus,
+  hasPasswordBeforeStart,
   isTournamentActiveOrUpcoming,
 } from "@/lib/tournament-status";
 import type { FreerollTournament, PokerRoom } from "@/lib/types";
@@ -168,6 +169,7 @@ export default function Home() {
     () =>
       tournaments.filter((tournament) => {
         if (tournament.room === "PPPoker") return false;
+        if (!hasPasswordBeforeStart(tournament)) return false;
         if (!isTournamentActiveOrUpcoming(tournament.startAt, now)) return false;
         return selectedRoom === "Todas" || tournament.room === selectedRoom;
       }),
