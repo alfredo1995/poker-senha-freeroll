@@ -1,6 +1,6 @@
 create table if not exists public.tournaments (
   id text primary key,
-  room text not null check (room in ('GGPoker', 'ACR', 'WPT', 'PokerStars', '888poker', 'PartyPoker')),
+  room text not null check (room in ('GGPoker', 'ACR', 'WPT', 'PokerStars', '888poker', 'PartyPoker', 'CoinPoker', 'RedStar', 'PPPoker', 'Suprema', '7K Poker')),
   name text not null,
   start_at timestamptz not null,
   guaranteed_usd numeric,
@@ -13,6 +13,10 @@ create table if not exists public.tournaments (
 );
 
 alter table public.tournaments add column if not exists password_available_at timestamptz;
+
+alter table public.tournaments drop constraint if exists tournaments_room_check;
+alter table public.tournaments add constraint tournaments_room_check
+  check (room in ('GGPoker', 'ACR', 'WPT', 'PokerStars', '888poker', 'PartyPoker', 'CoinPoker', 'RedStar', 'PPPoker', 'Suprema', '7K Poker'));
 
 create index if not exists tournaments_start_at_idx on public.tournaments (start_at);
 alter table public.tournaments enable row level security;

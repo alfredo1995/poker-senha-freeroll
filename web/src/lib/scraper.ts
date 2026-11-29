@@ -16,7 +16,10 @@ type ScraperSource = {
     | "acr-official-schedule"
     | "cardmates-daily"
     | "cardmates-weekly"
-    | "password-cards";
+    | "password-cards"
+    | "freerollpass"
+    | "suprema-public-schedule";
+  allowNoPassword?: boolean;
 };
 
 export type ScrapedTournament = {
@@ -45,6 +48,10 @@ const freerollsBrasilRooms: readonly PokerRoom[] = [
   "WPT",
   "888poker",
   "PartyPoker",
+];
+
+const freerollPassRooms: readonly PokerRoom[] = [
+  "GGPoker", "ACR", "WPT", "PokerStars", "888poker", "PartyPoker", "CoinPoker", "RedStar",
 ];
 
 const sources: ScraperSource[] = [
@@ -123,8 +130,50 @@ const sources: ScraperSource[] = [
   {
     name: "Cardmates",
     url: "https://cardmates.com.br/freerolls/cardmates",
-    rooms: ["GGPoker", "888poker"],
+    rooms: ["GGPoker", "888poker", "7K Poker"],
     format: "cardmates-weekly",
+  },
+  {
+    name: "FreerollPass",
+    url: "https://freerollpass.com/pt",
+    rooms: freerollPassRooms,
+    format: "freerollpass",
+    allowNoPassword: true,
+  },
+  {
+    name: "FreerollPass CoinPoker",
+    url: "https://freerollpass.com/pt/coinpoker",
+    rooms: ["CoinPoker"],
+    format: "freerollpass",
+    allowNoPassword: true,
+  },
+  {
+    name: "FreerollPass RedStar Poker",
+    url: "https://freerollpass.com/pt/redstarpoker",
+    rooms: ["RedStar"],
+    format: "freerollpass",
+    allowNoPassword: true,
+  },
+  ...([
+    ["GGPoker", "ggpoker"],
+    ["ACR", "acrpoker"],
+    ["WPT", "wptglobal"],
+    ["PokerStars", "pokerstars"],
+    ["888poker", "888poker"],
+    ["PartyPoker", "partypoker"],
+  ] as const).map(([room, slug]) => ({
+    name: `FreerollPass ${room}`,
+    url: `https://freerollpass.com/pt/${slug}`,
+    rooms: [room],
+    format: "freerollpass" as const,
+    allowNoPassword: true,
+  })),
+  {
+    name: "Torneos.Poker Suprema",
+    url: "https://torneos.poker/sala/suprema-poker/",
+    rooms: ["Suprema"],
+    format: "suprema-public-schedule",
+    allowNoPassword: true,
   },
 ];
 
@@ -141,6 +190,15 @@ const roomAliases: Record<string, PokerRoom> = {
   "888 poker": "888poker",
   partypoker: "PartyPoker",
   "party poker": "PartyPoker",
+  coinpoker: "CoinPoker",
+  "coin poker": "CoinPoker",
+  "redstar poker": "RedStar",
+  redstar: "RedStar",
+  pppoker: "PPPoker",
+  suprema: "Suprema",
+  "suprema poker": "Suprema",
+  "7k poker": "7K Poker",
+  "7k": "7K Poker",
 };
 
 const passwordStatusRank: Record<PasswordStatus, number> = {
@@ -164,6 +222,8 @@ function roomPath(room: PokerRoom): string {
       return "888poker.html";
     case "PartyPoker":
       return "partypoker.html";
+    default:
+      return `${room.toLowerCase().replace(/[^a-z0-9]/g, "")}.html`;
   }
 }
 
@@ -327,11 +387,13 @@ function parseStartAt(dateText: string, timeText: string, now: Date) {
 
 function parseMoney(value: string | undefined) {
   if (!value) return null;
-  if (/\bR\s*\$/i.test(value)) return null;
+  const tickets = value.match(/(\d+)\s*x\s*\$\s*(\d+(?:\.\d{1,2})?)\s*tickets?/i);
+  if (tickets) return Number(tickets[1]) * Number(tickets[2]);
   const match = value.replace(/,/g, "").match(/\d+(?:\.\d{1,2})?/);
   if (!match) return null;
   const amount = Number(match[0]);
-  return Number.isFinite(amount) ? amount : null;
+  if (!Number.isFinite(amount)) return null;
+  return /\bR\s*\$/i.test(value) ? amount * 0.2 : amount;
 }
 
 function makeTournament(
@@ -359,12 +421,18 @@ function makeTournament(
   if (!isTournamentActiveOrUpcoming(startAt, now)) return undefined;
   if (startAt.getTime() > now.getTime() + 14 * 86_400_000) return undefined;
 
-  const { password, status } = parsePassword(passwordText);
+  const parsedPassword = parsePassword(passwordText);
+  const { password, status } =
+    source.format === "freerollpass" && /dispon[ií]vel|will be available/i.test(passwordText ?? "")
+      ? { password: null, status: "pending" as const }
+      : source.format === "freerollpass" && /n[aã]o requerida|not required/i.test(passwordText ?? "")
+        ? { password: null, status: "none" as const }
+        : parsedPassword;
   const prize = parseMoney(prizeText);
   // A listed prize must be explicitly worth at least US$50.
   if (prize === null || prize < 50) return undefined;
   // A pending password is useful only when its release timing is stated.
-  if (status === "none" || status === "unknown") return undefined;
+  if ((status === "none" && !source.allowNoPassword) || status === "unknown") return undefined;
   let passwordAvailableAt: string | null = null;
   if (status === "pending") {
     const releaseClock = passwordText?.match(/\b(?:às|Ã s|as|at)\s*(\d{1,2})[:h](\d{2})\b/i);
@@ -746,6 +814,97 @@ function parsePasswordCards(
   return results;
 }
 
+function parseFreerollPass(
+  html: string,
+  source: ScraperSource,
+  now: Date,
+): ScrapedTournament[] {
+  const $ = load(html);
+  const results: ScrapedTournament[] = [];
+
+  $("li.row.bg-list").each((_, element) => {
+    const card = $(element);
+    const roomName = card.find(".title-room").first().clone().children().remove().end().text().trim();
+    const room = getRoom(roomName, source.rooms);
+    const name = card.find(".fl-text-name").first().text().trim();
+    const columnValues = card
+      .find(".col-4")
+      .first()
+      .children("div")
+      .map((__, child) => $(child).text().trim())
+      .get();
+    const time = columnValues.find((value) => /^\d{1,2}:\d{2}$/.test(value));
+    const date = columnValues.find((value) => /^\d{1,2}[./]\d{1,2}[./]\d{4}$/.test(value));
+    const displayedPrize = columnValues.find((value) => /\$|€|₮|R\s*\$/i.test(value)) ?? "";
+    const details = card.find(".d-table").text().trim();
+    const prizeText = `${displayedPrize} ${details}`;
+
+    if (
+      !room ||
+      !name ||
+      !time ||
+      !date ||
+      /not a freeroll|não é freeroll|buy[ -]?in\s*\$?\s*0?\.\d/i.test(`${name} ${details}`)
+    ) {
+      return;
+    }
+
+    const passwordInfo = card
+      .find("div[id]")
+      .filter((__, child) => $(child).find("strong").length > 0)
+      .first();
+    const password = passwordInfo.length
+      ? passwordInfo.text().replace(/^\s*Senha\s*:\s*/i, "").trim()
+      : undefined;
+    const tournament = makeTournament(
+      source,
+      room,
+      name,
+      date,
+      time,
+      prizeText,
+      password,
+      now,
+    );
+    if (tournament) results.push(tournament);
+  });
+
+  return results;
+}
+
+function parseSupremaSchedule(
+  html: string,
+  source: ScraperSource,
+  now: Date,
+): ScrapedTournament[] {
+  const $ = load(html);
+  const results: ScrapedTournament[] = [];
+
+  $("article.kkr-tournament.kkr-freeroll").each((_, element) => {
+    const card = $(element);
+    const startAtValue = card.attr("data-start");
+    const startAt = startAtValue ? new Date(startAtValue) : undefined;
+    const name = card.find(".kkr-identity h3").first().text().trim();
+    const prize = card.find(".kkr-gtd strong").first().text().trim();
+    if (!startAt || !Number.isFinite(startAt.getTime()) || !name) return;
+
+    const tournament = makeTournament(
+      source,
+      "Suprema",
+      name,
+      "",
+      "",
+      prize,
+      "sem senha",
+      now,
+      startAt,
+    );
+    if (tournament) results.push(tournament);
+  });
+
+  return results;
+}
+
 function parseAcrOfficialSchedule(
   html: string,
   source: ScraperSource,
@@ -853,6 +1012,10 @@ export function parseSourceHtml(
       return parseCardmatesWeekly(html, source, now);
     case "password-cards":
       return parsePasswordCards(html, source, now);
+    case "freerollpass":
+      return parseFreerollPass(html, source, now);
+    case "suprema-public-schedule":
+      return parseSupremaSchedule(html, source, now);
   }
 }
 
@@ -886,7 +1049,11 @@ export async function collectTournaments(now = new Date()) {
       try {
         const response = await fetch(source.url, {
           cache: "no-store",
-          headers: { "User-Agent": "FreerollRadar/1.0 (public tournament listings)" },
+          headers: {
+            "User-Agent":
+              "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+            "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.8",
+          },
           signal: AbortSignal.timeout(8_000),
         });
         if (!response.ok) {

@@ -1,7 +1,11 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { collectTournaments } from "@/lib/scraper";
-import { sendTournamentAlert } from "@/lib/telegram";
+import {
+  buildDailyTournamentDigest,
+  sendTelegramMessage,
+  sendTournamentAlert,
+} from "@/lib/telegram";
 import { getSupabase } from "@/lib/supabase";
 import { toTournament, type TournamentRow } from "@/lib/types";
 
@@ -52,6 +56,71 @@ export async function GET(request: Request) {
     }
 
     const now = Date.now();
+    const todayParts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Sao_Paulo",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(new Date(now));
+    const today = Object.fromEntries(todayParts.map(({ type, value }) => [type, value]));
+    const dayStart = new Date(`${today.year}-${today.month}-${today.day}T00:00:00-03:00`).toISOString();
+    const dayEnd = new Date(Date.parse(dayStart) + 24 * 60 * 60_000).toISOString();
+    const { data: todayRows, error: todayError } = await supabase
+      .from("tournaments")
+      .select(
+        "id, room, name, start_at, guaranteed_usd, password, password_status, password_available_at, source_name, source_url, updated_at",
+      )
+      .gte("start_at", new Date(now).toISOString())
+      .gte("start_at", dayStart)
+      .lt("start_at", dayEnd)
+      .order("start_at", { ascending: true });
+    if (todayError) throw new Error(`Falha ao montar agenda diária: ${todayError.message}`);
+
+    let dailySent = 0;
+    let dailyFailed = 0;
+    const dailyClaims: { row: TournamentRow; claimId: string }[] = [];
+    for (const row of (todayRows as TournamentRow[])) {
+      const { data: claim, error: claimError } = await supabase
+        .from("alert_deliveries")
+        .insert({ tournament_id: row.id, lead_minutes: 0, status: "pending" })
+        .select("id")
+        .maybeSingle();
+      if (claimError?.code === "23505") continue;
+      if (claimError || !claim) {
+        dailyFailed += 1;
+        console.error("NÃ£o foi possÃ­vel reservar item da agenda diária:", claimError);
+        continue;
+      }
+      dailyClaims.push({ row, claimId: claim.id });
+    }
+
+    const dailyChunks = buildDailyTournamentDigest(dailyClaims.map(({ row }) => toTournament(row)));
+    for (const chunk of dailyChunks) {
+      const chunkClaims = dailyClaims.filter(({ row }) => chunk.tournamentIds.includes(row.id));
+      const claimIds = chunkClaims.map(({ claimId }) => claimId);
+      try {
+        const messageId = await sendTelegramMessage(chunk.text);
+        const { error: updateError } = await supabase
+          .from("alert_deliveries")
+          .update({ status: "sent", sent_at: new Date().toISOString(), telegram_message_id: messageId })
+          .in("id", claimIds);
+        if (updateError) {
+          dailyFailed += chunkClaims.length;
+          console.error("Agenda diária enviada, mas falhou ao gravar a entrega:", updateError);
+          continue;
+        }
+        dailySent += chunkClaims.length;
+      } catch (error) {
+        dailyFailed += chunkClaims.length;
+        const { error: deleteError } = await supabase
+          .from("alert_deliveries")
+          .delete()
+          .in("id", claimIds);
+        if (deleteError) console.error("Falha ao liberar itens da agenda diária:", deleteError);
+        console.error("Falha ao enviar agenda diária do Telegram:", error);
+      }
+    }
+
     // GitHub Actions scans every five minutes, so use an eight-minute window
     // around the target lead time to avoid missing starts between runs.
     const from = new Date(now + Math.max(1, lead - 4) * 60_000).toISOString();
@@ -122,6 +191,8 @@ export async function GET(request: Request) {
     return NextResponse.json({
       collected: scraped.length,
       sourcesFailed: sourceFailures.length,
+      dailyTournamentsSent: dailySent,
+      dailyTournamentsFailed: dailyFailed,
       alertsSent: sent,
       alertsFailed: failed,
     });

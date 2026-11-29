@@ -29,6 +29,11 @@ const roomLabels: Record<PokerRoom, string> = {
   PokerStars: "PokerStars",
   "888poker": "888poker",
   PartyPoker: "PartyPoker",
+  CoinPoker: "CoinPoker",
+  RedStar: "RedStar",
+  PPPoker: "PPPoker",
+  Suprema: "Suprema",
+  "7K Poker": "7K Poker",
 };
 
 const roomBanners: Record<PokerRoom, string> = {
@@ -38,6 +43,11 @@ const roomBanners: Record<PokerRoom, string> = {
   PokerStars: "/rooms/banners/pokerstars.webp",
   "888poker": "/rooms/banners/888poker.webp",
   PartyPoker: "/rooms/banners/partypoker.webp",
+  CoinPoker: "/rooms/banners/coinpoker.svg",
+  RedStar: "/rooms/banners/redstar.svg",
+  PPPoker: "/rooms/banners/pppoker.svg",
+  Suprema: "/rooms/banners/suprema.svg",
+  "7K Poker": "/rooms/banners/7kpoker.svg",
 };
 
 const weekdayFormatter = new Intl.DateTimeFormat("pt-BR", {
@@ -302,7 +312,7 @@ export default function Home() {
           <div className="tournament-grid">
             {visibleTournaments.map((tournament) => {
               const start = getStartDisplay(tournament.startAt);
-              const roomClass = tournament.room.toLowerCase();
+              const roomClass = tournament.room.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
               const statusInfo = getTournamentStatus(tournament.startAt, now);
 
               return (

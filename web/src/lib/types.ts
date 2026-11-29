@@ -5,6 +5,11 @@ export const POKER_ROOMS = [
   "PokerStars",
   "888poker",
   "PartyPoker",
+  "CoinPoker",
+  "RedStar",
+  "PPPoker",
+  "Suprema",
+  "7K Poker",
 ] as const;
 
 export type PokerRoom = (typeof POKER_ROOMS)[number];
