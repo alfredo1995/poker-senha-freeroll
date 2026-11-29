@@ -52,8 +52,10 @@ export async function GET(request: Request) {
     }
 
     const now = Date.now();
-    const from = new Date(now + (lead - 1) * 60_000).toISOString();
-    const until = new Date(now + (lead + 1) * 60_000).toISOString();
+    // GitHub Actions scans every five minutes, so use an eight-minute window
+    // around the target lead time to avoid missing starts between runs.
+    const from = new Date(now + Math.max(1, lead - 4) * 60_000).toISOString();
+    const until = new Date(now + (lead + 4) * 60_000).toISOString();
     const { data, error } = await supabase
       .from("tournaments")
       .select(
