@@ -18,7 +18,9 @@ type ScraperSource = {
     | "cardmates-weekly"
     | "password-cards"
     | "freerollpass"
-    | "suprema-public-schedule";
+    | "suprema-public-schedule"
+    | "freerollsdb"
+    | "redstar-freeroll-today";
   allowNoPassword?: boolean;
 };
 
@@ -173,6 +175,20 @@ const sources: ScraperSource[] = [
     url: "https://torneos.poker/sala/suprema-poker/",
     rooms: ["Suprema"],
     format: "suprema-public-schedule",
+    allowNoPassword: true,
+  },
+  {
+    name: "FreerollsDB",
+    url: "https://freerollsdb.com/poker-freeroll-passwords",
+    rooms: ["GGPoker", "ACR", "WPT", "PokerStars", "888poker", "PartyPoker", "CoinPoker", "RedStar"],
+    format: "freerollsdb",
+    allowNoPassword: true,
+  },
+  {
+    name: "Freeroll.today RedStar",
+    url: "https://freeroll.today/redstar-poker-freeroll-passwords/",
+    rooms: ["RedStar"],
+    format: "redstar-freeroll-today",
     allowNoPassword: true,
   },
 ];
@@ -422,10 +438,16 @@ function makeTournament(
   if (startAt.getTime() > now.getTime() + 14 * 86_400_000) return undefined;
 
   const parsedPassword = parsePassword(passwordText);
+  const passwordProvidedLater =
+    /available|dispon[ií]vel|will be available/i.test(passwordText ?? "") &&
+    ["freerollpass", "freerollsdb", "redstar-freeroll-today"].includes(source.format);
+  const passwordNotRequired =
+    source.allowNoPassword &&
+    /n[aã]o requerida|not required|no password(?: needed)?|sem senha/i.test(passwordText ?? "");
   const { password, status } =
-    source.format === "freerollpass" && /dispon[ií]vel|will be available/i.test(passwordText ?? "")
+    passwordProvidedLater
       ? { password: null, status: "pending" as const }
-      : source.format === "freerollpass" && /n[aã]o requerida|not required/i.test(passwordText ?? "")
+      : passwordNotRequired
         ? { password: null, status: "none" as const }
         : parsedPassword;
   const prize = parseMoney(prizeText);
@@ -905,6 +927,76 @@ function parseSupremaSchedule(
   return results;
 }
 
+function parseFreerollsDb(
+  html: string,
+  source: ScraperSource,
+  now: Date,
+): ScrapedTournament[] {
+  const $ = load(html);
+  const results: ScrapedTournament[] = [];
+
+  $("table tbody tr").each((_, element) => {
+    const cells = $(element).find("td");
+    if (cells.length < 5) return;
+    const room = getRoom($(cells[0]).text(), source.rooms);
+    const startText = $(cells[1]).find("[data-iso]").attr("data-iso");
+    const startAt = startText ? new Date(startText) : undefined;
+    const name = $(cells[2]).text().trim();
+    const password = $(cells[3]).text().trim();
+    const prize = $(cells[4]).text().trim();
+    if (!room || !startAt || !Number.isFinite(startAt.getTime()) || !name) return;
+
+    const tournament = makeTournament(
+      source,
+      room,
+      name,
+      "",
+      "",
+      prize,
+      password,
+      now,
+      startAt,
+    );
+    if (tournament) results.push(tournament);
+  });
+
+  return results;
+}
+
+function parseRedStarFreerolls(
+  html: string,
+  source: ScraperSource,
+  now: Date,
+): ScrapedTournament[] {
+  const $ = load(html);
+  const results: ScrapedTournament[] = [];
+
+  $("article.ftc").each((_, element) => {
+    const card = $(element);
+    const timestamp = Number(card.attr("data-ts"));
+    const startAt = new Date(timestamp * 1000);
+    const name = card.find(".ftc-name").first().text().trim();
+    const prize = card.find(".ftc-prize b").first().text().trim();
+    const password = card.find(".ftc-pwtxt").first().text().trim();
+    if (!Number.isFinite(timestamp) || !name) return;
+
+    const tournament = makeTournament(
+      source,
+      "RedStar",
+      name,
+      "",
+      "",
+      prize,
+      password,
+      now,
+      startAt,
+    );
+    if (tournament) results.push(tournament);
+  });
+
+  return results;
+}
+
 function parseAcrOfficialSchedule(
   html: string,
   source: ScraperSource,
@@ -1016,6 +1108,10 @@ export function parseSourceHtml(
       return parseFreerollPass(html, source, now);
     case "suprema-public-schedule":
       return parseSupremaSchedule(html, source, now);
+    case "freerollsdb":
+      return parseFreerollsDb(html, source, now);
+    case "redstar-freeroll-today":
+      return parseRedStarFreerolls(html, source, now);
   }
 }
 
@@ -1040,12 +1136,14 @@ function mergeTournament(
   };
 }
 
-export function parseFreerollPassPages(
+export function parsePublicTournamentPages(
   pages: { url: string; html: string }[],
   now = new Date(),
 ) {
   const sourceByUrl = new Map(
-    sources.filter((source) => source.format === "freerollpass").map((source) => [source.url, source]),
+    sources
+      .filter((source) => ["freerollpass", "freerollsdb", "redstar-freeroll-today", "cardmates-weekly"].includes(source.format))
+      .map((source) => [source.url, source]),
   );
   const collected = new Map<string, ScrapedTournament>();
   const outcomes: SourceOutcome[] = [];
@@ -1053,7 +1151,7 @@ export function parseFreerollPassPages(
   for (const page of pages) {
     const source = sourceByUrl.get(page.url);
     if (!source) continue;
-    const tournaments = parseFreerollPass(page.html, source, now);
+    const tournaments = parseSourceHtml(page.html, source, now);
     for (const tournament of tournaments) {
       const current = collected.get(tournament.id);
       collected.set(tournament.id, current ? mergeTournament(current, tournament) : tournament);

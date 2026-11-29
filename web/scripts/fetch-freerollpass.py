@@ -17,6 +17,9 @@ PAGES = [
     "https://freerollpass.com/pt/pokerstars",
     "https://freerollpass.com/pt/888poker",
     "https://freerollpass.com/pt/partypoker",
+    "https://freerollsdb.com/poker-freeroll-passwords",
+    "https://freeroll.today/redstar-poker-freeroll-passwords/",
+    "https://cardmates.com.br/freerolls/cardmates",
 ]
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -69,7 +72,7 @@ def main():
         results = list(pool.map(fetch_page, PAGES))
     pages = [{"url": url, "html": html} for url, html, error in results if html]
     failures = [(url, error) for url, html, error in results if error]
-    print(f"Fetched {len(pages)} of {len(PAGES)} FreerollPass pages.")
+    print(f"Fetched {len(pages)} of {len(PAGES)} public tournament pages.")
     for url, error in failures:
         print(f"Source unavailable: {url} ({error})")
     if not pages:

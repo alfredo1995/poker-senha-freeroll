@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
-import { collectTournaments, parseFreerollPassPages } from "@/lib/scraper";
+import { collectTournaments, parsePublicTournamentPages } from "@/lib/scraper";
 import {
   buildDailyTournamentDigest,
   sendTelegramMessage,
@@ -223,10 +223,13 @@ export async function POST(request: Request) {
         typeof page === "object" &&
         typeof (page as { url?: unknown }).url === "string" &&
         typeof (page as { html?: unknown }).html === "string" &&
-        (page as { url: string }).url.startsWith("https://freerollpass.com/pt") &&
+        ((page as { url: string }).url.startsWith("https://freerollpass.com/pt") ||
+          (page as { url: string }).url === "https://freerollsdb.com/poker-freeroll-passwords" ||
+          (page as { url: string }).url === "https://freeroll.today/redstar-poker-freeroll-passwords/" ||
+          (page as { url: string }).url === "https://cardmates.com.br/freerolls/cardmates") &&
         (page as { html: string }).html.length <= 300_000,
     );
-    const { tournaments, outcomes } = parseFreerollPassPages(pages);
+    const { tournaments, outcomes } = parsePublicTournamentPages(pages);
     if (tournaments.length > 0) {
       const { error } = await getSupabase()
         .from("tournaments")
