@@ -1,10 +1,12 @@
 name: Scan freeroll tournaments
 
 on:
+  workflow_dispatch:
   schedule:
     - cron: "*/5 * * * *"
 
-permissions: {}
+permissions:
+  contents: read
 
 jobs:
   scan:
@@ -21,6 +23,12 @@ jobs:
             echo "::error::Add the CRON_SECRET repository secret in GitHub Actions settings."
             exit 1
           fi
+      - name: Check out source collector
+        uses: actions/checkout@v4
+      - name: Collect public FreerollPass schedules
+        env:
+          VERCEL_ENDPOINT: https://senha-freeroll-poker.vercel.app/api/cron/scan
+        run: python web/scripts/fetch-freerollpass.py
       - name: Scan and deliver alerts
         run: |
           curl \
