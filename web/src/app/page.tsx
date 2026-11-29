@@ -126,7 +126,7 @@ function Password({
 
 export default function Home() {
   const [tournaments, setTournaments] = useState<FreerollTournament[]>([]);
-  const [selectedRoom, setSelectedRoom] = useState<PokerRoom | "Todas">("Todas");
+  const [selectedRooms, setSelectedRooms] = useState<PokerRoom[]>([]);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("today");
   const [now, setNow] = useState(() => new Date());
   const [loading, setLoading] = useState(true);
@@ -171,9 +171,9 @@ export default function Home() {
         if (tournament.room === "PPPoker") return false;
         if (!hasPasswordBeforeStart(tournament)) return false;
         if (!isTournamentActiveOrUpcoming(tournament.startAt, now)) return false;
-        return selectedRoom === "Todas" || tournament.room === selectedRoom;
+        return selectedRooms.length === 0 || selectedRooms.includes(tournament.room);
       }),
-    [now, selectedRoom, tournaments],
+    [now, selectedRooms, tournaments],
   );
   const roomCounts = useMemo(
     () => Object.fromEntries(POKER_ROOMS.map((room) => [room, tournaments.filter((tournament) => tournament.room === room).length])) as Record<(typeof POKER_ROOMS)[number], number>,
@@ -215,9 +215,9 @@ export default function Home() {
   return (
     <main className="page-shell">
       <header className="topbar">
-        <a className="brand" href="/" aria-label="Senha Freeroll de Poker - início">
+        <a className="brand" href="/" aria-label="SENHA FREEROLL POKER - início">
           <span className="brand-mark">♠</span>
-          <span>Senha Freeroll de Poker</span>
+          <span>SENHA FREEROLL POKER</span>
         </a>
       </header>
 
@@ -238,48 +238,66 @@ export default function Home() {
         </div>
 
         <div className="filters-toolbar">
-          <nav className="room-filters" aria-label="Filtrar por sala">
-            <button
-              className={selectedRoom === "Todas" ? "filter active" : "filter"}
-              onClick={() => setSelectedRoom("Todas")}
-            >
-              Todas <span>{tournaments.length}</span>
-            </button>
-            {POKER_ROOMS.map((room) => (
-              <button
-                className={selectedRoom === room ? "filter active" : "filter"}
-                key={room}
-                onClick={() => setSelectedRoom(room)}
-              >
-                {roomLabels[room]} <span>{roomCounts[room]}</span>
-              </button>
-            ))}
-          </nav>
+          <div className="filter-controls">
+            <details className="room-picker">
+              <summary className={selectedRooms.length === 0 ? "filter active" : "filter"}>
+                {selectedRooms.length === 0 ? "Todas" : `${selectedRooms.length} salas`}
+                <span>{tournaments.length}</span>
+                <span className="room-picker-chevron" aria-hidden="true">v</span>
+              </summary>
+              <div className="room-picker-menu" aria-label="Salas de poker">
+                <label className="room-option">
+                  <input
+                    type="checkbox"
+                    checked={selectedRooms.length === 0}
+                    onChange={() => setSelectedRooms([])}
+                  />
+                  <span>Todas</span><span className="room-option-count">{tournaments.length}</span>
+                </label>
+                {POKER_ROOMS.map((room) => (
+                  <label className="room-option" key={room}>
+                    <input
+                      type="checkbox"
+                      checked={selectedRooms.includes(room)}
+                      onChange={() => setSelectedRooms((current) => {
+                        if (current.length === 0) return [room];
+                        const next = current.includes(room)
+                          ? current.filter((selected) => selected !== room)
+                          : [...current, room];
+                        return next;
+                      })}
+                    />
+                    <span>{roomLabels[room]}</span><span className="room-option-count">{roomCounts[room]}</span>
+                  </label>
+                ))}
+              </div>
+            </details>
 
-          <div className="status-filters" role="group" aria-label="Filtrar por status">
-            <button
-              className={statusFilter === "today" ? "status-filter active" : "status-filter"}
-              onClick={() => setStatusFilter("today")}
-            >
-              Hoje <span>{todayCount}</span>
-            </button>
-            <button
-              className={
-                statusFilter === "late_registration"
-                  ? "status-filter status-filter-late active"
-                  : "status-filter status-filter-late"
-              }
-              onClick={() => setStatusFilter("late_registration")}
-            >
-              <span className="live-dot" aria-hidden="true" />
-              Registro tardio <span>{lateRegCount}</span>
-            </button>
-            <button
-              className={statusFilter === "upcoming" ? "status-filter active" : "status-filter"}
-              onClick={() => setStatusFilter("upcoming")}
-            >
-              Próximos <span>{upcomingCount}</span>
-            </button>
+            <div className="status-filters" role="group" aria-label="Filtrar por status">
+              <button
+                className={statusFilter === "today" ? "status-filter active" : "status-filter"}
+                onClick={() => setStatusFilter("today")}
+              >
+                Hoje <span>{todayCount}</span>
+              </button>
+              <button
+                className={
+                  statusFilter === "late_registration"
+                    ? "status-filter status-filter-late active"
+                    : "status-filter status-filter-late"
+                }
+                onClick={() => setStatusFilter("late_registration")}
+              >
+                <span className="live-dot" aria-hidden="true" />
+                Registro tardio <span>{lateRegCount}</span>
+              </button>
+              <button
+                className={statusFilter === "upcoming" ? "status-filter active" : "status-filter"}
+                onClick={() => setStatusFilter("upcoming")}
+              >
+                Próximos <span>{upcomingCount}</span>
+              </button>
+            </div>
           </div>
         </div>
 

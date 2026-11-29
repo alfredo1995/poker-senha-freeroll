@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { SITE_URL } from "@/lib/site";
 import "./globals.css";
 
-const pageTitle = "Senha freeroll poker hoje | Freeroll Radar";
+const pageTitle = "SENHA FREEROLL POKER";
 const pageDescription =
   "Encontre senha de freeroll de poker, horários e torneios grátis de GGPoker, ACR, WPT, PokerStars, 888poker e PartyPoker.";
 const canIndex = process.env.VERCEL_ENV === "production";
@@ -11,7 +11,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
     default: pageTitle,
-    template: "%s | Senha Freeroll de Poker",
+    template: "%s | SENHA FREEROLL POKER",
   },
   description: pageDescription,
   verification: {
@@ -31,7 +31,7 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     locale: "pt_BR",
-    siteName: "Senha Freeroll de Poker",
+    siteName: "SENHA FREEROLL POKER",
     title: pageTitle,
     description: pageDescription,
     url: SITE_URL,
