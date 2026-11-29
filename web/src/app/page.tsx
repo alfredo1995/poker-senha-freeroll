@@ -172,6 +172,10 @@ export default function Home() {
       }),
     [now, selectedRoom, tournaments],
   );
+  const roomCounts = useMemo(
+    () => Object.fromEntries(POKER_ROOMS.map((room) => [room, tournaments.filter((tournament) => tournament.room === room).length])) as Record<PokerRoom, number>,
+    [tournaments],
+  );
 
   const lateRegCount = useMemo(
     () =>
@@ -244,7 +248,7 @@ export default function Home() {
                 key={room}
                 onClick={() => setSelectedRoom(room)}
               >
-                {roomLabels[room]}
+                {roomLabels[room]} <span>{roomCounts[room]}</span>
               </button>
             ))}
           </nav>
