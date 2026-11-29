@@ -21,7 +21,7 @@ type ApiResponse = {
   error?: string;
 };
 
-type StatusFilter = "all" | "late_registration" | "upcoming";
+type StatusFilter = "late_registration" | "today" | "upcoming";
 
 const roomLabels: Record<PokerRoom, string> = {
   GGPoker: "GGPoker",
@@ -66,12 +66,15 @@ function getStartDisplay(value: string) {
   };
 }
 
-function formatUpdated(value: string) {
-  return new Intl.DateTimeFormat("pt-BR", {
-    timeZone: "America/Sao_Paulo",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(new Date(value));
+const brazilDayFormatter = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "America/Sao_Paulo",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+function getBrazilDay(value: string | Date) {
+  return brazilDayFormatter.format(value instanceof Date ? value : new Date(value));
 }
 
 function Password({
@@ -114,7 +117,7 @@ function Password({
 export default function Home() {
   const [tournaments, setTournaments] = useState<FreerollTournament[]>([]);
   const [selectedRoom, setSelectedRoom] = useState<PokerRoom | "Todas">("Todas");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("today");
   const [now, setNow] = useState(() => new Date());
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -176,18 +179,28 @@ export default function Home() {
     [now, roomTournaments],
   );
 
-  const upcomingCount = roomTournaments.length - lateRegCount;
+  const today = getBrazilDay(now);
+  const todayCount = roomTournaments.filter((tournament) => {
+    const status = getTournamentStatus(tournament.startAt, now).status;
+    return status !== "late_registration" && getBrazilDay(tournament.startAt) === today;
+  }).length;
+  const upcomingCount = roomTournaments.filter(
+    (tournament) => getBrazilDay(tournament.startAt) > today,
+  ).length;
 
   const visibleTournaments = useMemo(() => {
-    if (statusFilter === "all") return roomTournaments;
     return roomTournaments.filter((tournament) => {
       const { status } = getTournamentStatus(tournament.startAt, now);
       if (statusFilter === "late_registration") {
         return status === "late_registration";
       }
-      return status !== "late_registration";
+      const tournamentDay = getBrazilDay(tournament.startAt);
+      if (statusFilter === "today") {
+        return status !== "late_registration" && tournamentDay === today;
+      }
+      return tournamentDay > today;
     });
-  }, [now, roomTournaments, statusFilter]);
+  }, [now, roomTournaments, statusFilter, today]);
 
   return (
     <main className="page-shell">
@@ -235,10 +248,10 @@ export default function Home() {
 
           <div className="status-filters" role="group" aria-label="Filtrar por status">
             <button
-              className={statusFilter === "all" ? "status-filter active" : "status-filter"}
-              onClick={() => setStatusFilter("all")}
+              className={statusFilter === "today" ? "status-filter active" : "status-filter"}
+              onClick={() => setStatusFilter("today")}
             >
-              Todos <span>{roomTournaments.length}</span>
+              Hoje <span>{todayCount}</span>
             </button>
             <button
               className={
@@ -288,11 +301,13 @@ export default function Home() {
             <strong>
               {statusFilter === "late_registration"
                 ? "Nenhum torneio em registro tardio no momento"
-                : "Nenhum torneio encontrado"}
+                : statusFilter === "today"
+                  ? "Nenhum torneio para hoje"
+                  : "Nenhum torneio para os próximos dias"}
             </strong>
             <span>
               {statusFilter === "late_registration"
-                ? "Alterne para Todos para ver os próximos torneios agendados."
+                ? "Confira Hoje ou Próximos para ver outros torneios."
                 : "Tente atualizar ou escolha outra sala."}
             </span>
           </div>
@@ -320,17 +335,17 @@ export default function Home() {
                   </div>
 
                   <div className="card-body">
-                    <div className="card-status-row">
-                      <span className={`status-badge status-${statusInfo.status}`}>
-                        {statusInfo.status !== "upcoming" && (
+                    {statusInfo.status !== "upcoming" && (
+                      <div className="card-status-row">
+                        <span className={`status-badge status-${statusInfo.status}`}>
                           <span className="live-dot" aria-hidden="true" />
+                          {statusInfo.label}
+                        </span>
+                        {statusInfo.detail && (
+                          <span className="status-detail">{statusInfo.detail}</span>
                         )}
-                        {statusInfo.label}
-                      </span>
-                      {statusInfo.detail && (
-                        <span className="status-detail">{statusInfo.detail}</span>
-                      )}
-                    </div>
+                      </div>
+                    )}
 
                     <h3>{tournament.name}</h3>
 
@@ -365,10 +380,6 @@ export default function Home() {
                         <Password tournament={tournament} now={now} />
                       </div>
                     </div>
-
-                    <footer className="card-footer">
-                      <span>Atualizado {formatUpdated(tournament.updatedAt)}</span>
-                    </footer>
                   </div>
                 </article>
               );
