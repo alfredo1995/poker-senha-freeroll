@@ -108,9 +108,6 @@ export function getPasswordAvailabilityInfo(
       detail: "Entrada livre no torneio",
     };
   }
-
-  const start = new Date(tournament.startAt);
-  const startMs = start.getTime();
   const nowMs = now.getTime();
 
   if (tournament.passwordAvailableAt) {
@@ -126,38 +123,14 @@ export function getPasswordAvailabilityInfo(
         };
       }
       return {
-        primary: "Liberação prevista para agora",
+        primary: `Hor\u00e1rio previsto: ${formatBrDate(avail)} \u00e0s ${formatBrTime(avail)} BRT`,
         detail: "Clique em Atualizar para verificar",
       };
     }
   }
 
-  const releaseWindowStart = new Date(startMs - 60 * 60_000);
-  const releaseTypical = new Date(startMs - 30 * 60_000);
-
-  if (nowMs < releaseWindowStart.getTime()) {
-    if (isSameBrazilDay(releaseWindowStart, now)) {
-      return {
-        primary: `Prevista às ${formatBrTime(releaseWindowStart)}–${formatBrTime(releaseTypical)} BRT`,
-        detail: "Liberada de 30 a 60 min antes do início",
-      };
-    }
-    return {
-      primary: `Prevista em ${formatBrDate(releaseWindowStart)} às ${formatBrTime(releaseWindowStart)} BRT`,
-      detail: "Liberada de 30 a 60 min antes do início",
-    };
-  }
-
-  if (nowMs < startMs) {
-    return {
-      primary: `Disponível em breve (até ${formatBrTime(start)} BRT)`,
-      detail: "Janela de liberação aberta antes do início",
-    };
-  }
-
-  const lateRegEnd = new Date(startMs + LATE_REG_WINDOW_MS);
   return {
-    primary: "Aguardando divulgação",
-    detail: `Registro tardio aberto até ~${formatBrTime(lateRegEnd)} BRT`,
+    primary: "Aguardando senha",
+    detail: "A fonte n\u00e3o informou o hor\u00e1rio de libera\u00e7\u00e3o",
   };
 }
