@@ -2,6 +2,12 @@ name: Scan freeroll tournaments
 
 on:
   workflow_dispatch:
+    inputs:
+      diagnose_telegram:
+        description: Show the bot's pending Telegram chat IDs
+        required: false
+        type: boolean
+        default: false
   schedule:
     - cron: "*/5 * * * *"
 
@@ -30,7 +36,7 @@ jobs:
           VERCEL_ENDPOINT: https://senha-freeroll-poker.vercel.app/api/cron/scan
         run: python web/scripts/fetch-freerollpass.py
       - name: Diagnose Telegram chat
-        if: github.event_name == 'workflow_dispatch'
+        if: inputs.diagnose_telegram
         run: |
           curl --fail-with-body --silent --show-error \
             --header "Authorization: Bearer ${CRON_SECRET}" \
