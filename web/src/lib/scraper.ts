@@ -15,7 +15,8 @@ type ScraperSource = {
     | "labeled-posts"
     | "acr-official-schedule"
     | "cardmates-daily"
-    | "cardmates-weekly";
+    | "cardmates-weekly"
+    | "password-cards";
 };
 
 export type ScrapedTournament = {
@@ -92,6 +93,24 @@ const sources: ScraperSource[] = [
     name: "ACR Freeroll Passwords USA",
     url: "https://freerollpasswordsusa.com/poker/americascardroom/",
     rooms: ["ACR"],
+    format: "labeled-posts",
+  },
+  {
+    name: "Freeroll Passwords (verificação)",
+    url: "https://freeroll-passwords.com/pt-br/freerolls/today/",
+    rooms: ["GGPoker", "ACR", "WPT", "PokerStars", "888poker", "PartyPoker"],
+    format: "password-cards",
+  },
+  {
+    name: "Freeroll Passwords (verificação)",
+    url: "https://freeroll-passwords.com/pt-br/freerolls/tomorrow/",
+    rooms: ["GGPoker", "ACR", "WPT", "PokerStars", "888poker", "PartyPoker"],
+    format: "password-cards",
+  },
+  {
+    name: "Poker Freeroll Passwords",
+    url: "https://freerollpasswords.com/",
+    rooms: ["GGPoker", "ACR", "WPT", "PokerStars", "888poker", "PartyPoker"],
     format: "labeled-posts",
   },
   {
@@ -647,6 +666,60 @@ function parseLabeledPosts(
   return results;
 }
 
+function parsePasswordCards(
+  html: string,
+  source: ScraperSource,
+  now: Date,
+): ScrapedTournament[] {
+  const $ = load(html);
+  const results: ScrapedTournament[] = [];
+
+  $("article.market-item").each((_, element) => {
+    const card = $(element);
+    const room = getRoom(card.attr("data-room") ?? "", source.rooms);
+    const name = card.find("h3").first().text().trim();
+    const startAtText = card.attr("data-start") ?? "";
+    const startAt = new Date(startAtText);
+    const currency = card.attr("data-currency");
+    if (
+      !room ||
+      !name ||
+      !Number.isFinite(startAt.getTime()) ||
+      (currency && currency !== "USD")
+    ) {
+      return;
+    }
+
+    const passwordState = card.attr("data-password-state");
+    const hasVerifiedPassword = card.attr("data-password-live") === "1";
+    const hasNoPassword =
+      card.attr("data-without-password") === "true" || passwordState === "none";
+    const password = hasVerifiedPassword
+      ? card.find(".password strong").first().text().trim()
+      : hasNoPassword
+        ? "sem senha"
+        : "aguardando confirmação da senha";
+    const prize = card.attr("data-prize-known") === "true"
+      ? card.attr("data-prize")
+      : undefined;
+
+    const tournament = makeTournament(
+      source,
+      room,
+      name,
+      "",
+      "",
+      prize,
+      password,
+      now,
+      startAt,
+    );
+    if (tournament) results.push(tournament);
+  });
+
+  return results;
+}
+
 function parseAcrOfficialSchedule(
   html: string,
   source: ScraperSource,
@@ -752,6 +825,8 @@ export function parseSourceHtml(
       return parseCardmatesDaily(html, source, now);
     case "cardmates-weekly":
       return parseCardmatesWeekly(html, source, now);
+    case "password-cards":
+      return parsePasswordCards(html, source, now);
   }
 }
 
