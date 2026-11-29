@@ -1,6 +1,7 @@
 import concurrent.futures
 import json
 import os
+import subprocess
 import sys
 import urllib.error
 import urllib.request
@@ -21,24 +22,40 @@ USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 )
+REQUEST_HEADERS = [
+    "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+    "Accept-Language: pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7",
+    "Sec-CH-UA: \"Google Chrome\";v=\"131\", \"Chromium\";v=\"131\", \"Not_A Brand\";v=\"24\"",
+    "Sec-CH-UA-Mobile: ?0",
+    "Sec-CH-UA-Platform: \"Windows\"",
+    "Sec-Fetch-Dest: document",
+    "Sec-Fetch-Mode: navigate",
+    "Sec-Fetch-Site: none",
+    "Upgrade-Insecure-Requests: 1",
+]
 
 
 def fetch_page(url):
-    request = urllib.request.Request(
-        url,
-        headers={"User-Agent": USER_AGENT, "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.8"},
-    )
     try:
-        with urllib.request.urlopen(request, timeout=15) as response:
-            html = response.read(300_001).decode("utf-8", errors="replace")
-            if len(html) > 300_000:
+        command = ["curl", "--silent", "--show-error", "--location", "--max-time", "15", "--max-filesize", "300000", "--user-agent", USER_AGENT]
+        for header in REQUEST_HEADERS:
+            command.extend(["--header", header])
+        command.extend(["--write-out", "\n__STATUS__%{http_code}", url])
+        response = subprocess.run(command, capture_output=True, text=True, timeout=18, check=False)
+        if response.returncode:
+            if response.returncode == 22:
+                return url, None, "HTTP 403"
+            if response.returncode == 63:
                 return url, None, "page exceeded size limit"
-            if "security verification" in html.lower() or "just a moment" in html.lower():
-                return url, None, "site security verification blocked the request"
-            return url, html, None
-    except (TimeoutError, urllib.error.URLError, urllib.error.HTTPError) as error:
-        status = getattr(error, "code", None)
-        return url, None, f"HTTP {status}" if status else type(error).__name__
+            return url, None, f"curl exit {response.returncode}"
+        html, separator, status = response.stdout.rpartition("\n__STATUS__")
+        if not separator or status != "200":
+            return url, None, f"HTTP {status or 'unknown'}"
+        if "security verification" in html.lower() or "just a moment" in html.lower():
+            return url, None, "site security verification blocked the request"
+        return url, html, None
+    except (TimeoutError, subprocess.TimeoutExpired, OSError) as error:
+        return url, None, type(error).__name__
 
 
 def main():
