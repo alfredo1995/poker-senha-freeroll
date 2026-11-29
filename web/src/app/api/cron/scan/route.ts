@@ -5,6 +5,7 @@ import {
   buildDailyTournamentDigest,
   sendTelegramMessage,
   sendTournamentAlert,
+  shouldNotifyTournament,
 } from "@/lib/telegram";
 import { getSupabase } from "@/lib/supabase";
 import { toTournament, type TournamentRow } from "@/lib/types";
@@ -90,7 +91,7 @@ export async function GET(request: Request) {
       .gte("start_at", dayStart)
       .lt("start_at", dayEnd)
       .gte("guaranteed_usd", 50)
-      .or("password_status.eq.available,and(password_status.eq.pending,password_available_at.not.is.null),password_status.eq.none")
+      .or("password_status.eq.available,and(password_status.eq.pending,password_available_at.not.is.null)")
       .order("start_at", { ascending: true });
     if (todayError) throw new Error(`Falha ao montar agenda diária: ${todayError.message}`);
 
@@ -98,7 +99,7 @@ export async function GET(request: Request) {
     let dailyFailed = 0;
     const dailyErrors: string[] = [];
     const dailyClaims: { row: TournamentRow; claimId: string }[] = [];
-    for (const row of (todayRows as TournamentRow[])) {
+    for (const row of (todayRows as TournamentRow[]).filter((item) => shouldNotifyTournament(toTournament(item)))) {
       const { data: claim, error: claimError } = await supabase
         .from("alert_deliveries")
         .insert({ tournament_id: row.id, lead_minutes: 0, status: "pending" })
@@ -152,12 +153,14 @@ export async function GET(request: Request) {
       )
       .gte("start_at", from)
       .lte("start_at", until)
+      .gte("guaranteed_usd", 50)
+      .or("password_status.eq.available,and(password_status.eq.pending,password_available_at.not.is.null)")
       .order("start_at", { ascending: true });
     if (error) throw new Error(`Falha ao procurar torneios próximos: ${error.message}`);
 
     let sent = 0;
     let failed = 0;
-    for (const row of (data as TournamentRow[])) {
+    for (const row of (data as TournamentRow[]).filter((item) => shouldNotifyTournament(toTournament(item)))) {
       const tournament = toTournament(row);
       const { data: claim, error: claimError } = await supabase
         .from("alert_deliveries")

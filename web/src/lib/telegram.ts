@@ -23,35 +23,31 @@ function passwordDescription(tournament: FreerollTournament) {
   return "Aguardando senha";
 }
 
-function tournamentLine(tournament: FreerollTournament) {
-  const prize = tournament.guaranteedUsd === null
-    ? ""
-    : ` | US$ ${tournament.guaranteedUsd.toLocaleString("pt-BR")}`;
-  return `${clock(tournament.startAt)} | ${tournament.room} | ${tournament.name}${prize}\n${passwordDescription(tournament)}\n${tournament.sourceUrl}`;
+export function shouldNotifyTournament(tournament: FreerollTournament) {
+  if (tournament.passwordStatus === "available") return Boolean(tournament.password);
+  if (tournament.passwordStatus !== "pending" || !tournament.passwordAvailableAt) return false;
+  return Date.parse(tournament.passwordAvailableAt) < Date.parse(tournament.startAt);
 }
 
 export function buildDailyTournamentDigest(tournaments: FreerollTournament[]) {
-  const date = new Intl.DateTimeFormat("pt-BR", {
-    timeZone: "America/Sao_Paulo",
-    dateStyle: "full",
-  }).format(new Date());
-  const chunks: { text: string; tournamentIds: string[] }[] = [];
-  let text = `♠ Freerolls de hoje — ${date}\n`;
-  let tournamentIds: string[] = [];
-
-  for (const tournament of tournaments) {
-    const line = tournamentLine(tournament);
-    if (text.length + line.length + 2 > 3500 && tournamentIds.length > 0) {
-      chunks.push({ text, tournamentIds });
-      text = `♠ Freerolls de hoje — continuação\n`;
-      tournamentIds = [];
-    }
-    text += `\n${line}\n`;
-    tournamentIds.push(tournament.id);
-  }
-
-  if (tournamentIds.length > 0) chunks.push({ text, tournamentIds });
-  return chunks;
+  return tournaments
+    .filter(shouldNotifyTournament)
+    .map((tournament) => {
+      const passwordLine = tournament.passwordStatus === "available"
+        ? `\u{1F511} Senha: ${tournament.password}`
+        : `\u{1F511} Senha liberada \u00e0s ${clock(tournament.passwordAvailableAt!)} (Bras\u00edlia)`;
+      const prizeLine = tournament.guaranteedUsd === null
+        ? undefined
+        : `\u{1F4B0} Pr\u00eamio: US$ ${tournament.guaranteedUsd.toLocaleString("pt-BR")}`;
+      const text = [
+        `\u2660\uFE0F ${tournament.room} | ${tournament.name.replace(/\s+/g, " ").trim()}`,
+        `\u{1F552} In\u00edcio: ${clock(tournament.startAt)} (Bras\u00edlia)`,
+        prizeLine,
+        passwordLine,
+        `\u{1F517} ${tournament.sourceUrl}`,
+      ].filter((line): line is string => Boolean(line)).join("\n");
+      return { text, tournamentIds: [tournament.id] };
+    });
 }
 
 export async function sendTelegramMessage(text: string) {
