@@ -198,7 +198,7 @@ function parsePassword(value: string | undefined): {
   if (!value) return { password: null, status: "unknown" };
   const normalized = value.trim();
   if (
-    /^(em breve|a definir|aguardando|coming soon)$/i.test(normalized) ||
+    /^(em breve|a definir|aguardando(?:\s+.*)?|coming soon)$/i.test(normalized) ||
     /\b(?:telegram|grupo|canal|ser[aá] divulgad[oa]|ser[aá] publicad[oa]|sai\s+[àa]s)\b/i.test(
       normalized,
     )

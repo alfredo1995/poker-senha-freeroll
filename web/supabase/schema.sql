@@ -31,3 +31,6 @@ create table if not exists public.alert_deliveries (
 create index if not exists alert_deliveries_tournament_idx
   on public.alert_deliveries (tournament_id, lead_minutes);
 alter table public.alert_deliveries enable row level security;
+
+grant usage on schema public to service_role;
+grant all privileges on table public.tournaments, public.alert_deliveries to service_role;
