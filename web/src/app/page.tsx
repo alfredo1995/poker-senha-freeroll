@@ -16,7 +16,6 @@ const TELEGRAM_BOT_URL = "https://t.me/SenhaFreerollPokerBot";
 
 type ApiResponse = {
   tournaments?: FreerollTournament[];
-  sourceOutcomes?: { source: string; records: number; error?: string }[];
   persistenceEnabled?: boolean;
   error?: string;
 };
@@ -122,7 +121,6 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
-  const [sourceWarnings, setSourceWarnings] = useState<string[]>([]);
   const [persistenceEnabled, setPersistenceEnabled] = useState(true);
 
   const loadTournaments = useCallback(async (refresh = false) => {
@@ -139,11 +137,6 @@ export default function Home() {
       if (!response.ok) throw new Error(result.error ?? "Não foi possível carregar os torneios.");
       setTournaments(result.tournaments ?? []);
       setPersistenceEnabled(result.persistenceEnabled !== false);
-      setSourceWarnings(
-        (result.sourceOutcomes ?? [])
-          .filter((outcome) => outcome.error)
-          .map((outcome) => new URL(outcome.source).hostname),
-      );
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : "Erro ao carregar torneios.");
     } finally {
@@ -278,12 +271,6 @@ export default function Home() {
             <strong>Não foi possível carregar a agenda.</strong>
             <span>{error}</span>
             <span>Confira as variáveis de ambiente e o schema do Supabase.</span>
-          </div>
-        )}
-        {sourceWarnings.length > 0 && (
-          <div className="notice warning-notice" role="status">
-            Algumas fontes estão indisponíveis: {sourceWarnings.join(", ")}. Os dados salvos
-            continuam visíveis.
           </div>
         )}
         {!persistenceEnabled && (

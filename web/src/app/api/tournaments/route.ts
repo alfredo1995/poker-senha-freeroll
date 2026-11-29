@@ -55,16 +55,33 @@ export async function GET(request: Request) {
     }
 
     const now = new Date();
-    const { data, error } = await supabase
-      .from("tournaments")
-      .select(
-        "id, room, name, start_at, guaranteed_usd, password, password_status, password_available_at, source_name, source_url, updated_at",
-      )
-      .gte("start_at", new Date(now.getTime() - LATE_REG_WINDOW_MS).toISOString())
-      .gte("guaranteed_usd", 50)
-      .or("password_status.eq.available,and(password_status.eq.pending,password_available_at.not.is.null)")
-      .lte("start_at", new Date(now.getTime() + 14 * 86_400_000).toISOString())
-      .order("start_at", { ascending: true });
+    const loadSavedTournaments = () =>
+      supabase
+        .from("tournaments")
+        .select(
+          "id, room, name, start_at, guaranteed_usd, password, password_status, password_available_at, source_name, source_url, updated_at",
+        )
+        .gte("start_at", new Date(now.getTime() - LATE_REG_WINDOW_MS).toISOString())
+        .gte("guaranteed_usd", 50)
+        .or("password_status.eq.available,and(password_status.eq.pending,password_available_at.not.is.null)")
+        .lte("start_at", new Date(now.getTime() + 14 * 86_400_000).toISOString())
+        .order("start_at", { ascending: true });
+
+    let { data, error } = await loadSavedTournaments();
+    if (error) throw new Error(`Falha ao consultar torneios: ${error.message}`);
+
+    // Seed an empty database from public sources on the first page visit.
+    if (!refresh && (!data || data.length === 0)) {
+      const result = await collectTournaments();
+      sourceOutcomes = result.outcomes;
+      if (result.tournaments.length > 0) {
+        const { error: saveError } = await supabase
+          .from("tournaments")
+          .upsert(result.tournaments, { onConflict: "id" });
+        if (saveError) throw new Error(`Falha ao salvar torneios: ${saveError.message}`);
+      }
+      ({ data, error } = await loadSavedTournaments());
+    }
 
     if (error) throw new Error(`Falha ao consultar torneios: ${error.message}`);
     const tournaments = (data as TournamentRow[]).map(toTournament);
