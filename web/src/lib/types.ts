@@ -18,6 +18,7 @@ export type FreerollTournament = {
   guaranteedUsd: number | null;
   password: string | null;
   passwordStatus: PasswordStatus;
+  passwordAvailableAt?: string | null;
   sourceName: string;
   sourceUrl: string;
   updatedAt: string;

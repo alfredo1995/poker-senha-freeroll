@@ -1,5 +1,9 @@
 import { createHash } from "node:crypto";
 import { load } from "cheerio";
+import {
+  isTournamentActiveOrUpcoming,
+  LATE_REG_WINDOW_MS,
+} from "./tournament-status";
 import type { PasswordStatus, PokerRoom } from "./types";
 
 type ScraperSource = {
@@ -331,7 +335,7 @@ function makeTournament(
           : rawName
       : rawName;
   if (!startAt || !cleanName) return undefined;
-  if (startAt.getTime() < now.getTime() - 10 * 60_000) return undefined;
+  if (!isTournamentActiveOrUpcoming(startAt, now)) return undefined;
   if (startAt.getTime() > now.getTime() + 14 * 86_400_000) return undefined;
 
   const { password, status } = parsePassword(passwordText);
@@ -554,7 +558,7 @@ function parseCardmatesWeekly(
       clock.hour,
       clock.minute,
     );
-    if (startAt.getTime() <= now.getTime()) {
+    if (startAt.getTime() < now.getTime() - LATE_REG_WINDOW_MS) {
       daysUntil += 7;
       startAt = brazilLocalToUtc(
         Number(brazilDate.year),
@@ -685,7 +689,7 @@ function parseAcrOfficialSchedule(
     localDateParts.map(({ type, value }) => [type, value]),
   );
   const results: ScrapedTournament[] = [];
-  const earliest = now.getTime() - 10 * 60_000;
+  const earliest = now.getTime() - LATE_REG_WINDOW_MS;
   const latest = now.getTime() + 24 * 60 * 60_000;
 
   for (let offset = 0; offset <= 1; offset += 1) {

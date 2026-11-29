@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { collectTournaments } from "@/lib/scraper";
 import { getSupabase } from "@/lib/supabase";
+import { LATE_REG_WINDOW_MS } from "@/lib/tournament-status";
 import { toTournament, type TournamentRow } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -58,7 +59,7 @@ export async function GET(request: Request) {
       .select(
         "id, room, name, start_at, guaranteed_usd, password, password_status, source_name, source_url, updated_at",
       )
-      .gte("start_at", new Date(now.getTime() - 10 * 60_000).toISOString())
+      .gte("start_at", new Date(now.getTime() - LATE_REG_WINDOW_MS).toISOString())
       .lte("start_at", new Date(now.getTime() + 14 * 86_400_000).toISOString())
       .order("start_at", { ascending: true });
 

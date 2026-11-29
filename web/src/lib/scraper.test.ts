@@ -226,4 +226,32 @@ describe("parseSourceHtml", () => {
       globalThis.fetch = originalFetch;
     }
   });
+
+  it("keeps tournaments in late registration (up to 60 minutes after start) so passwords remain available", () => {
+    const source = {
+      name: "Freerolls Brasil",
+      url: "https://freerollsbrasil.com.br/salas/acrpoker.html",
+      rooms: ["ACR"] as const,
+      format: "freerolls-brasil" as const,
+    };
+    const lateRegNow = new Date("2026-11-28T19:40:00.000Z"); // 35m after 16:05 BRT (19:05Z)
+    const html = `
+      <article class="tc-card">
+        <h3 class="tc-title">Late Reg Freeroll</h3>
+        <div class="tc-start-time">16:05</div>
+        <div class="tc-start-date">28.11 · Brasília</div>
+        <span class="tc-meta-item"><span class="tc-meta-k">Sala</span>ACR Poker</span>
+        <span class="tc-meta-item"><span class="tc-meta-k">Senha</span>LATEREG123</span>
+        <span class="tc-meta-item"><span class="tc-meta-k">Prizepool</span>$50</span>
+      </article>`;
+
+    const [tournament] = parseSourceHtml(html, source, lateRegNow);
+
+    expect(tournament).toMatchObject({
+      room: "ACR",
+      name: "Late Reg Freeroll",
+      password: "LATEREG123",
+      password_status: "available",
+    });
+  });
 });

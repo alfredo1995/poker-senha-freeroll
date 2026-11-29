@@ -2,6 +2,11 @@
 
 import Image from "next/image";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  getPasswordAvailabilityInfo,
+  getTournamentStatus,
+  isTournamentActiveOrUpcoming,
+} from "@/lib/tournament-status";
 import type { FreerollTournament, PokerRoom } from "@/lib/types";
 import { POKER_ROOMS } from "@/lib/types";
 
@@ -16,6 +21,8 @@ type ApiResponse = {
   error?: string;
 };
 
+type StatusFilter = "all" | "late_registration" | "upcoming";
+
 const roomLabels: Record<PokerRoom, string> = {
   GGPoker: "GGPoker",
   ACR: "ACR",
@@ -25,13 +32,13 @@ const roomLabels: Record<PokerRoom, string> = {
   PartyPoker: "PartyPoker",
 };
 
-const roomLogos: Record<PokerRoom, string> = {
-  GGPoker: "ggpoker.webp",
-  ACR: "acr.jpg",
-  WPT: "wpt.png",
-  PokerStars: "pokerstars.png",
-  "888poker": "888poker.png",
-  PartyPoker: "partypoker.png",
+const roomBanners: Record<PokerRoom, string> = {
+  GGPoker: "/rooms/banners/ggpoker.webp",
+  ACR: "/rooms/banners/acr.webp",
+  WPT: "/rooms/banners/wpt.webp",
+  PokerStars: "/rooms/banners/pokerstars.webp",
+  "888poker": "/rooms/banners/888poker.webp",
+  PartyPoker: "/rooms/banners/partypoker.webp",
 };
 
 const weekdayFormatter = new Intl.DateTimeFormat("pt-BR", {
@@ -67,7 +74,13 @@ function formatUpdated(value: string) {
   }).format(new Date(value));
 }
 
-function Password({ tournament }: { tournament: FreerollTournament }) {
+function Password({
+  tournament,
+  now,
+}: {
+  tournament: FreerollTournament;
+  now: Date;
+}) {
   const [copied, setCopied] = useState(false);
 
   if (tournament.passwordStatus === "available" && tournament.password) {
@@ -89,22 +102,20 @@ function Password({ tournament }: { tournament: FreerollTournament }) {
     );
   }
 
-  const label =
-    tournament.passwordStatus === "pending"
-      ? "Aguardando publicação"
-      : tournament.passwordStatus === "none"
-        ? "Sem senha"
-        : "Confira no lobby";
+  const availability = getPasswordAvailabilityInfo(tournament, now);
   return (
-    <span className={`password-pending password-${tournament.passwordStatus}`}>
-      {label}
-    </span>
+    <div className={`password-availability password-${tournament.passwordStatus}`}>
+      <strong>{availability.primary}</strong>
+      <span>{availability.detail}</span>
+    </div>
   );
 }
 
 export default function Home() {
   const [tournaments, setTournaments] = useState<FreerollTournament[]>([]);
   const [selectedRoom, setSelectedRoom] = useState<PokerRoom | "Todas">("Todas");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [now, setNow] = useState(() => new Date());
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
@@ -142,13 +153,41 @@ export default function Home() {
     void loadTournaments();
   }, [loadTournaments]);
 
-  const visibleTournaments = useMemo(
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const roomTournaments = useMemo(
     () =>
-      selectedRoom === "Todas"
-        ? tournaments
-        : tournaments.filter((tournament) => tournament.room === selectedRoom),
-    [selectedRoom, tournaments],
+      tournaments.filter((tournament) => {
+        if (!isTournamentActiveOrUpcoming(tournament.startAt, now)) return false;
+        return selectedRoom === "Todas" || tournament.room === selectedRoom;
+      }),
+    [now, selectedRoom, tournaments],
   );
+
+  const lateRegCount = useMemo(
+    () =>
+      roomTournaments.filter(
+        (tournament) =>
+          getTournamentStatus(tournament.startAt, now).status === "late_registration",
+      ).length,
+    [now, roomTournaments],
+  );
+
+  const upcomingCount = roomTournaments.length - lateRegCount;
+
+  const visibleTournaments = useMemo(() => {
+    if (statusFilter === "all") return roomTournaments;
+    return roomTournaments.filter((tournament) => {
+      const { status } = getTournamentStatus(tournament.startAt, now);
+      if (statusFilter === "late_registration") {
+        return status === "late_registration";
+      }
+      return status !== "late_registration";
+    });
+  }, [now, roomTournaments, statusFilter]);
 
   return (
     <main className="page-shell">
@@ -175,23 +214,51 @@ export default function Home() {
           </button>
         </div>
 
-        <nav className="room-filters" aria-label="Filtrar por sala">
-          <button
-            className={selectedRoom === "Todas" ? "filter active" : "filter"}
-            onClick={() => setSelectedRoom("Todas")}
-          >
-            Todas <span>{tournaments.length}</span>
-          </button>
-          {POKER_ROOMS.map((room) => (
+        <div className="filters-toolbar">
+          <nav className="room-filters" aria-label="Filtrar por sala">
             <button
-              className={selectedRoom === room ? "filter active" : "filter"}
-              key={room}
-              onClick={() => setSelectedRoom(room)}
+              className={selectedRoom === "Todas" ? "filter active" : "filter"}
+              onClick={() => setSelectedRoom("Todas")}
             >
-              {roomLabels[room]}
+              Todas <span>{tournaments.length}</span>
             </button>
-          ))}
-        </nav>
+            {POKER_ROOMS.map((room) => (
+              <button
+                className={selectedRoom === room ? "filter active" : "filter"}
+                key={room}
+                onClick={() => setSelectedRoom(room)}
+              >
+                {roomLabels[room]}
+              </button>
+            ))}
+          </nav>
+
+          <div className="status-filters" role="group" aria-label="Filtrar por status">
+            <button
+              className={statusFilter === "all" ? "status-filter active" : "status-filter"}
+              onClick={() => setStatusFilter("all")}
+            >
+              Todos <span>{roomTournaments.length}</span>
+            </button>
+            <button
+              className={
+                statusFilter === "late_registration"
+                  ? "status-filter status-filter-late active"
+                  : "status-filter status-filter-late"
+              }
+              onClick={() => setStatusFilter("late_registration")}
+            >
+              <span className="live-dot" aria-hidden="true" />
+              Registro tardio <span>{lateRegCount}</span>
+            </button>
+            <button
+              className={statusFilter === "upcoming" ? "status-filter active" : "status-filter"}
+              onClick={() => setStatusFilter("upcoming")}
+            >
+              Próximos <span>{upcomingCount}</span>
+            </button>
+          </div>
+        </div>
 
         {error && (
           <div className="notice error-notice" role="alert">
@@ -218,62 +285,91 @@ export default function Home() {
         ) : visibleTournaments.length === 0 ? (
           <div className="empty-state">
             <span className="empty-icon">♠</span>
-            <strong>Nenhum torneio encontrado</strong>
-            <span>Tente atualizar ou escolha outra sala.</span>
+            <strong>
+              {statusFilter === "late_registration"
+                ? "Nenhum torneio em registro tardio no momento"
+                : "Nenhum torneio encontrado"}
+            </strong>
+            <span>
+              {statusFilter === "late_registration"
+                ? "Alterne para Todos para ver os próximos torneios agendados."
+                : "Tente atualizar ou escolha outra sala."}
+            </span>
           </div>
         ) : (
           <div className="tournament-grid">
             {visibleTournaments.map((tournament) => {
               const start = getStartDisplay(tournament.startAt);
               const roomClass = tournament.room.toLowerCase();
+              const statusInfo = getTournamentStatus(tournament.startAt, now);
 
               return (
-                <article className={`tournament-card tournament-${roomClass}`} key={tournament.id}>
-                  <div className="card-brand">
-                    <span className={`room-icon room-icon-${roomClass}`} aria-hidden="true">
-                      <Image
-                        className="room-logo"
-                        src={`/rooms/${roomLogos[tournament.room]}`}
-                        alt=""
-                        width={112}
-                        height={112}
-                      />
-                    </span>
-                    <span>{roomLabels[tournament.room]}</span>
+                <article
+                  className={`tournament-card tournament-${roomClass} tournament-status-${statusInfo.status}`}
+                  key={tournament.id}
+                >
+                  <div className="card-banner">
+                    <Image
+                      className="card-banner-image"
+                      src={roomBanners[tournament.room]}
+                      alt={roomLabels[tournament.room]}
+                      width={900}
+                      height={340}
+                      priority={false}
+                    />
                   </div>
-                  <h3>{tournament.name}</h3>
-                  <div className="prize-panel">
-                    <span className="prize-label">PRÊMIO</span>
-                    <strong>
-                      {tournament.guaranteedUsd !== null
-                        ? `US$ ${tournament.guaranteedUsd.toLocaleString("pt-BR")}`
-                        : "Freeroll"}
-                    </strong>
-                  </div>
-                  <time
-                    className="tournament-time"
-                    dateTime={tournament.startAt}
-                    aria-label={`${start.weekday}, ${start.date}, às ${start.time}, horário de Brasília`}
-                  >
-                    <span className="schedule-icon" aria-hidden="true">◷</span>
-                    <span className="schedule-date-group">
-                      <span className="schedule-weekday">{start.weekday}</span>
-                      <span className="schedule-date">{start.date.replace(".", "")}</span>
-                    </span>
-                    <span className="schedule-time-group">
-                      <span className="schedule-time">{start.time}</span>
-                      <span className="timezone">BRT</span>
-                    </span>
-                  </time>
-                  <div className="password-row">
-                    <div className="password-content">
-                      <span className="password-label">SENHA</span>
-                      <Password tournament={tournament} />
+
+                  <div className="card-body">
+                    <div className="card-status-row">
+                      <span className={`status-badge status-${statusInfo.status}`}>
+                        {statusInfo.status !== "upcoming" && (
+                          <span className="live-dot" aria-hidden="true" />
+                        )}
+                        {statusInfo.label}
+                      </span>
+                      {statusInfo.detail && (
+                        <span className="status-detail">{statusInfo.detail}</span>
+                      )}
                     </div>
+
+                    <h3>{tournament.name}</h3>
+
+                    <div className="prize-panel">
+                      <span className="prize-label">PRÊMIO</span>
+                      <strong>
+                        {tournament.guaranteedUsd !== null
+                          ? `US$ ${tournament.guaranteedUsd.toLocaleString("pt-BR")}`
+                          : "Freeroll"}
+                      </strong>
+                    </div>
+
+                    <time
+                      className="tournament-time"
+                      dateTime={tournament.startAt}
+                      aria-label={`${start.weekday}, ${start.date}, às ${start.time}, horário de Brasília`}
+                    >
+                      <span className="schedule-icon" aria-hidden="true">◷</span>
+                      <span className="schedule-date-group">
+                        <span className="schedule-weekday">{start.weekday}</span>
+                        <span className="schedule-date">{start.date.replace(".", "")}</span>
+                      </span>
+                      <span className="schedule-time-group">
+                        <span className="schedule-time">{start.time}</span>
+                        <span className="timezone">BRT</span>
+                      </span>
+                    </time>
+
+                    <div className="password-row">
+                      <div className="password-content">
+                        <span className="password-label">SENHA</span>
+                        <Password tournament={tournament} now={now} />
+                      </div>
+                    </div>
+
+                    <footer className="card-footer">
+                      <span>Atualizado {formatUpdated(tournament.updatedAt)}</span>
+                    </footer>
                   </div>
-                  <footer className="card-footer">
-                    <span>Atualizado {formatUpdated(tournament.updatedAt)}</span>
-                  </footer>
                 </article>
               );
             })}
