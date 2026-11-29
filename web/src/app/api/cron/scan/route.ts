@@ -44,6 +44,21 @@ export async function GET(request: Request) {
   }
 
   try {
+    if (new URL(request.url).searchParams.get("telegramDiagnostic") === "1") {
+      const token = process.env.TELEGRAM_BOT_TOKEN;
+      if (!token) return NextResponse.json({ error: "TELEGRAM_BOT_TOKEN ausente." }, { status: 503 });
+      const base = `https://api.telegram.org/bot${token}`;
+      const [updates, webhook] = await Promise.all([
+        fetch(`${base}/getUpdates`, { signal: AbortSignal.timeout(10_000) }).then((response) => response.json()),
+        fetch(`${base}/getWebhookInfo`, { signal: AbortSignal.timeout(10_000) }).then((response) => response.json()),
+      ]) as [{ ok?: boolean; result?: { message?: { chat?: { id?: number | string; type?: string; username?: string } }; channel_post?: { chat?: { id?: number | string; type?: string; username?: string } } }[] }, { result?: { url?: string; pending_update_count?: number } }];
+      const chats = (updates.result ?? []).flatMap((update) => {
+        const chat = (update.message ?? update.channel_post)?.chat;
+        return chat?.id ? [{ chatId: String(chat.id), type: chat.type, username: chat.username }] : [];
+      });
+      return NextResponse.json({ configuredChatId: process.env.TELEGRAM_CHAT_ID, updatesOk: updates.ok, chats, webhookConfigured: Boolean(webhook.result?.url), webhookPending: webhook.result?.pending_update_count });
+    }
+
     const lead = alertLeadMinutes();
     const supabase = getSupabase();
     const { tournaments: scraped, outcomes } = await collectTournaments();
