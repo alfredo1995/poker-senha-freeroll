@@ -7,12 +7,13 @@ export const POKER_ROOMS = [
   "PartyPoker",
   "CoinPoker",
   "RedStar",
-  "PPPoker",
   "Suprema",
   "7K Poker",
 ] as const;
 
-export type PokerRoom = (typeof POKER_ROOMS)[number];
+// PPPoker stays parseable for historical database rows, but is intentionally
+// hidden from the public tournament grid.
+export type PokerRoom = (typeof POKER_ROOMS)[number] | "PPPoker";
 export type PasswordStatus = "available" | "pending" | "none" | "unknown";
 
 export type FreerollTournament = {

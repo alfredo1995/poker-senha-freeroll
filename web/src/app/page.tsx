@@ -167,13 +167,14 @@ export default function Home() {
   const roomTournaments = useMemo(
     () =>
       tournaments.filter((tournament) => {
+        if (tournament.room === "PPPoker") return false;
         if (!isTournamentActiveOrUpcoming(tournament.startAt, now)) return false;
         return selectedRoom === "Todas" || tournament.room === selectedRoom;
       }),
     [now, selectedRoom, tournaments],
   );
   const roomCounts = useMemo(
-    () => Object.fromEntries(POKER_ROOMS.map((room) => [room, tournaments.filter((tournament) => tournament.room === room).length])) as Record<PokerRoom, number>,
+    () => Object.fromEntries(POKER_ROOMS.map((room) => [room, tournaments.filter((tournament) => tournament.room === room).length])) as Record<(typeof POKER_ROOMS)[number], number>,
     [tournaments],
   );
 
