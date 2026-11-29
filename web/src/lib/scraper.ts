@@ -27,6 +27,7 @@ export type ScrapedTournament = {
   guaranteed_usd: number | null;
   password: string | null;
   password_status: PasswordStatus;
+  password_available_at: string | null;
   source_name: string;
   source_url: string;
   updated_at: string;
@@ -326,6 +327,7 @@ function parseStartAt(dateText: string, timeText: string, now: Date) {
 
 function parseMoney(value: string | undefined) {
   if (!value) return null;
+  if (/\bR\s*\$/i.test(value)) return null;
   const match = value.replace(/,/g, "").match(/\d+(?:\.\d{1,2})?/);
   if (!match) return null;
   const amount = Number(match[0]);
@@ -358,6 +360,29 @@ function makeTournament(
   if (startAt.getTime() > now.getTime() + 14 * 86_400_000) return undefined;
 
   const { password, status } = parsePassword(passwordText);
+  const prize = parseMoney(prizeText);
+  // A listed prize must be explicitly worth at least US$50.
+  if (prize === null || prize < 50) return undefined;
+  // A pending password is useful only when its release timing is stated.
+  if (status === "none" || status === "unknown") return undefined;
+  let passwordAvailableAt: string | null = null;
+  if (status === "pending") {
+    const releaseClock = passwordText?.match(/\b(?:às|Ã s|as|at)\s*(\d{1,2})[:h](\d{2})\b/i);
+    if (releaseClock) {
+      const hour = Number(releaseClock[1]);
+      const minute = Number(releaseClock[2]);
+      if (hour <= 23 && minute <= 59) {
+        const startParts = new Intl.DateTimeFormat("en-CA", {
+          timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit",
+        }).formatToParts(startAt);
+        const values = Object.fromEntries(startParts.map(({ type, value }) => [type, value]));
+        passwordAvailableAt = brazilLocalToUtc(Number(values.year), Number(values.month), Number(values.day), hour, minute).toISOString();
+      }
+    } else if (/\b(?:30|trinta)\s*(?:min(?:utos?)?)\s*antes\b/i.test(passwordText ?? "")) {
+      passwordAvailableAt = new Date(startAt.getTime() - 30 * 60_000).toISOString();
+    }
+    if (!passwordAvailableAt) return undefined;
+  }
   const id = createHash("sha256")
     .update(`${room}:${cleanName.toLocaleLowerCase("en-US")}:${startAt.toISOString()}`)
     .digest("hex")
@@ -368,9 +393,10 @@ function makeTournament(
     room,
     name: cleanName,
     start_at: startAt.toISOString(),
-    guaranteed_usd: parseMoney(prizeText),
+    guaranteed_usd: prize,
     password,
     password_status: status,
+    password_available_at: passwordAvailableAt,
     source_name: source.name,
     source_url: source.url,
     updated_at: now.toISOString(),

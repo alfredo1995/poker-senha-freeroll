@@ -32,6 +32,7 @@ export type TournamentRow = {
   guaranteed_usd: number | null;
   password: string | null;
   password_status: PasswordStatus;
+  password_available_at: string | null;
   source_name: string;
   source_url: string;
   updated_at: string;
@@ -46,6 +47,7 @@ export function toTournament(row: TournamentRow): FreerollTournament {
     guaranteedUsd: row.guaranteed_usd,
     password: row.password,
     passwordStatus: row.password_status,
+    passwordAvailableAt: row.password_available_at,
     sourceName: row.source_name,
     sourceUrl: row.source_url,
     updatedAt: row.updated_at,

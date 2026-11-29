@@ -6,10 +6,13 @@ create table if not exists public.tournaments (
   guaranteed_usd numeric,
   password text,
   password_status text not null check (password_status in ('available', 'pending', 'none', 'unknown')),
+  password_available_at timestamptz,
   source_name text not null,
   source_url text not null,
   updated_at timestamptz not null
 );
+
+alter table public.tournaments add column if not exists password_available_at timestamptz;
 
 create index if not exists tournaments_start_at_idx on public.tournaments (start_at);
 alter table public.tournaments enable row level security;

@@ -57,7 +57,7 @@ export async function GET(request: Request) {
     const { data, error } = await supabase
       .from("tournaments")
       .select(
-        "id, room, name, start_at, guaranteed_usd, password, password_status, source_name, source_url, updated_at",
+        "id, room, name, start_at, guaranteed_usd, password, password_status, password_available_at, source_name, source_url, updated_at",
       )
       .gte("start_at", from)
       .lte("start_at", until)
