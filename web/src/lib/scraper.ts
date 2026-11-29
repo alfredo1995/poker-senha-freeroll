@@ -54,7 +54,7 @@ const freerollsBrasilRooms: readonly PokerRoom[] = [
 ];
 
 const freerollPassRooms: readonly PokerRoom[] = [
-  "GGPoker", "ACR", "WPT", "PokerStars", "888poker", "PartyPoker", "CoinPoker", "RedStar", "PokerKing", "YaPoker",
+  "GGPoker", "ACR", "WPT", "PokerStars", "888poker", "PartyPoker", "CoinPoker", "RedStar", "PokerKing", "YaPoker", "BetOnline", "TigerGaming",
 ];
 
 const sources: ScraperSource[] = [
@@ -171,6 +171,20 @@ const sources: ScraperSource[] = [
     format: "freerollpass",
     allowNoPassword: true,
   },
+  {
+    name: "FreerollPass BetOnline",
+    url: "https://freerollpass.com/betonlinepoker",
+    rooms: ["BetOnline"],
+    format: "freerollpass",
+    allowNoPassword: true,
+  },
+  {
+    name: "FreerollPass TigerGaming",
+    url: "https://freerollpass.com/tigergaming",
+    rooms: ["TigerGaming"],
+    format: "freerollpass",
+    allowNoPassword: true,
+  },
   ...([
     ["GGPoker", "ggpoker"],
     ["ACR", "acrpoker"],
@@ -195,7 +209,7 @@ const sources: ScraperSource[] = [
   {
     name: "FreerollsDB",
     url: "https://freerollsdb.com/poker-freeroll-passwords",
-    rooms: ["GGPoker", "ACR", "WPT", "PokerStars", "888poker", "PartyPoker", "CoinPoker", "RedStar", "ChampionPoker", "KKPoker", "PokerKing", "Ignition", "YaPoker"],
+    rooms: ["GGPoker", "ACR", "WPT", "PokerStars", "888poker", "PartyPoker", "CoinPoker", "RedStar", "ChampionPoker", "KKPoker", "PokerKing", "Ignition", "YaPoker", "BetOnline", "TigerGaming"],
     format: "freerollsdb",
     allowNoPassword: true,
   },
@@ -216,7 +230,7 @@ const sources: ScraperSource[] = [
   {
     name: "FreerollTracker",
     url: "https://www.freerolltracker.com/",
-    rooms: ["GGPoker", "ACR", "WPT", "PokerStars", "888poker", "PartyPoker", "CoinPoker", "RedStar", "ChampionPoker", "KKPoker", "PokerKing", "Ignition", "YaPoker"],
+    rooms: ["GGPoker", "ACR", "WPT", "PokerStars", "888poker", "PartyPoker", "CoinPoker", "RedStar", "ChampionPoker", "KKPoker", "PokerKing", "Ignition", "YaPoker", "BetOnline", "TigerGaming"],
     format: "freeroll-tracker",
     allowNoPassword: true,
   },
@@ -255,6 +269,11 @@ const roomAliases: Record<string, PokerRoom> = {
   "ignition usa&australia": "Ignition",
   yapoker: "YaPoker",
   "ya poker": "YaPoker",
+  betonline: "BetOnline",
+  "betonline poker": "BetOnline",
+  tigergaming: "TigerGaming",
+  "tiger gaming": "TigerGaming",
+  "tiger poker": "TigerGaming",
 };
 
 const passwordStatusRank: Record<PasswordStatus, number> = {

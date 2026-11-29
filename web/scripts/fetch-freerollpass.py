@@ -19,6 +19,8 @@ PAGES = [
     "https://freerollpass.com/pt/partypoker",
     "https://freerollpass.com/pt/pokerking",
     "https://freerollpass.com/yapoker",
+    "https://freerollpass.com/betonlinepoker",
+    "https://freerollpass.com/tigergaming",
     "https://freerollsdb.com/poker-freeroll-passwords",
     "https://freeroll.today/redstar-poker-freeroll-passwords/",
     "https://freeroll.today/pokerking-freeroll-passwords/",

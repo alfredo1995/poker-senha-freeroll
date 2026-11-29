@@ -40,6 +40,8 @@ const roomLabels: Record<PokerRoom, string> = {
   PokerKing: "PokerKing",
   Ignition: "Ignition",
   YaPoker: "YaPoker",
+  BetOnline: "BetOnline",
+  TigerGaming: "Tiger Poker",
 };
 
 const roomBanners: Record<PokerRoom, string> = {
@@ -59,6 +61,8 @@ const roomBanners: Record<PokerRoom, string> = {
   PokerKing: "/rooms/banners/pokerking.svg",
   Ignition: "/rooms/banners/ignition.svg",
   YaPoker: "/rooms/banners/yapoker.svg",
+  BetOnline: "/rooms/banners/betonline.svg",
+  TigerGaming: "/rooms/banners/tigergaming.svg",
 };
 
 const weekdayFormatter = new Intl.DateTimeFormat("pt-BR", {
