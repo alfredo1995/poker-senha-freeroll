@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
-import { collectTournaments } from "@/lib/scraper";
+import { collectTournaments, parseFreerollPassPages } from "@/lib/scraper";
 import {
   buildDailyTournamentDigest,
   sendTelegramMessage,
@@ -199,6 +199,44 @@ export async function GET(request: Request) {
   } catch (error) {
     console.error("GET /api/cron/scan falhou:", error);
     const message = error instanceof Error ? error.message : "Erro inesperado.";
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+}
+
+export async function POST(request: Request) {
+  if (!process.env.CRON_SECRET || !hasValidSecret(request)) {
+    return NextResponse.json({ error: "Não autorizado." }, { status: 401 });
+  }
+
+  try {
+    const raw = await request.text();
+    if (raw.length > 2_500_000) {
+      return NextResponse.json({ error: "Carga de páginas acima do limite." }, { status: 413 });
+    }
+    const payload = JSON.parse(raw) as { pages?: unknown };
+    if (!Array.isArray(payload.pages) || payload.pages.length > 12) {
+      return NextResponse.json({ error: "Lista de páginas inválida." }, { status: 400 });
+    }
+    const pages = payload.pages.filter(
+      (page): page is { url: string; html: string } =>
+        Boolean(page) &&
+        typeof page === "object" &&
+        typeof (page as { url?: unknown }).url === "string" &&
+        typeof (page as { html?: unknown }).html === "string" &&
+        (page as { url: string }).url.startsWith("https://freerollpass.com/pt") &&
+        (page as { html: string }).html.length <= 300_000,
+    );
+    const { tournaments, outcomes } = parseFreerollPassPages(pages);
+    if (tournaments.length > 0) {
+      const { error } = await getSupabase()
+        .from("tournaments")
+        .upsert(tournaments, { onConflict: "id" });
+      if (error) throw new Error(`Falha ao salvar torneios do FreerollPass: ${error.message}`);
+    }
+    return NextResponse.json({ imported: tournaments.length, pages: outcomes.length });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Erro inesperado.";
+    console.error("POST /api/cron/scan falhou:", error);
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

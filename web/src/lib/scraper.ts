@@ -1040,6 +1040,35 @@ function mergeTournament(
   };
 }
 
+export function parseFreerollPassPages(
+  pages: { url: string; html: string }[],
+  now = new Date(),
+) {
+  const sourceByUrl = new Map(
+    sources.filter((source) => source.format === "freerollpass").map((source) => [source.url, source]),
+  );
+  const collected = new Map<string, ScrapedTournament>();
+  const outcomes: SourceOutcome[] = [];
+
+  for (const page of pages) {
+    const source = sourceByUrl.get(page.url);
+    if (!source) continue;
+    const tournaments = parseFreerollPass(page.html, source, now);
+    for (const tournament of tournaments) {
+      const current = collected.get(tournament.id);
+      collected.set(tournament.id, current ? mergeTournament(current, tournament) : tournament);
+    }
+    outcomes.push({ source: source.url, records: tournaments.length });
+  }
+
+  return {
+    tournaments: [...collected.values()].sort(
+      (a, b) => Date.parse(a.start_at) - Date.parse(b.start_at),
+    ),
+    outcomes,
+  };
+}
+
 export async function collectTournaments(now = new Date()) {
   const outcomes: SourceOutcome[] = [];
   const collected = new Map<string, ScrapedTournament>();
