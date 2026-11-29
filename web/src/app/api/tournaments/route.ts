@@ -63,7 +63,7 @@ export async function GET(request: Request) {
         )
         .gte("start_at", new Date(now.getTime() - LATE_REG_WINDOW_MS).toISOString())
         .gte("guaranteed_usd", 50)
-        .or("password_status.eq.available,and(password_status.eq.pending,password_available_at.not.is.null)")
+        .or("password_status.eq.available,and(password_status.eq.pending,password_available_at.not.is.null),password_status.eq.none")
         .lte("start_at", new Date(now.getTime() + 14 * 86_400_000).toISOString())
         .order("start_at", { ascending: true });
 

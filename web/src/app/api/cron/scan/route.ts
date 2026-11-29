@@ -73,11 +73,14 @@ export async function GET(request: Request) {
       .gte("start_at", new Date(now).toISOString())
       .gte("start_at", dayStart)
       .lt("start_at", dayEnd)
+      .gte("guaranteed_usd", 50)
+      .or("password_status.eq.available,and(password_status.eq.pending,password_available_at.not.is.null),password_status.eq.none")
       .order("start_at", { ascending: true });
     if (todayError) throw new Error(`Falha ao montar agenda diária: ${todayError.message}`);
 
     let dailySent = 0;
     let dailyFailed = 0;
+    const dailyErrors: string[] = [];
     const dailyClaims: { row: TournamentRow; claimId: string }[] = [];
     for (const row of (todayRows as TournamentRow[])) {
       const { data: claim, error: claimError } = await supabase
@@ -112,6 +115,7 @@ export async function GET(request: Request) {
         dailySent += chunkClaims.length;
       } catch (error) {
         dailyFailed += chunkClaims.length;
+        dailyErrors.push(error instanceof Error ? error.message.slice(0, 300) : "Falha desconhecida ao enviar ao Telegram.");
         const { error: deleteError } = await supabase
           .from("alert_deliveries")
           .delete()
@@ -193,6 +197,7 @@ export async function GET(request: Request) {
       sourcesFailed: sourceFailures.length,
       dailyTournamentsSent: dailySent,
       dailyTournamentsFailed: dailyFailed,
+      dailyErrors,
       alertsSent: sent,
       alertsFailed: failed,
     });
