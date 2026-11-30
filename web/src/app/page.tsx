@@ -10,9 +10,8 @@ import {
 } from "@/lib/tournament-status";
 import type { FreerollTournament, PokerRoom } from "@/lib/types";
 import { POKER_ROOMS } from "@/lib/types";
+import { DonationModal } from "@/components/DonationModal";
 
-const LIVEPIX_DONATION_URL =
-  "https://widget.livepix.gg/embed/15b92809-708f-45ca-bc93-56d4ef7f22b0";
 const TELEGRAM_BOT_URL = "https://t.me/SenhaFreerollPokerBot";
 type GridPokerRoom = (typeof POKER_ROOMS)[number];
 type GridTournament = Omit<FreerollTournament, "room"> & { room: GridPokerRoom };
@@ -183,6 +182,7 @@ export default function Home() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [persistenceEnabled, setPersistenceEnabled] = useState(true);
+  const [donationOpen, setDonationOpen] = useState(false);
 
   const loadTournaments = useCallback(async (refresh = false) => {
     if (refresh) setRefreshing(true);
@@ -467,22 +467,20 @@ export default function Home() {
       <section className="support-section" aria-labelledby="support-title">
         <div className="support-copy">
           <p className="eyebrow">APOIE O PROJETO</p>
-          <h2 id="support-title">Ajude o radar a continuar no ar</h2>
+<h2 id="support-title">Ajude o radar a continuar no ar</h2>
           <p>
-            Se a agenda de freerolls é útil para você, contribua pelo LivePix ou conheça
+            Se a agenda de freerolls é útil para você, contribua via PIX ou conheça
             o bot do projeto no Telegram.
           </p>
         </div>
         <div className="support-actions">
-          <a
+          <button
             className="support-action support-action-primary"
-            href={LIVEPIX_DONATION_URL}
-            target="_blank"
-            rel="noopener noreferrer"
+            onClick={() => setDonationOpen(true)}
           >
-            <span>Apoiar pelo LivePix</span>
-            <span aria-hidden="true">↗</span>
-          </a>
+            <span>Apoiar via PIX</span>
+            <span aria-hidden="true">💙</span>
+          </button>
           <a
             className="support-action"
             href={TELEGRAM_BOT_URL}
@@ -494,6 +492,8 @@ export default function Home() {
           </a>
         </div>
       </section>
+
+      <DonationModal isOpen={donationOpen} onClose={() => setDonationOpen(false)} />
 
       <footer className="page-footer">
         Senhas e horários podem mudar. Confirme as informações diretamente na sala de poker.

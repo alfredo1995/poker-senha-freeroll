@@ -1,0 +1,99 @@
+const ASAAS_API_URL = process.env.ASAAS_API_URL ?? "https://api.asaas.com/v3";
+const ASAAS_ACCESS_TOKEN = process.env.ASAAS_ACCESS_TOKEN;
+
+export interface AsaasCustomer {
+  name: string;
+  email: string;
+  phone?: string;
+  cpfCnpj?: string;
+  postalCode?: string;
+  addressNumber?: string;
+  addressComplement?: string;
+}
+
+export interface AsaasPixCharge {
+  customer: string;
+  billingType: "PIX";
+  value: number;
+  dueDate: string;
+  description: string;
+  externalReference?: string;
+}
+
+export interface AsaasPixResponse {
+  id: string;
+  customer: string;
+  value: number;
+  billingType: "PIX";
+  status: string;
+  dueDate: string;
+  description: string;
+  pixTransaction: {
+    payload: string;
+    qrCode: string;
+    expiresAt: string;
+  };
+}
+
+export interface AsaasCustomerResponse {
+  id: string;
+  name: string;
+  email: string;
+  phone?: string;
+  cpfCnpj?: string;
+}
+
+async function asaasRequest<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+  if (!ASAAS_ACCESS_TOKEN) {
+    throw new Error("ASAAS_ACCESS_TOKEN não configurado");
+  }
+
+  const response = await fetch(`${ASAAS_API_URL}${endpoint}`, {
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      "access_token": ASAAS_ACCESS_TOKEN,
+      ...options.headers,
+    },
+  });
+
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(data.errors?.[0]?.description ?? `Erro Asaas: ${response.status}`);
+  }
+
+  return data as T;
+}
+
+export async function findOrCreateCustomer(customer: AsaasCustomer): Promise<string> {
+  const existing = await asaasRequest<AsaasCustomerResponse[]>(
+    `/customers?email=${encodeURIComponent(customer.email)}`
+  );
+
+  if (existing.length > 0) {
+    return existing[0].id;
+  }
+
+  const created = await asaasRequest<AsaasCustomerResponse>("/customers", {
+    method: "POST",
+    body: JSON.stringify(customer),
+  });
+
+  return created.id;
+}
+
+export async function createPixCharge(charge: AsaasPixCharge): Promise<AsaasPixResponse> {
+  return asaasRequest<AsaasPixResponse>("/payments", {
+    method: "POST",
+    body: JSON.stringify(charge),
+  });
+}
+
+export async function getPixCharge(id: string): Promise<AsaasPixResponse> {
+  return asaasRequest<AsaasPixResponse>(`/payments/${id}`);
+}
+
+export async function deletePixCharge(id: string): Promise<void> {
+  await asaasRequest<void>(`/payments/${id}`, { method: "DELETE" });
+}
