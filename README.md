@@ -140,6 +140,25 @@ Estamos trabalhando em conjunto as IAs para manter o projeto com custo otimizado
 
 > Dica: troque o modelo via `/models` no Kilo e Deep Code conforme a necessidade da tarefa.
 
+## 🔍 Fontes Já Implementadas no Codebase
+
+O seu projeto já possui scrapers para a maioria dessas fontes:
+
+| Fonte | Status | URL no Codebase |
+|---|---|---|
+| **Freerolls Brasil** | ✅ Implementado | `https://freerollsbrasil.com.br/salas/` |
+| **Freeroll Passwords** | ✅ Implementado | `https://freeroll-password.com/ggpoker/` |
+| **GipsyTeam** | ✅ Implementado | `web/src/lib/scraper.ts → parseGipsyTeam` |
+| **World Poker Deals** | ✅ Implementado | `web/src/lib/scraper.ts → parseWorldPokerDeals` |
+| **AnyGamesir** | ✅ Implementado | `web/src/lib/scraper.ts → parseAnyGamesir` |
+| **MundoPoker** | ✅ Implementado | `web/src/lib/scraper.ts → parseMundoPoker` |
+| **Cardmates** | ✅ Implementado | `web/src/lib/scraper.ts → parseCardmatesDaily/Weekly` |
+| **PokerNews** | ✅ Implementado | Formato `pokernews` no types |
+| **Partypoker** | ✅ Implementado | `parsePartyPokerHourly` |
+| **ACR** | ✅ Implementado | `ACR Poker (oficial)` |
+| **Freerollpass** | ✅ Implementado | `freerollpass format` |
+| **PokerFreerollPasswords** | ✅ Implementado | `parsePokerFreerollPasswords` |
+
 ---
 
 ## 📦 Dependências
