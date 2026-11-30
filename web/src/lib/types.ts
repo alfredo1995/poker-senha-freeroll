@@ -17,23 +17,10 @@ export const POKER_ROOMS = [
   "BetOnline",
   "TigerGaming",
   "Natural8",
-  "Unibet",
   "JackPoker",
-  "1WIN Poker",
-  "BC Poker",
-  "QQPK",
-  "Stake Poker",
-  "HighStakes",
-  "Ozoon Poker",
-  "MPL Poker",
   "Bet365",
-  "William Hill",
   "Betfair",
-  "Paddy Power",
-  "Sky Poker",
   "BetMGM",
-  "Borgata",
-  "WSOP.com",
 ] as const;
 
 // PPPoker stays parseable for historical database rows, but is intentionally

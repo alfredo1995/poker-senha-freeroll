@@ -1,13 +1,3 @@
-alter table public.tournaments
-  drop constraint if exists tournaments_room_check;
-
-alter table public.tournaments
-  add constraint tournaments_room_check
-  check (
-    room in (
-      'GGPoker', 'ACR', 'WPT', 'PokerStars', '888poker', 'PartyPoker',
-      'CoinPoker', 'RedStar', 'PPPoker', 'Suprema', '7K Poker',
-      'ChampionPoker', 'KKPoker', 'PokerKing', 'Ignition', 'YaPoker',
-      'BetOnline', 'TigerGaming'
-    )
-  );
+version https://git-lfs.github.com/spec/v1
+oid sha256:405a495dda127781886d8f79cca93ea27a8e6e1810733dc7499524751eb08d90
+size 428

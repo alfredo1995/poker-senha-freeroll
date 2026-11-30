@@ -26,13 +26,10 @@ type ScraperSource = {
     | "rakeback"
     | "universal-poker"
     | "natural8-official"
-    | "unibet-freerollsdb"
     | "raketherake"
     | "freerollpass-room"
     | "ipoker-network"
     | "partypoker-hourly"
-    | "betmgm-borgata"
-    | "wsop-com"
     | "gipsyteam"
     | "freerollpasswords-com"
     | "pokerfreerollpasswords"
@@ -243,7 +240,7 @@ const sources: ScraperSource[] = [
   {
     name: "PokerNews BR Freerolls",
     url: "https://br.pokernews.com/freerolls/",
-    rooms: ["GGPoker", "ACR", "WPT", "PokerStars", "888poker", "PartyPoker", "CoinPoker", "RedStar", "ChampionPoker", "KKPoker", "PokerKing", "Ignition", "YaPoker", "BetOnline", "TigerGaming", "Natural8", "Unibet", "JackPoker"],
+    rooms: ["GGPoker", "ACR", "WPT", "PokerStars", "888poker", "PartyPoker", "CoinPoker", "RedStar", "ChampionPoker", "KKPoker", "PokerKing", "Ignition", "YaPoker", "BetOnline", "TigerGaming", "Natural8", "JackPoker"],
     format: "pokernews",
     allowNoPassword: true,
   },
@@ -348,7 +345,7 @@ const sources: ScraperSource[] = [
   {
     name: "PokerNews Freerolls",
     url: "https://www.pokernews.com/freerolls/",
-    rooms: ["GGPoker", "ACR", "WPT", "PokerStars", "888poker", "PartyPoker", "CoinPoker", "RedStar", "ChampionPoker", "KKPoker", "PokerKing", "Ignition", "YaPoker", "BetOnline", "TigerGaming", "Natural8", "Unibet", "JackPoker"],
+    rooms: ["GGPoker", "ACR", "WPT", "PokerStars", "888poker", "PartyPoker", "CoinPoker", "RedStar", "ChampionPoker", "KKPoker", "PokerKing", "Ignition", "YaPoker", "BetOnline", "TigerGaming", "Natural8", "JackPoker"],
     format: "pokernews",
     allowNoPassword: true,
   },
@@ -374,16 +371,9 @@ const sources: ScraperSource[] = [
     allowNoPassword: true,
   },
   {
-    name: "Unibet FreerollsDB",
-    url: "https://freerollsdb.com/unibet",
-    rooms: ["Unibet"],
-    format: "unibet-freerollsdb",
-    allowNoPassword: true,
-  },
-  {
     name: "RakeTheRake Freerolls",
     url: "https://www.raketherake.com/poker/freerolls/",
-    rooms: ["Natural8", "GGPoker", "ACR", "PokerStars", "888poker", "PartyPoker", "Unibet", "JackPoker"],
+    rooms: ["Natural8", "GGPoker", "ACR", "PokerStars", "888poker", "PartyPoker", "JackPoker"],
     format: "raketherake",
     allowNoPassword: true,
   },
@@ -409,65 +399,9 @@ const sources: ScraperSource[] = [
     allowNoPassword: true,
   },
   {
-    name: "FreerollPass Unibet",
-    url: "https://freerollpass.com/unibet",
-    rooms: ["Unibet"],
-    format: "freerollpass-room",
-    allowNoPassword: true,
-  },
-  {
-    name: "FreerollPass HighStakes",
-    url: "https://freerollpass.com/highstakes",
-    rooms: ["HighStakes"],
-    format: "freerollpass-room",
-    allowNoPassword: true,
-  },
-  {
-    name: "FreerollPass Stake Poker",
-    url: "https://freerollpass.com/stake",
-    rooms: ["Stake Poker"],
-    format: "freerollpass-room",
-    allowNoPassword: true,
-  },
-  {
-    name: "FreerollPass BCPoker",
-    url: "https://freerollpass.com/bcpoker",
-    rooms: ["BC Poker"],
-    format: "freerollpass-room",
-    allowNoPassword: true,
-  },
-  {
-    name: "FreerollPass QQPK",
-    url: "https://freerollpass.com/qqpk",
-    rooms: ["QQPK"],
-    format: "freerollpass-room",
-    allowNoPassword: true,
-  },
-  {
-    name: "FreerollPass 1WIN Poker",
-    url: "https://freerollpass.com/1win",
-    rooms: ["1WIN Poker"],
-    format: "freerollpass-room",
-    allowNoPassword: true,
-  },
-  {
-    name: "FreerollPass Ozoon Poker",
-    url: "https://freerollpass.com/ozoon",
-    rooms: ["Ozoon Poker"],
-    format: "freerollpass-room",
-    allowNoPassword: true,
-  },
-  {
-    name: "FreerollPass MPL Poker",
-    url: "https://freerollpass.com/mpl",
-    rooms: ["MPL Poker"],
-    format: "freerollpass-room",
-    allowNoPassword: true,
-  },
-  {
-    name: "iPoker Network Freerolls (Bet365, William Hill, Betfair, Paddy Power, Sky)",
+    name: "iPoker Network Freerolls (Bet365, Betfair)",
     url: "https://www.pokerglobal.info/poker-rooms/bet365/freerolls/schedule/",
-    rooms: ["Bet365", "William Hill", "Betfair", "Paddy Power", "Sky Poker"],
+    rooms: ["Bet365", "Betfair"],
     format: "ipoker-network",
     allowNoPassword: true,
   },
@@ -476,69 +410,6 @@ const sources: ScraperSource[] = [
     url: "https://www.partypoker.com/en/poker/offers/round-the-clock-freerolls",
     rooms: ["PartyPoker"],
     format: "partypoker-hourly",
-    allowNoPassword: true,
-  },
-  {
-    name: "BetMGM / Borgata Daily C-Note Freerolls",
-    url: "https://www.pokernews.com/us-poker/nj/best-new-jersey-poker-freerolls.htm",
-    rooms: ["BetMGM", "Borgata"],
-    format: "betmgm-borgata",
-    allowNoPassword: true,
-  },
-  {
-    name: "WSOP.com Freerolls & Satellites",
-    url: "https://www.pokernews.com/freerolls/",
-    rooms: ["WSOP.com", "GGPoker"],
-    format: "wsop-com",
-    allowNoPassword: true,
-  },
-  {
-    name: "FreerollPass Bet365",
-    url: "https://freerollpass.com/bet365",
-    rooms: ["Bet365"],
-    format: "freerollpass-room",
-    allowNoPassword: true,
-  },
-  {
-    name: "FreerollPass William Hill",
-    url: "https://freerollpass.com/williamhillpoker",
-    rooms: ["William Hill"],
-    format: "freerollpass-room",
-    allowNoPassword: true,
-  },
-  {
-    name: "FreerollPass Betfair",
-    url: "https://freerollpass.com/betfair",
-    rooms: ["Betfair"],
-    format: "freerollpass-room",
-    allowNoPassword: true,
-  },
-  {
-    name: "FreerollPass Paddy Power",
-    url: "https://freerollpass.com/paddypower",
-    rooms: ["Paddy Power"],
-    format: "freerollpass-room",
-    allowNoPassword: true,
-  },
-  {
-    name: "FreerollPass Sky Poker",
-    url: "https://freerollpass.com/sky",
-    rooms: ["Sky Poker"],
-    format: "freerollpass-room",
-    allowNoPassword: true,
-  },
-  {
-    name: "FreerollPass BetMGM",
-    url: "https://freerollpass.com/betmgm",
-    rooms: ["BetMGM"],
-    format: "freerollpass-room",
-    allowNoPassword: true,
-  },
-  {
-    name: "FreerollPass Borgata",
-    url: "https://freerollpass.com/borgata",
-    rooms: ["Borgata"],
-    format: "freerollpass-room",
     allowNoPassword: true,
   },
 ];
@@ -583,42 +454,15 @@ const roomAliases: Record<string, PokerRoom> = {
   "tiger poker": "TigerGaming",
   natural8: "Natural8",
   "natural 8": "Natural8",
-  unibet: "Unibet",
   jackpoker: "JackPoker",
   "jack poker": "JackPoker",
-  "1win poker": "1WIN Poker",
-  "1win": "1WIN Poker",
-  bcpoker: "BC Poker",
-  "bc poker": "BC Poker",
-  qqpk: "QQPK",
-  stake: "Stake Poker",
-  "stake poker": "Stake Poker",
-  highstakes: "HighStakes",
-  "high stakes": "HighStakes",
-  ozoon: "Ozoon Poker",
-  "ozoon poker": "Ozoon Poker",
-  mpl: "MPL Poker",
-  "mpl poker": "MPL Poker",
   bet365: "Bet365",
   "bet365 poker": "Bet365",
-  "william hill": "William Hill",
-  williamhill: "William Hill",
-  "william hill poker": "William Hill",
   betfair: "Betfair",
   "betfair poker": "Betfair",
-  "paddy power": "Paddy Power",
-  paddypower: "Paddy Power",
-  "paddy power poker": "Paddy Power",
-  sky: "Sky Poker",
-  "sky poker": "Sky Poker",
-  "betmgm": "BetMGM",
+  betmgm: "BetMGM",
   "bet mgm": "BetMGM",
   "betmgm poker": "BetMGM",
-  borgata: "Borgata",
-  "borgata poker": "Borgata",
-  "wsop": "WSOP.com",
-  "wsop.com": "WSOP.com",
-  "wsop poker": "WSOP.com",
 };
 
 const passwordStatusRank: Record<PasswordStatus, number> = {
@@ -1792,45 +1636,6 @@ function parseNatural8Official(
   return results;
 }
 
-function parseUnibetFreerollsDB(
-  html: string,
-  source: ScraperSource,
-  now: Date,
-): ScrapedTournament[] {
-  const $ = load(html);
-  const results: ScrapedTournament[] = [];
-
-  $("table tbody tr, .freeroll-row").each((_, element) => {
-    const row = $(element);
-    const cells = row.find("td, th").toArray().map((c) => $(c).text().trim());
-
-    if (cells.length < 4) return;
-
-    const roomName = cells[0];
-    const timeText = cells[1];
-    const name = cells[2];
-    const passwordText = cells[3];
-    const prizeText = cells[4] || "";
-
-    const room = getRoom(roomName, source.rooms);
-    if (!room || !name) return;
-
-    const tournament = makeTournament(
-      source,
-      room,
-      name,
-      "",
-      timeText,
-      prizeText,
-      passwordText === "Open" || passwordText === "No password" ? "sem senha" : passwordText,
-      now,
-    );
-    if (tournament) results.push(tournament);
-  });
-
-  return results;
-}
-
 function parseRakeTheRake(
   html: string,
   source: ScraperSource,
@@ -1948,159 +1753,6 @@ function parsePartyPokerHourly(
       );
       if (tournament) results.push(tournament);
       break;
-    }
-  }
-
-  return results;
-}
-
-function parseBetMgmBorgata(
-  html: string,
-  source: ScraperSource,
-  now: Date,
-): ScrapedTournament[] {
-  const $ = load(html);
-  const results: ScrapedTournament[] = [];
-
-  const text = extractText(html);
-  const lines = text.split("\n");
-
-  let current: Record<string, string> = {};
-  for (const line of lines) {
-    if (/daily c.note|c.note freeroll|daily freeroll/i.test(line)) {
-      if (current.name) {
-        for (const roomName of ["BetMGM", "Borgata"]) {
-          const room = getRoom(roomName, source.rooms);
-          if (!room) continue;
-
-          const tournament = makeTournament(
-            source,
-            room,
-            current.name,
-            current.date || "",
-            current.time || "Daily",
-            current.prize || "$100",
-            "sem senha",
-            now,
-          );
-          if (tournament) results.push(tournament);
-        }
-      }
-      current = { name: line };
-    } else if (/time|hor[áa]rio/i.test(line) && !current.time) {
-      current.time = line.replace(/.*?(\d{1,2}:\d{2}).*/, "$1");
-    } else if (/prize|premio|gtd|\$/.test(line) && !current.prize) {
-      current.prize = line;
-    } else if (/date|data/i.test(line) && !current.date) {
-      current.date = line;
-    }
-  }
-
-  if (current.name) {
-    for (const roomName of ["BetMGM", "Borgata"]) {
-      const room = getRoom(roomName, source.rooms);
-      if (!room) continue;
-
-      const tournament = makeTournament(
-        source,
-        room,
-        current.name,
-        current.date || "",
-        current.time || "Daily",
-        current.prize || "$100",
-        "sem senha",
-        now,
-      );
-      if (tournament) results.push(tournament);
-    }
-  }
-
-  return results;
-}
-
-function parseWsopCom(
-  html: string,
-  source: ScraperSource,
-  now: Date,
-): ScrapedTournament[] {
-  const $ = load(html);
-  const results: ScrapedTournament[] = [];
-
-  $("[data-freeroll], .freeroll-item, .freeroll-row, article.freeroll").each((_, element) => {
-    const card = $(element);
-    const roomName = card.find("[data-room], .room, .poker-room").first().text().trim();
-    const room = getRoom(roomName, source.rooms);
-    const name = card.find("[data-name], .name, .title, h3, h4").first().text().trim();
-    const timeText = card.find("[data-time], .time, .start-time").first().text().trim();
-    const dateText = card.find("[data-date], .date, .start-date").first().text().trim();
-    const prizeText = card.find("[data-prize], .prize, .prize-pool, .guaranteed").first().text().trim();
-    const passwordText = card.find("[data-password], .password, .code").first().text().trim();
-
-    if (!room || !name) return;
-
-    const tournament = makeTournament(
-      source,
-      room,
-      name,
-      dateText,
-      timeText,
-      prizeText,
-      passwordText || undefined,
-      now,
-    );
-    if (tournament) results.push(tournament);
-  });
-
-  const text = extractText(html);
-  const lines = text.split("\n");
-
-  let current: Record<string, string> = {};
-  for (const line of lines) {
-    if (/wsop|world series|satellite|main event/i.test(line) && (/\$\d+|ticket|entrada/i.test(line))) {
-      if (current.name) {
-        for (const roomName of ["WSOP.com", "GGPoker"]) {
-          const room = getRoom(roomName, source.rooms);
-          if (!room) continue;
-
-          const tournament = makeTournament(
-            source,
-            room,
-            current.name,
-            current.date || "",
-            current.time || "",
-            current.prize || "",
-            "sem senha",
-            now,
-          );
-          if (tournament) results.push(tournament);
-        }
-      }
-      current = { name: line };
-    } else if (/time|hor[áa]rio/i.test(line) && !current.time) {
-      current.time = line.replace(/.*?(\d{1,2}:\d{2}).*/, "$1");
-    } else if (/prize|premio|gtd|\$|ticket/.test(line) && !current.prize) {
-      current.prize = line;
-    } else if (/date|data/i.test(line) && !current.date) {
-      current.date = line;
-    }
-  }
-
-  if (current.name) {
-    for (const roomName of ["WSOP.com", "GGPoker"]) {
-      const room = getRoom(roomName, source.rooms);
-      if (!room) continue;
-
-      const tournament = makeTournament(
-        source,
-        room,
-        current.name,
-        current.date || "",
-        current.time || "",
-        current.prize || "",
-        "sem senha",
-        now,
-      );
-      if (tournament) results.push(tournament);
     }
   }
 
@@ -2568,8 +2220,6 @@ export function parseSourceHtml(
       return parseUniversalPoker(html, source, now);
     case "natural8-official":
       return parseNatural8Official(html, source, now);
-    case "unibet-freerollsdb":
-      return parseUnibetFreerollsDB(html, source, now);
     case "raketherake":
       return parseRakeTheRake(html, source, now);
     case "freerollpass-room":
@@ -2578,10 +2228,6 @@ export function parseSourceHtml(
       return parseIpokerNetwork(html, source, now);
     case "partypoker-hourly":
       return parsePartyPokerHourly(html, source, now);
-    case "betmgm-borgata":
-      return parseBetMgmBorgata(html, source, now);
-    case "wsop-com":
-      return parseWsopCom(html, source, now);
     case "gipsyteam":
       return parseGipsyTeam(html, source, now);
     case "freerollpasswords-com":
