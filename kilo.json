@@ -8,9 +8,10 @@
         "baseURL": "http://localhost:11434/v1"
       },
       "models": {
-        "deepseek-v2:latest": { "name": "DeepSeek V2" }
+        "deepseek-v2:latest": { "name": "DeepSeek V2" },
+        "qwen3.5:9b": { "name": "Qwen 3.5 9B" }
       }
     }
   },
-  "model": "ollama/deepseek-v2:latest"
+  "model": "ollama/qwen3.5:9b"
 }
