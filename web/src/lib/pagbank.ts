@@ -1,6 +1,6 @@
-const PAGBANK_API_URL = process.env.PAGBANK_API_URL ?? "https://api.pagbank.com";
+const PAGBANK_API_URL = process.env.PAGBANK_API_URL ?? "https://api.pagseguro.com";
 const PAGBANK_SANDBOX = process.env.PAGBANK_SANDBOX === "true";
-const SANDBOX_API_URL = "https://sandbox.api.pagbank.com";
+const SANDBOX_API_URL = "https://sandbox.api.pagseguro.com";
 const PAGBANK_TOKEN = process.env.PAGBANK_TOKEN;
 
 interface PagBankPixCharge {
