@@ -45,9 +45,6 @@ const roomLabels: Record<GridPokerRoom, string> = {
   TigerGaming: "Tiger Poker",
   Natural8: "Natural8",
   JackPoker: "JackPoker",
-  Bet365: "Bet365",
-  Betfair: "Betfair",
-  BetMGM: "BetMGM",
 };
 
 const roomBanners: Record<GridPokerRoom, string> = {
@@ -70,9 +67,6 @@ const roomBanners: Record<GridPokerRoom, string> = {
   TigerGaming: "/rooms/banners/tigergaming.svg",
   Natural8: "/rooms/banners/natural8.svg",
   JackPoker: "/rooms/banners/jackpoker.svg",
-  Bet365: "/rooms/banners/bet365.svg",
-  Betfair: "/rooms/banners/betfair.svg",
-  BetMGM: "/rooms/banners/betmgm.svg",
 };
 
 const weekdayFormatter = new Intl.DateTimeFormat("pt-BR", {

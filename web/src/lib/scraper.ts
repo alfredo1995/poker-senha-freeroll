@@ -399,13 +399,6 @@ const sources: ScraperSource[] = [
     allowNoPassword: true,
   },
   {
-    name: "iPoker Network Freerolls (Bet365, Betfair)",
-    url: "https://www.pokerglobal.info/poker-rooms/bet365/freerolls/schedule/",
-    rooms: ["Bet365", "Betfair"],
-    format: "ipoker-network",
-    allowNoPassword: true,
-  },
-  {
     name: "PartyPoker Round the Clock Freerolls",
     url: "https://www.partypoker.com/en/poker/offers/round-the-clock-freerolls",
     rooms: ["PartyPoker"],
@@ -456,13 +449,6 @@ const roomAliases: Record<string, PokerRoom> = {
   "natural 8": "Natural8",
   jackpoker: "JackPoker",
   "jack poker": "JackPoker",
-  bet365: "Bet365",
-  "bet365 poker": "Bet365",
-  betfair: "Betfair",
-  "betfair poker": "Betfair",
-  betmgm: "BetMGM",
-  "bet mgm": "BetMGM",
-  "betmgm poker": "BetMGM",
 };
 
 const passwordStatusRank: Record<PasswordStatus, number> = {
