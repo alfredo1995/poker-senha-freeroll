@@ -1,92 +1,166 @@
-﻿# Senha Freeroll de Poker
+﻿# Senha Freeroll de Poker — Documentação Técnica
 
-Agenda web para consultar freerolls e senhas pÃºblicas de **GGPoker, ACR, WPT Global, PokerStars, 888poker, PartyPoker, ChampionPoker, KKPoker, PokerKing, Ignition e YaPoker**, com alertas no Telegram aproximadamente 10 minutos antes do inÃ­cio.
+Agenda web para consultar freerolls e senhas públicas de **GGPoker, ACR, WPT Global, PokerStars, 888poker, PartyPoker, ChampionPoker, KKPoker, PokerKing, Ignition e YaPoker**, com alertas no Telegram ~10 min antes do início.
 
-## Arquitetura
+---
 
-- **Next.js** em `web/`, pronto para deploy na Vercel.
-- **Supabase PostgreSQL** guarda torneios e evita alertas duplicados.
-- **Telegram Bot API** envia mensagens com sala, horÃ¡rio de BrasÃ­lia, premiaÃ§Ã£o e senha quando publicada.
-- **Coleta de fontes pÃºblicas**: fontes oficiais e agregadores pÃºblicos. BetOnline e TigerGaming usam suas pÃ¡ginas dedicadas do FreerollPass; YaPoker tambÃ©m usa uma pÃ¡gina dedicada. O FreerollTracker complementa as salas que identifica. Ignition e outras salas sÃ³ aparecem quando uma fonte identifica a sala e publica dados de torneio e senha; requisitos de ticket, depÃ³sito ou elegibilidade continuam indicados pela fonte.
-- O agregador [Poker Freeroll Passwords](https://freerollpasswords.com/) tambÃ©m Ã© consultado para salas compatÃ­veis; a senha sÃ³ Ã© exibida quando a fonte a publica.
-- Os cards usam Ã­cones de marca locais em `web/public/rooms/` para identificar visualmente cada sala.
+## 🏗️ Arquitetura
 
-As fontes podem mudar, atrasar senhas ou bloquear consultas automatizadas. A agenda identifica a fonte de cada entrada, mostra quando a senha ainda nÃ£o foi divulgada e permite uma atualizaÃ§Ã£o manual. Quando a senha for publicada para o mesmo torneio, a coleta atualiza o registro pendente. Confirme sempre o horÃ¡rio, a senha e a disponibilidade no lobby da sala. Se uma fonte estiver indisponÃ­vel, os erros aparecem nos logs da Vercel e os dados jÃ¡ salvos continuam disponÃ­veis. Sem Supabase configurado, a agenda busca as fontes diretamente e informa que os dados sÃ£o temporÃ¡rios.
+```
+┌─────────────────────────────────────────────────────────────┐
+│                        Vercel (web/)                        │
+│  ┌──────────┐   ┌──────────────┐   ┌────────────────────┐   │
+│  │ Next.js  │──▶│ /api/        │──▶│ Supabase (Postgres)│   │
+│  │ App Rtr  │   │ tournaments  │   │ tournaments table  │   │
+│  │ (React)  │   │ cron/scan    │   └────────────────────┘   │
+│  └──────────┘   └──────┬───────┘                            │
+│                        │                                    │
+│                        ▼                                    │
+│              ┌──────────────────┐                           │
+│              │ Scrapers (cheerio)│──▶ Fontes públicas       │
+│              └────────┬─────────┘                           │
+│                       │                                     │
+│                       ▼                                     │
+│              ┌──────────────────┐                           │
+│              │ Telegram Bot API │                           │
+│              └──────────────────┘                           │
+└─────────────────────────────────────────────────────────────┘
+        ▲ cron a cada 5min (GitHub Actions)
+```
 
-## ConfiguraÃ§Ã£o do Supabase
+---
 
-1. Crie um projeto no [Supabase](https://supabase.com/).
-2. No **SQL Editor**, execute [`web/supabase/schema.sql`](web/supabase/schema.sql).
-   Em um projeto que jÃƒÂ¡ usa o schema anterior, execute [`web/supabase/migrations/20261129_add_betonline_tigergaming.sql`](web/supabase/migrations/20261129_add_betonline_tigergaming.sql) para permitir as novas salas.
-3. Copie a URL do projeto e a chave `service_role` para as variÃ¡veis de ambiente da Vercel. Essa chave Ã© secreta e nÃ£o deve receber o prefixo `NEXT_PUBLIC_`.
+## 🧰 Stack & Tecnologias
 
-## ConfiguraÃ§Ã£o do Telegram
+### Frontend (`web/`)
+| Tecnologia | Versão | Uso |
+|---|---|---|
+| Next.js | 16.4 | App Router, SSR/SSG |
+| React | 19.2 | UI |
+| TypeScript | 5.9 | Tipagem |
+| Supabase JS | 2.119 | Cliente Postgres |
+| cheerio | 1.2 | Parsing HTML das fontes |
 
-1. Crie um bot com `@BotFather` e copie o token.
-2. Inicie uma conversa com o bot ou adicione-o ao grupo que receberÃ¡ os avisos; configure o `TELEGRAM_CHAT_ID` correto.
-3. Cadastre o token e o chat ID nas variÃ¡veis de ambiente da Vercel. NÃ£o os inclua no cÃ³digo ou em commits.
+### Backend de dados
+- **Supabase PostgreSQL** — tabela `tournaments`, evita alertas duplicados.
+- Schema: `web/supabase/schema.sql` + migração `20261129_add_betonline_tigergaming.sql`.
 
-O botÃ£o Telegram da pÃ¡gina abre `@SenhaFreerollPokerBot`; ele nÃ£o inscreve visitantes automaticamente nos alertas. O envio continua dependendo do `TELEGRAM_CHAT_ID` configurado no servidor.
+### Coleta & Alertas
+- Scrapers em `web/src/lib/scraper.ts`.
+- Status em `web/src/lib/tournament-status.ts`.
+- Telegram em `web/src/lib/telegram.ts`.
 
-## Deploy na Vercel
+### Worker legado (.NET)
+- `src/PokerFreerollAlert.Worker` — .NET 8, EF Core SQLite, AngleSharp, Telegram.Bot 22.x. Não usado no deploy Vercel.
 
-1. Importe este repositÃ³rio na [Vercel](https://vercel.com/).
-2. Defina **Root Directory** como `web` e mantenha o framework Next.js detectado automaticamente.
-3. Cadastre estas variÃ¡veis em **Project Settings â†’ Environment Variables**:
+### Infra
+- Vercel (deploy), GitHub Actions (cron), Docker (legado).
 
-   | VariÃ¡vel | Valor |
-   | --- | --- |
-   | `SUPABASE_URL` | URL do projeto Supabase |
-   | `SUPABASE_SERVICE_ROLE_KEY` | Chave secreta `service_role` do Supabase |
-   | `TELEGRAM_BOT_TOKEN` | Token criado no BotFather |
-   | `TELEGRAM_CHAT_ID` | UsuÃ¡rio, grupo ou canal de destino |
-   | `CRON_SECRET` | Segredo aleatÃ³rio longo para proteger o endpoint agendado |
-   | `ALERT_LEAD_MINUTES` | `10` |
-   | `NEXT_PUBLIC_SITE_URL` | `https://senha-freeroll-poker.vercel.app` |
+---
 
-4. No GitHub, em **Settings â†’ Environments**, crie ou configure o ambiente `CRON_SECRET` e adicione nele um segredo tambÃ©m chamado `CRON_SECRET`, com o mesmo valor configurado na Vercel. Se nÃ£o guardou esse valor, substitua-o nas duas plataformas e faÃ§a novo deploy.
-5. O workflow [cron-scan.yml](.github/workflows/cron-scan.yml) chama `/api/cron/scan` a cada cinco minutos. O agendamento do plano Vercel Hobby Ã© no mÃ¡ximo diÃ¡rio, entÃ£o os alertas usam o GitHub Actions; os horÃ¡rios do GitHub podem sofrer atrasos e nÃ£o sÃ£o garantidos ao minuto.
-6. Abra o domÃ­nio publicado. A primeira carga consulta o banco; **Atualizar agora** busca as fontes imediatamente.
+## 📂 Estrutura do código
 
-O tÃ­tulo, a descriÃ§Ã£o, os metadados sociais, o sitemap e o conteÃºdo usam o domÃ­nio `https://senha-freeroll-poker.vercel.app` e termos de busca como **senha freeroll poker** e **senha de freeroll hoje**. ApÃ³s publicar, cadastre o domÃ­nio e envie `/sitemap.xml` pelo Google Search Console; a indexaÃ§Ã£o depende do Google e nÃ£o Ã© imediata.
+```
+web/
+├── src/
+│   ├── app/              # Next.js App Router (page, layout, api/*)
+│   ├── lib/              # scraper, supabase, telegram, types, status
+│   └── public/rooms/     # ícones de salas
+├── supabase/             # schema + migrations
+├── package.json
+└── vercel.json
+src/PokerFreerollAlert.Worker/  # worker .NET legado
+.github/workflows/cron-scan.yml  # cron 5min
+```
 
-Para desenvolvimento local, copie `web/.env.local.example` para `web/.env.local`, preencha os mesmos valores e execute:
+---
 
+## 🗄️ Banco de dados
+
+Tabela `tournaments` (Supabase). Campos principais: sala, nome, horário, premiação, senha, fonte, status de alerta. Sem Supabase configurado, a agenda consulta as fontes diretamente (dados temporários).
+
+---
+
+## 🚀 Comandos para iniciar
+
+### Desenvolvimento local
 ```bash
 cd web
 npm install
-npm run dev
+npm run dev          # http://localhost:3000
 ```
 
-ValidaÃ§Ã£o local:
+### Validação
+```bash
+npm test             # vitest
+npm run typecheck    # tsc --noEmit
+npm run build        # build de produção
+```
+
+### Worker .NET (legado)
+```bash
+cd src/PokerFreerollAlert.Worker
+dotnet run
+```
+
+---
+
+## 🔐 Variáveis de ambiente
+
+| Variável | Descrição |
+|---|---|
+| `SUPABASE_URL` | URL do projeto Supabase |
+| `SUPABASE_SERVICE_ROLE_KEY` | Chave service_role (secreta) |
+| `TELEGRAM_BOT_TOKEN` | Token do BotFather |
+| `TELEGRAM_CHAT_ID` | Destino dos alertas |
+| `CRON_SECRET` | Segredo do endpoint cron |
+| `ALERT_LEAD_MINUTES` | `10` |
+| `NEXT_PUBLIC_SITE_URL` | `https://senha-freeroll-poker.vercel.app` |
+
+---
+
+## 🤖 IA trabalhando no projeto
+
+Este repositório usa **Kilo CLI**. Configuração em `kilo.json` (raiz) apontando para **Ollama local** (sem custo):
+
+- Provider: `ollama` → `http://localhost:11434/v1`
+- Modelo: `ollama/deepseek-v2:latest`
+- Garanta Ollama rodando: `ollama serve` e modelo baixado: `ollama pull deepseek-v2`
+
+Outros modelos disponíveis localmente: `qwen3.5:9b`, `deepseek-v4.1-flash:cloud`.
+
+Troque o modelo via `/models` no Kilo.
+
+---
+
+## 📦 Dependências
 
 ```bash
-npm test
-npm run typecheck
-npm run build
+# web
+npm install
+# worker
+dotnet restore
 ```
 
-O worker .NET e os arquivos Docker/Oracle que jÃ¡ existiam no repositÃ³rio nÃ£o fazem parte do deploy Vercel; a aplicaÃ§Ã£o web ativa fica em `web/`.
+---
 
+## 🚢 Deploy & Push
 
-## Stack e arquitetura técnica
+1. Importe no Vercel, Root Directory = `web`.
+2. Configure as env vars (tabela acima).
+3. Cron via GitHub Actions (`.github/workflows/cron-scan.yml`) a cada 5 min.
+4. Commit/push após cada tarefa concluída:
 
-### Frontend (`web/`)
-- **Next.js 16** (App Router) + **React 19** + **TypeScript 5.9**, deploy na Vercel (Root Directory `web`).
-- **Supabase JS** e **cheerio** para leitura/escrita e parsing HTML das fontes.
-- Rotas de API: `/api/tournaments` e `/api/cron/scan`.
-- Testes com **Vitest**, typecheck com `tsc --noEmit`.
+```bash
+git add -A
+git commit -m "feat: descrição"
+git push origin main
+```
 
-### Backend de dados
-- **Supabase PostgreSQL** (`web/supabase/schema.sql`, migração `20261129_add_betonline_tigergaming.sql`).
-- Sem Supabase, a agenda consulta as fontes diretamente (dados temporários).
+---
 
-### Coleta e alertas
-- Scrapers em `web/src/lib/scraper.ts`; status em `tournament-status.ts`; Telegram em `telegram.ts`.
-- Cron a cada 5 min via GitHub Actions (`.github/workflows/cron-scan.yml`); alertas ~10 min antes.
+## ✅ Verificação final
 
-### Worker legado (.NET)
-- `src/PokerFreerollAlert.Worker`: .NET 8 Worker, EF Core SQLite, AngleSharp, Telegram.Bot 22.x. Não usado no deploy Vercel.
-
-### Infraestrutura
-- Docker (`Dockerfile`, `docker-compose.yml`), Vercel (`vercel.json`), GitHub Actions para cron.
+```bash
+cd web && npm test && npm run typecheck && npm run build
+```
