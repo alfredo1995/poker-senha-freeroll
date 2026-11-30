@@ -765,17 +765,15 @@ function makeTournament(
   const passwordNotRequired =
     source.allowNoPassword &&
     /n[aã]o requerida|not required|no password(?: needed)?|sem senha/i.test(passwordText ?? "");
-  const { password, status } =
+const { password, status } =
     passwordProvidedLater
       ? { password: null, status: "pending" as const }
       : passwordNotRequired
         ? { password: null, status: "none" as const }
         : parsedPassword;
-const prize = parseMoney(prizeText);
-  // A listed prize must be explicitly worth at least US$50.
-  if (prize === null || prize < 50) return undefined;
-// Allow pending passwords even without exact release time estimate.
-  if (status === "none" && !source.allowNoPassword) return undefined;
+  const prize = parseMoney(prizeText);
+  // Allow any prize amount (including null/unknown).
+  // Allow "none" password status (open freerolls) for all sources.
   let passwordAvailableAt: string | null = null;
   if (status === "pending") {
     const releaseClock = passwordText?.match(/\b(?:Ã s|as|at)\s*(\d{1,2})[:h](\d{2})\b/i);
