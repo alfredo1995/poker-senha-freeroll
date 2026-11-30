@@ -166,7 +166,7 @@ const sources: ScraperSource[] = [
   {
     name: "World Poker Deals Freerolls",
     url: "https://br.worldpokerdeals.com/promotions/freerolls",
-    rooms: ["GGPoker", "ACR", "WPT", "PokerStars", "888poker", "PartyPoker", "CoinPoker", "RedStar", "Natural8", "Unibet", "JackPoker"],
+    rooms: ["GGPoker", "ACR", "WPT", "PokerStars", "888poker", "PartyPoker", "CoinPoker", "RedStar", "Natural8", "JackPoker"],
     format: "worldpokerdeals",
     allowNoPassword: true,
   },
