@@ -14,6 +14,8 @@ import { POKER_ROOMS } from "@/lib/types";
 const LIVEPIX_DONATION_URL =
   "https://widget.livepix.gg/embed/15b92809-708f-45ca-bc93-56d4ef7f22b0";
 const TELEGRAM_BOT_URL = "https://t.me/SenhaFreerollPokerBot";
+type GridPokerRoom = (typeof POKER_ROOMS)[number];
+type GridTournament = Omit<FreerollTournament, "room"> & { room: GridPokerRoom };
 
 type ApiResponse = {
   tournaments?: FreerollTournament[];
@@ -23,7 +25,7 @@ type ApiResponse = {
 
 type StatusFilter = "late_registration" | "today" | "upcoming";
 
-const roomLabels: Record<PokerRoom, string> = {
+const roomLabels: Record<GridPokerRoom, string> = {
   GGPoker: "GGPoker",
   ACR: "ACR",
   WPT: "WPT Global",
@@ -32,7 +34,6 @@ const roomLabels: Record<PokerRoom, string> = {
   PartyPoker: "PartyPoker",
   CoinPoker: "CoinPoker",
   RedStar: "RedStar",
-  PPPoker: "PPPoker",
   Suprema: "Suprema",
   "7K Poker": "7K Poker",
   ChampionPoker: "ChampionPoker",
@@ -44,7 +45,7 @@ const roomLabels: Record<PokerRoom, string> = {
   TigerGaming: "Tiger Poker",
 };
 
-const roomBanners: Record<PokerRoom, string> = {
+const roomBanners: Record<GridPokerRoom, string> = {
   GGPoker: "/rooms/banners/ggpoker.webp",
   ACR: "/rooms/banners/acr.webp",
   WPT: "/rooms/banners/wpt.webp",
@@ -53,7 +54,6 @@ const roomBanners: Record<PokerRoom, string> = {
   PartyPoker: "/rooms/banners/partypoker.webp",
   CoinPoker: "/rooms/banners/coinpoker.svg",
   RedStar: "/rooms/banners/redstar.svg",
-  PPPoker: "/rooms/banners/pppoker.svg",
   Suprema: "/rooms/banners/suprema.svg",
   "7K Poker": "/rooms/banners/7kpoker.svg",
   ChampionPoker: "/rooms/banners/championpoker.svg",
@@ -181,8 +181,8 @@ export default function Home() {
 
   const roomTournaments = useMemo(
     () =>
-      tournaments.filter((tournament) => {
-        if (tournament.room === "PPPoker") return false;
+      tournaments.filter((tournament): tournament is GridTournament => {
+        if (!POKER_ROOMS.includes(tournament.room as GridPokerRoom)) return false;
         if (!hasPasswordBeforeStart(tournament)) return false;
         if (!isTournamentActiveOrUpcoming(tournament.startAt, now)) return false;
         return selectedRooms.length === 0 || selectedRooms.includes(tournament.room);
