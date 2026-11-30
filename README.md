@@ -129,7 +129,7 @@ Este repositório usa **Kilo CLI**. Configuração em `kilo.json` (raiz) apontan
 
 Outros modelos disponíveis localmente: `qwen3.5:9b`, `deepseek-v4.1-flash:cloud`.
 
-Troque o modelo via `/models` no Kilo.
+Troque o modelo via `/models` no Kilo e Deep Code, .
 
 ---
 
