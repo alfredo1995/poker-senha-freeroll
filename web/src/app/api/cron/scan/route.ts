@@ -90,8 +90,7 @@ export async function GET(request: Request) {
       .gte("start_at", new Date(now).toISOString())
       .gte("start_at", dayStart)
       .lt("start_at", dayEnd)
-      .gte("guaranteed_usd", 50)
-      .or("password_status.eq.available,and(password_status.eq.pending,password_available_at.not.is.null)")
+      .or("password_status.eq.available,and(password_status.eq.pending,password_available_at.not.is.null),password_status.eq.none")
       .order("start_at", { ascending: true });
     if (todayError) throw new Error(`Falha ao montar agenda diária: ${todayError.message}`);
 
@@ -153,8 +152,7 @@ export async function GET(request: Request) {
       )
       .gte("start_at", from)
       .lte("start_at", until)
-      .gte("guaranteed_usd", 50)
-      .or("password_status.eq.available,and(password_status.eq.pending,password_available_at.not.is.null)")
+      .or("password_status.eq.available,and(password_status.eq.pending,password_available_at.not.is.null),password_status.eq.none")
       .order("start_at", { ascending: true });
     if (error) throw new Error(`Falha ao procurar torneios próximos: ${error.message}`);
 
@@ -255,7 +253,12 @@ export async function POST(request: Request) {
           (page as { url: string }).url === "https://freeroll.today/redstar-poker-freeroll-passwords/" ||
           (page as { url: string }).url === "https://freeroll.today/pokerking-freeroll-passwords/" ||
           (page as { url: string }).url === "https://www.freerolltracker.com/" ||
-          (page as { url: string }).url === "https://cardmates.com.br/freerolls/cardmates") &&
+          (page as { url: string }).url === "https://cardmates.com.br/freerolls/cardmates" ||
+          (page as { url: string }).url === "https://cardmates.com.br/freerolls/pokerstars" ||
+          (page as { url: string }).url === "https://gipsyteam.com.br/freerolls" ||
+          (page as { url: string }).url === "https://www.gipsyteam.com.br/salas-de-poker/freerolls" ||
+          (page as { url: string }).url === "https://freerollpasswords.com/" ||
+          (page as { url: string }).url === "https://pokerfreerollpasswords.com/pt-br/") &&
         (page as { html: string }).html.length <= 800_000,
     );
     const { tournaments, outcomes } = parsePublicTournamentPages(pages);

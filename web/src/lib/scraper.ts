@@ -2462,7 +2462,7 @@ export function parsePublicTournamentPages(
 ) {
   const sourceByUrl = new Map(
     sources
-      .filter((source) => ["freerollpass", "freerollsdb", "freeroll-today", "freeroll-tracker", "cardmates-weekly"].includes(source.format))
+      .filter((source) => ["freerollpass", "freerollsdb", "freeroll-today", "freeroll-tracker", "cardmates-weekly", "gipsyteam", "freerollpasswords-com", "pokerfreerollpasswords", "worldpokerdeals", "anygamesir", "pokerdicas", "mundopoker", "cardmates-daily"].includes(source.format))
       .map((source) => [source.url, source]),
   );
   const collected = new Map<string, ScrapedTournament>();

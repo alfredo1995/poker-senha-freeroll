@@ -67,9 +67,8 @@ export async function GET(request: Request) {
           "id, room, name, start_at, guaranteed_usd, password, password_status, password_available_at, source_name, source_url, updated_at",
         )
         .gte("start_at", new Date(now.getTime() - LATE_REG_WINDOW_MS).toISOString())
-        .gte("guaranteed_usd", 50)
-        .or("password_status.eq.available,and(password_status.eq.pending,password_available_at.not.is.null)")
         .lte("start_at", new Date(now.getTime() + 30 * 86_400_000).toISOString())
+        .or("password_status.eq.available,and(password_status.eq.pending,password_available_at.not.is.null),password_status.eq.none")
         .order("start_at", { ascending: true });
 
     let { data, error } = await loadSavedTournaments();
