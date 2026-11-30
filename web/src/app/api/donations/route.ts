@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
-import { createPixCharge } from "@/lib/pagbank";
+import { createPixCharge } from "@/lib/efi";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const DONATION_AMOUNTS = [5, 10, 20, 50, 100] as const;
+const EFI_PIX_KEY = process.env.EFI_PIX_KEY ?? "senhafreeroll@gmail.com";
 
 export async function POST(request: Request) {
   try {
@@ -31,6 +32,7 @@ export async function POST(request: Request) {
       cpf,
       value: amount,
       description: `Doação ao Freeroll Radar - R$ ${amount.toFixed(2)}`,
+      pixKey: EFI_PIX_KEY,
     });
 
     return NextResponse.json({

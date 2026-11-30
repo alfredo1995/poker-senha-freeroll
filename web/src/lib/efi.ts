@@ -7,13 +7,6 @@ const EFI_CERT_PATH = process.env.EFI_CERT_PATH;
 
 let accessToken: { token: string; expiresAt: number } | null = null;
 
-export interface EfiCustomer {
-  name: string;
-  email: string;
-  phone?: string;
-  cpf?: string;
-}
-
 export interface EfiPixCharge {
   calendario: {
     expiracao: number;
@@ -42,13 +35,6 @@ export interface EfiPixResponse {
   pixCopiaECola: string;
   qrcode: string;
   qrcodeBase64: string;
-}
-
-export interface EfiChargeResponse {
-  charge_id: string;
-  link: string;
-  status: string;
-  total: number;
 }
 
 async function getEfiToken(): Promise<string> {
@@ -122,7 +108,6 @@ export async function createPixCharge(params: {
   value: number;
   description: string;
   pixKey: string;
-  returnUrl?: string;
 }): Promise<{ pixCopiaECola: string; qrcode: string; qrcodeBase64: string; txid: string; chargeId: string }> {
   const charge: EfiPixCharge = {
     calendario: {
@@ -156,25 +141,21 @@ export async function createPixCharge(params: {
 }
 
 export async function getPixCharge(txid: string): Promise<EfiPixResponse> {
-  return efiRequest<EfiPixResponse>(`/cob/${txid}`);
-}
+  const baseUrl = EFI_SANDBOX ? SANDBOX_API_URL : EFI_API_URL;
+  const token = await getEfiToken();
 
-export async function createCharge(params: {
-  items: Array<{ name: string; value: number; amount: number }>;
-  shipping?: { name: string; value: number };
-  metadata?: {
-    custom_id?: string;
-    notification_url?: string;
-  };
-}): Promise<EfiChargeResponse> {
-  const charge = {
-    items: params.items,
-    shipping: params.shipping,
-    metadata: params.metadata,
-  };
-
-  return efiRequest<EfiChargeResponse>("/charge", {
-    method: "POST",
-    body: JSON.stringify(charge),
+  const response = await fetch(`${baseUrl}/cob/${txid}`, {
+    headers: {
+      "Authorization": `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
   });
+
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(data.error_description ?? `Erro EFI: ${response.status}`);
+  }
+
+  return data as EfiPixResponse;
 }
