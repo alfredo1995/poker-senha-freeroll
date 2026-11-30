@@ -26,7 +26,7 @@ function hasValidSecret(request: Request) {
 }
 
 function alertLeadMinutes() {
-  const parsed = Number(process.env.ALERT_LEAD_MINUTES ?? "10");
+  const parsed = Number(process.env.ALERT_LEAD_MINUTES ?? "120");
   if (!Number.isInteger(parsed) || parsed < 1 || parsed > 180) {
     throw new Error("ALERT_LEAD_MINUTES precisa ser um número inteiro entre 1 e 180.");
   }
