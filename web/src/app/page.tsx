@@ -571,6 +571,10 @@ useEffect(() => {
                 <input id="donation-name" name="name" type="text" required placeholder="Seu nome" />
               </div>
               <div className="form-group">
+                <label htmlFor="donation-cpf">CPF *</label>
+                <input id="donation-cpf" name="cpf" type="text" required placeholder="000.000.000-00" maxLength={14} />
+              </div>
+              <div className="form-group">
                 <label htmlFor="donation-amount">Valor (R$) *</label>
                 <select id="donation-amount" name="amount" required>
                   {DONATION_AMOUNTS.map((amt) => (

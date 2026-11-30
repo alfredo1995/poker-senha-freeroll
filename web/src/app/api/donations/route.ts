@@ -1,16 +1,15 @@
 import { NextResponse } from "next/server";
-import { createPixCharge } from "@/lib/efi";
+import { createPixCharge } from "@/lib/pagbank";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const DONATION_AMOUNTS = [5, 10, 20, 50, 100] as const;
-const EFI_PIX_KEY = process.env.EFI_PIX_KEY ?? "senhafreeroll@gmail.com";
 
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { amount, email, name } = body;
+    const { amount, email, name, cpf } = body;
 
     if (!amount || !DONATION_AMOUNTS.includes(amount)) {
       return NextResponse.json(
@@ -29,13 +28,13 @@ export async function POST(request: Request) {
     const pix = await createPixCharge({
       name,
       email,
+      cpf,
       value: amount,
       description: `Doação ao Freeroll Radar - R$ ${amount.toFixed(2)}`,
-      pixKey: EFI_PIX_KEY,
     });
 
     return NextResponse.json({
-      txid: pix.txid,
+      chargeId: pix.chargeId,
       pixCopiaECola: pix.pixCopiaECola,
       qrcodeBase64: pix.qrcodeBase64,
       value: amount,
