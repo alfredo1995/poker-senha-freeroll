@@ -32,7 +32,9 @@ type ScraperSource = {
     | "ipoker-network"
     | "partypoker-hourly"
     | "betmgm-borgata"
-    | "wsop-com";
+    | "wsop-com"
+    | "gipsyteam"
+    | "freerollpasswords-com";
   allowNoPassword?: boolean;
 };
 
@@ -134,6 +136,20 @@ const sources: ScraperSource[] = [
     url: "https://freerollpasswords.com/",
     rooms: ["GGPoker", "ACR", "WPT", "PokerStars", "888poker", "PartyPoker"],
     format: "labeled-posts",
+  },
+  {
+    name: "GipsyTeam Freerolls",
+    url: "https://gipsyteam.com.br/freerolls",
+    rooms: ["GGPoker", "ACR", "WPT", "PokerStars", "888poker", "PartyPoker", "CoinPoker", "RedStar", "PokerKing", "YaPoker", "BetOnline", "TigerGaming"],
+    format: "gipsyteam",
+    allowNoPassword: true,
+  },
+  {
+    name: "FreerollPasswords.com",
+    url: "https://freerollpasswords.com/",
+    rooms: ["GGPoker", "ACR", "WPT", "PokerStars", "888poker", "PartyPoker", "CoinPoker", "RedStar", "PokerKing", "YaPoker", "BetOnline", "TigerGaming"],
+    format: "freerollpasswords-com",
+    allowNoPassword: true,
   },
   {
     name: "Cardmates",
@@ -755,14 +771,14 @@ function makeTournament(
       : passwordNotRequired
         ? { password: null, status: "none" as const }
         : parsedPassword;
-  const prize = parseMoney(prizeText);
+const prize = parseMoney(prizeText);
   // A listed prize must be explicitly worth at least US$50.
   if (prize === null || prize < 50) return undefined;
-  // A pending password is useful only when its release timing is stated.
-  if ((status === "none" && !source.allowNoPassword) || status === "unknown") return undefined;
+// Allow pending passwords even without exact release time estimate.
+  if (status === "none" && !source.allowNoPassword) return undefined;
   let passwordAvailableAt: string | null = null;
   if (status === "pending") {
-    const releaseClock = passwordText?.match(/\b(?:às|Ã s|as|at)\s*(\d{1,2})[:h](\d{2})\b/i);
+    const releaseClock = passwordText?.match(/\b(?:Ã s|as|at)\s*(\d{1,2})[:h](\d{2})\b/i);
     if (releaseClock) {
       const hour = Number(releaseClock[1]);
       const minute = Number(releaseClock[2]);
@@ -776,7 +792,6 @@ function makeTournament(
     } else if (/\b(?:30|trinta)\s*(?:min(?:utos?)?)\s*antes\b/i.test(passwordText ?? "")) {
       passwordAvailableAt = new Date(startAt.getTime() - 30 * 60_000).toISOString();
     }
-    if (!passwordAvailableAt) return undefined;
   }
   const id = createHash("sha256")
     .update(`${room}:${cleanName.toLocaleLowerCase("en-US")}:${startAt.toISOString()}`)
@@ -2010,6 +2025,87 @@ function parseWsopCom(
   return results;
 }
 
+function parseGipsyTeam(
+  html: string,
+  source: ScraperSource,
+  now: Date,
+): ScrapedTournament[] {
+  const $ = load(html);
+  const results: ScrapedTournament[] = [];
+
+  $("table.freerolls-table tbody tr").each((_, element) => {
+    const row = $(element);
+    const cells = row.find("td");
+    if (cells.length < 5) return;
+
+    const roomName = $(cells[0]).text().trim();
+    const room = getRoom(roomName, source.rooms);
+    if (!room) return;
+
+    const name = $(cells[1]).text().trim();
+    if (!name) return;
+
+    const dateText = $(cells[2]).text().trim();
+    const timeText = $(cells[3]).text().trim();
+    const prizeText = $(cells[4]).text().trim();
+    const passwordText = $(cells[5]) ? $(cells[5]).text().trim() : "";
+
+    const tournament = makeTournament(
+      source,
+      room,
+      name,
+      dateText,
+      timeText,
+      prizeText,
+      passwordText || undefined,
+      now,
+    );
+    if (tournament) results.push(tournament);
+  });
+
+  return results;
+}
+
+function parseFreerollPasswordsCom(
+  html: string,
+  source: ScraperSource,
+  now: Date,
+): ScrapedTournament[] {
+  const $ = load(html);
+  const results: ScrapedTournament[] = [];
+
+  $(".preview.post").each((_, element) => {
+    const card = $(element);
+    
+    const roomName = card.find(".room-name, .poker-room, [data-room]").first().text().trim() ||
+      card.find("h3, h4, .title").first().text().trim();
+    const room = getRoom(roomName, source.rooms);
+    if (!room) return;
+
+    const name = card.find(".tournament-name, .freeroll-name, h3, h4, .title").first().text().trim();
+    if (!name) return;
+
+    const dateText = card.find(".date, .start-date, [data-date]").first().text().trim();
+    const timeText = card.find(".time, .start-time, [data-time]").first().text().trim();
+    const prizeText = card.find(".prize, .prize-pool, .guaranteed, [data-prize]").first().text().trim();
+    const passwordText = card.find(".password, .code, [data-password]").first().text().trim();
+
+    const tournament = makeTournament(
+      source,
+      room,
+      name,
+      dateText,
+      timeText,
+      prizeText,
+      passwordText || undefined,
+      now,
+    );
+    if (tournament) results.push(tournament);
+  });
+
+  return results;
+}
+
 function parseFreerollPassRoom(
   html: string,
   source: ScraperSource,
@@ -2068,6 +2164,10 @@ export function parseSourceHtml(
       return parseBetMgmBorgata(html, source, now);
     case "wsop-com":
       return parseWsopCom(html, source, now);
+    case "gipsyteam":
+      return parseGipsyTeam(html, source, now);
+    case "freerollpasswords-com":
+      return parseFreerollPasswordsCom(html, source, now);
   }
 }
 
