@@ -39,7 +39,10 @@ type ScraperSource = {
     | "worldpokerdeals"
     | "anygamesir"
     | "pokerdicas"
-    | "mundopoker";
+    | "mundopoker"
+    | "coinpoker-promotions"
+    | "playfreerolls-coinpoker"
+    | "findpokertournaments-coinpoker";
   allowNoPassword?: boolean;
 };
 
@@ -196,6 +199,27 @@ const sources: ScraperSource[] = [
     url: "https://mundopoker.com.br/tag/freeroll/",
     rooms: ["GGPoker", "ACR", "WPT", "PokerStars", "888poker", "PartyPoker", "CoinPoker", "RedStar"],
     format: "mundopoker",
+    allowNoPassword: true,
+  },
+  {
+    name: "CoinPoker Promotions",
+    url: "https://coinpoker.com/promotions/",
+    rooms: ["CoinPoker"],
+    format: "coinpoker-promotions",
+    allowNoPassword: true,
+  },
+  {
+    name: "PlayFreerolls CoinPoker",
+    url: "https://playfreerolls.com/rooms/coinpoker",
+    rooms: ["CoinPoker"],
+    format: "playfreerolls-coinpoker",
+    allowNoPassword: true,
+  },
+  {
+    name: "FindPokerTournaments CoinPoker",
+    url: "https://findpokertournaments.com/freerolls/coinpoker-level-up/",
+    rooms: ["CoinPoker"],
+    format: "findpokertournaments-coinpoker",
     allowNoPassword: true,
   },
   {
@@ -2360,6 +2384,146 @@ function parseMundoPoker(
   return results;
 }
 
+function parseCoinPokerPromotions(
+  html: string,
+  source: ScraperSource,
+  now: Date,
+): ScrapedTournament[] {
+  const $ = load(html);
+  const results: ScrapedTournament[] = [];
+
+  $(".promotion-item, .promo-card, article, .freeroll, .promotion, [data-freeroll]").each((_, element) => {
+    const card = $(element);
+    const roomName = card.find(".room, .poker-room, [data-room]").first().text().trim() ||
+      card.find("h3, h4, .title").first().text().trim();
+    const room = getRoom(roomName, source.rooms);
+    if (!room) return;
+
+    const name = card.find(".name, .title, h3, h4, .promo-title").first().text().trim();
+    if (!name) return;
+
+    const dateText = card.find(".date, .start-date, [data-date], .time").first().text().trim();
+    const timeText = card.find(".time, .start-time, [data-time], .hour").first().text().trim();
+    const prizeText = card.find(".prize, .prize-pool, .guaranteed, [data-prize], .value, .amount").first().text().trim();
+    const passwordText = card.find(".password, .code, [data-password], .senha").first().text().trim();
+
+    const tournament = makeTournament(
+      source,
+      room,
+      name,
+      dateText,
+      timeText,
+      prizeText,
+      passwordText || "sem senha",
+      now,
+    );
+    if (tournament) results.push(tournament);
+  });
+
+  return results;
+}
+
+function parsePlayFreerollsCoinPoker(
+  html: string,
+  source: ScraperSource,
+  now: Date,
+): ScrapedTournament[] {
+  const $ = load(html);
+  const results: ScrapedTournament[] = [];
+
+  $("table tbody tr, .freeroll-row, .schedule-row, .freeroll-item").each((_, element) => {
+    const row = $(element);
+    const cells = row.find("td, th").toArray().map((c) => $(c).text().trim());
+    if (cells.length < 3) return;
+
+    const timeText = cells[0] || "";
+    const dateText = cells[1] || "";
+    const name = cells[2] || row.find(".name, .title").first().text().trim();
+    const prizeText = cells[3] || row.find(".prize, .value").first().text().trim();
+    const passwordText = cells[4] || row.find(".password, .code").first().text().trim();
+
+    if (!name) return;
+
+    const room = getRoom("CoinPoker", source.rooms);
+    if (!room) return;
+
+    const tournament = makeTournament(
+      source,
+      room,
+      name,
+      dateText,
+      timeText,
+      prizeText,
+      passwordText || "sem senha",
+      now,
+    );
+    if (tournament) results.push(tournament);
+  });
+
+  const text = extractText(html);
+  const lines = text.split("\n");
+  for (const line of lines) {
+    if (/level up freeroll/i.test(line) && (/\$\d+/i.test(line) || /\d+\s*usdt/i.test(line))) {
+      const room = getRoom("CoinPoker", source.rooms);
+      if (!room) continue;
+
+      const timeMatch = line.match(/(\d{1,2}:\d{2})/);
+      const dateMatch = line.match(/(\d{1,2}\/\d{1,2}\/\d{4})/);
+      const prizeMatch = line.match(/(\$?\d+)/);
+
+      const tournament = makeTournament(
+        source,
+        room,
+        "Level Up Freeroll",
+        dateMatch ? dateMatch[1] : "",
+        timeMatch ? timeMatch[1] : "",
+        prizeMatch ? prizeMatch[1] : "$50",
+        "sem senha",
+        now,
+      );
+      if (tournament) results.push(tournament);
+    }
+  }
+
+  return results;
+}
+
+function parseFindPokerTournamentsCoinPoker(
+  html: string,
+  source: ScraperSource,
+  now: Date,
+): ScrapedTournament[] {
+  const $ = load(html);
+  const results: ScrapedTournament[] = [];
+
+  $("table tbody tr, .schedule-row, .freeroll-row").each((_, element) => {
+    const row = $(element);
+    const cells = row.find("td, th").toArray().map((c) => $(c).text().trim());
+    if (cells.length < 2) return;
+
+    const timeText = cells[0] || "";
+    const prizeText = cells[1] || "";
+    const name = "Level Up Freeroll";
+
+    const room = getRoom("CoinPoker", source.rooms);
+    if (!room) return;
+
+    const tournament = makeTournament(
+      source,
+      room,
+      name,
+      "",
+      timeText,
+      prizeText,
+      "sem senha",
+      now,
+    );
+    if (tournament) results.push(tournament);
+  });
+
+  return results;
+}
+
 function parseFreerollPassRoom(
   html: string,
   source: ScraperSource,
@@ -2432,6 +2596,12 @@ export function parseSourceHtml(
       return parsePokerDicas(html, source, now);
     case "mundopoker":
       return parseMundoPoker(html, source, now);
+    case "coinpoker-promotions":
+      return parseCoinPokerPromotions(html, source, now);
+    case "playfreerolls-coinpoker":
+      return parsePlayFreerollsCoinPoker(html, source, now);
+    case "findpokertournaments-coinpoker":
+      return parseFindPokerTournamentsCoinPoker(html, source, now);
   }
 }
 
@@ -2462,7 +2632,7 @@ export function parsePublicTournamentPages(
 ) {
   const sourceByUrl = new Map(
     sources
-      .filter((source) => ["freerollpass", "freerollsdb", "freeroll-today", "freeroll-tracker", "cardmates-weekly", "gipsyteam", "freerollpasswords-com", "pokerfreerollpasswords", "worldpokerdeals", "anygamesir", "pokerdicas", "mundopoker", "cardmates-daily"].includes(source.format))
+      .filter((source) => ["freerollpass", "freerollsdb", "freeroll-today", "freeroll-tracker", "cardmates-weekly", "gipsyteam", "freerollpasswords-com", "pokerfreerollpasswords", "worldpokerdeals", "anygamesir", "pokerdicas", "mundopoker", "cardmates-daily", "coinpoker-promotions", "playfreerolls-coinpoker", "findpokertournaments-coinpoker"].includes(source.format))
       .map((source) => [source.url, source]),
   );
   const collected = new Map<string, ScrapedTournament>();

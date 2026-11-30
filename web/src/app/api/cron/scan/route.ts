@@ -258,7 +258,10 @@ export async function POST(request: Request) {
           (page as { url: string }).url === "https://gipsyteam.com.br/freerolls" ||
           (page as { url: string }).url === "https://www.gipsyteam.com.br/salas-de-poker/freerolls" ||
           (page as { url: string }).url === "https://freerollpasswords.com/" ||
-          (page as { url: string }).url === "https://pokerfreerollpasswords.com/pt-br/") &&
+          (page as { url: string }).url === "https://pokerfreerollpasswords.com/pt-br/" ||
+          (page as { url: string }).url === "https://coinpoker.com/promotions/" ||
+          (page as { url: string }).url === "https://playfreerolls.com/rooms/coinpoker" ||
+          (page as { url: string }).url === "https://findpokertournaments.com/freerolls/coinpoker-level-up/") &&
         (page as { html: string }).html.length <= 800_000,
     );
     const { tournaments, outcomes } = parsePublicTournamentPages(pages);
