@@ -10,7 +10,6 @@ import {
 } from "@/lib/tournament-status";
 import type { FreerollTournament, PokerRoom } from "@/lib/types";
 import { POKER_ROOMS } from "@/lib/types";
-import { DonationModal } from "@/components/DonationModal";
 
 const TELEGRAM_BOT_URL = "https://t.me/SenhaFreerollPokerBot";
 type GridPokerRoom = (typeof POKER_ROOMS)[number];
@@ -23,6 +22,8 @@ type ApiResponse = {
 };
 
 type StatusFilter = "late_registration" | "today" | "upcoming";
+
+const DONATION_AMOUNTS = [5, 10, 20, 50, 100] as const;
 
 const roomLabels: Record<GridPokerRoom, string> = {
   GGPoker: "GGPoker",
@@ -177,12 +178,12 @@ export default function Home() {
   const [tournaments, setTournaments] = useState<FreerollTournament[]>([]);
   const [selectedRooms, setSelectedRooms] = useState<PokerRoom[]>([]);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("today");
-  const [now, setNow] = useState(() => new Date());
+const [now, setNow] = useState(() => new Date());
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [persistenceEnabled, setPersistenceEnabled] = useState(true);
-  const [donationOpen, setDonationOpen] = useState(false);
+  const [donationLoading, setDonationLoading] = useState(false);
 
   const loadTournaments = useCallback(async (refresh = false) => {
     if (refresh) setRefreshing(true);
@@ -210,10 +211,49 @@ export default function Home() {
     void loadTournaments();
   }, [loadTournaments]);
 
-  useEffect(() => {
+useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 30_000);
     return () => window.clearInterval(timer);
   }, []);
+
+  const handleDonation = async () => {
+    const email = prompt("Digite seu email:");
+    if (!email) return;
+
+    const name = prompt("Digite seu nome completo:");
+    if (!name) return;
+
+    const phone = prompt("WhatsApp (opcional):") || undefined;
+    const cpf = prompt("CPF para nota fiscal (opcional):") || undefined;
+    const amountStr = prompt(`Valor da doação (${DONATION_AMOUNTS.join(", ")}):`, "10");
+    if (!amountStr) return;
+
+    const amount = Number(amountStr);
+    if (!DONATION_AMOUNTS.includes(amount as (typeof DONATION_AMOUNTS)[number])) {
+      alert("Valor inválido. Use: 5, 10, 20, 50 ou 100");
+      return;
+    }
+
+    setDonationLoading(true);
+    try {
+      const response = await fetch("/api/donations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ amount, email, name, phone, cpf }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error ?? "Erro ao criar checkout");
+      }
+
+      window.location.href = data.checkoutUrl;
+    } catch (error) {
+      setDonationLoading(false);
+      alert(error instanceof Error ? error.message : "Erro ao processar doação");
+    }
+  };
 
   const roomTournaments = useMemo(
     () =>
@@ -476,9 +516,10 @@ export default function Home() {
         <div className="support-actions">
           <button
             className="support-action support-action-primary"
-            onClick={() => setDonationOpen(true)}
+            onClick={handleDonation}
+            disabled={donationLoading}
           >
-            <span>Apoiar via PIX</span>
+            <span>{donationLoading ? "Redirecionando..." : "Apoiar via PIX"}</span>
             <span aria-hidden="true">💙</span>
           </button>
           <a
@@ -492,8 +533,6 @@ export default function Home() {
           </a>
         </div>
       </section>
-
-      <DonationModal isOpen={donationOpen} onClose={() => setDonationOpen(false)} />
 
       <footer className="page-footer">
         Senhas e horários podem mudar. Confirme as informações diretamente na sala de poker.

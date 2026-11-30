@@ -1,10 +1,16 @@
 import { NextResponse } from "next/server";
-import { createPixCharge, findOrCreateCustomer } from "@/lib/asaas";
+import { createCheckout, findOrCreateCustomer } from "@/lib/asaas";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const DONATION_AMOUNTS = [5, 10, 20, 50, 100] as const;
+
+function getBaseUrl(request: Request): string {
+  const host = request.headers.get("host") ?? "";
+  const protocol = host.includes("localhost") ? "http" : "https";
+  return `${protocol}://${host}`;
+}
 
 export async function POST(request: Request) {
   try {
@@ -32,24 +38,23 @@ export async function POST(request: Request) {
       cpfCnpj: cpf,
     });
 
-    const charge = await createPixCharge({
+    const baseUrl = getBaseUrl(request);
+    const checkout = await createCheckout({
       customer: customerId,
       billingType: "PIX",
       value: amount,
-      dueDate: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().split("T")[0],
       description: `Doação ao Freeroll Radar - R$ ${amount.toFixed(2)}`,
+      returnUrl: `${baseUrl}/?donation=success`,
       externalReference: `donation_${Date.now()}`,
     });
 
     return NextResponse.json({
-      id: charge.id,
-      pixPayload: charge.pixTransaction.payload,
-      qrCode: charge.pixTransaction.qrCode,
-      expiresAt: charge.pixTransaction.expiresAt,
-      value: charge.value,
+      id: checkout.id,
+      checkoutUrl: checkout.url,
+      value: checkout.value,
     });
   } catch (error) {
-    console.error("Erro ao criar doação PIX:", error);
+    console.error("Erro ao criar checkout de doação:", error);
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Erro ao processar doação" },
       { status: 500 }
@@ -60,6 +65,6 @@ export async function POST(request: Request) {
 export async function GET() {
   return NextResponse.json({
     amounts: DONATION_AMOUNTS,
-    message: "Use POST para criar uma cobrança PIX",
+    message: "Use POST para criar um checkout de doação",
   });
 }

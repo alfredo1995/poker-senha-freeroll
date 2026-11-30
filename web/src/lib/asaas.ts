@@ -35,6 +35,16 @@ export interface AsaasPixResponse {
   };
 }
 
+export interface AsaasCheckoutResponse {
+  id: string;
+  url: string;
+  status: string;
+  value: number;
+  billingType: "PIX" | "CREDIT_CARD" | "BOLETO";
+  description: string;
+  returnUrl: string;
+}
+
 export interface AsaasCustomerResponse {
   id: string;
   name: string;
@@ -96,4 +106,18 @@ export async function getPixCharge(id: string): Promise<AsaasPixResponse> {
 
 export async function deletePixCharge(id: string): Promise<void> {
   await asaasRequest<void>(`/payments/${id}`, { method: "DELETE" });
+}
+
+export async function createCheckout(params: {
+  customer: string;
+  billingType: "PIX" | "CREDIT_CARD" | "BOLETO";
+  value: number;
+  description: string;
+  returnUrl: string;
+  externalReference?: string;
+}): Promise<AsaasCheckoutResponse> {
+  return asaasRequest<AsaasCheckoutResponse>("/checkouts", {
+    method: "POST",
+    body: JSON.stringify(params),
+  });
 }

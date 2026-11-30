@@ -1154,17 +1154,19 @@ function parseFreerollPass(
     const roomName = card.find(".title-room").first().clone().children().remove().end().text().trim();
     const room = getRoom(roomName, source.rooms);
     const name = card.find(".fl-text-name").first().text().trim();
-    const columnValues = card
-      .find(".col-4")
-      .first()
-      .children("div")
-      .map((__, child) => $(child).text().trim())
-      .get();
-    const time = columnValues.find((value) => /^\d{1,2}:\d{2}$/.test(value));
-    const date = columnValues.find((value) => /^\d{1,2}[./]\d{1,2}[./]\d{4}$/.test(value));
-    const displayedPrize = columnValues.find((value) => /\$|€|₮|R\s*\$/i.test(value)) ?? "";
+
+    const col4Elements = card.find(".col-4");
+    if (col4Elements.length < 2) return;
+
+    const firstCol = $(col4Elements[0]).children("div").map((__, child) => $(child).text().trim()).get();
+    const time = firstCol.find((value) => /^\d{1,2}:\d{2}$/.test(value));
+    const date = firstCol.find((value) => /^\d{1,2}[./]\d{1,2}[./]\d{4}$/.test(value));
+
+    const secondCol = $(col4Elements[1]).children("div").map((__, child) => $(child).text().trim()).get();
+    const displayedPrize = secondCol.find((value) => /\$|€|₮|R\s*\$/i.test(value)) ?? "";
+
     const details = card.find(".d-table").text().trim();
-    const prizeText = `${displayedPrize} ${details}`;
+    const prizeText = `${displayedPrize} ${details}`.trim();
 
     if (
       !room ||
