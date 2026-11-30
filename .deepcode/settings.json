@@ -1,0 +1,11 @@
+{
+    "env":  {
+                "MODEL":  "qwen3.5:9b",
+                "BASE_URL":  "http://127.0.0.1:11434/v1",
+                "API_KEY":  "ollama"
+            },
+    "contextWindow":  "256K",
+    "autoCompactWindow":  "200K",
+    "thinkingEnabled":  false,
+    "reasoningEffort":  "high"
+}
