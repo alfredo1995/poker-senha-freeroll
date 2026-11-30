@@ -21,7 +21,14 @@ type ScraperSource = {
     | "suprema-public-schedule"
     | "freerollsdb"
     | "freeroll-today"
-    | "freeroll-tracker";
+    | "freeroll-tracker"
+    | "pokernews"
+    | "rakeback"
+    | "universal-poker"
+    | "natural8-official"
+    | "unibet-freerollsdb"
+    | "raketherake"
+    | "freerollpass-room";
   allowNoPassword?: boolean;
 };
 
@@ -234,6 +241,125 @@ const sources: ScraperSource[] = [
     format: "freeroll-tracker",
     allowNoPassword: true,
   },
+  {
+    name: "PokerNews Freerolls",
+    url: "https://www.pokernews.com/freerolls/",
+    rooms: ["GGPoker", "ACR", "WPT", "PokerStars", "888poker", "PartyPoker", "CoinPoker", "RedStar", "ChampionPoker", "KKPoker", "PokerKing", "Ignition", "YaPoker", "BetOnline", "TigerGaming", "Natural8", "Unibet", "JackPoker"],
+    format: "pokernews",
+    allowNoPassword: true,
+  },
+  {
+    name: "Rakeback.com ACR Freerolls",
+    url: "https://www.rakeback.com/americas-cardroom/freeroll-passwords/",
+    rooms: ["ACR", "YaPoker", "PokerKing", "BetOnline", "TigerGaming"],
+    format: "rakeback",
+    allowNoPassword: true,
+  },
+  {
+    name: "Universal Poker Freerolls",
+    url: "https://universalpoker.com/freerolls",
+    rooms: ["ACR", "888poker", "PartyPoker", "PokerStars", "GGPoker", "WPT"],
+    format: "universal-poker",
+    allowNoPassword: true,
+  },
+  {
+    name: "Natural8 Hourly Freerolls",
+    url: "https://www.natural8.com/en/promotions/hourly-freerolls",
+    rooms: ["Natural8"],
+    format: "natural8-official",
+    allowNoPassword: true,
+  },
+  {
+    name: "Unibet FreerollsDB",
+    url: "https://freerollsdb.com/unibet",
+    rooms: ["Unibet"],
+    format: "unibet-freerollsdb",
+    allowNoPassword: true,
+  },
+  {
+    name: "RakeTheRake Freerolls",
+    url: "https://www.raketherake.com/poker/freerolls/",
+    rooms: ["Natural8", "GGPoker", "ACR", "PokerStars", "888poker", "PartyPoker", "Unibet", "JackPoker"],
+    format: "raketherake",
+    allowNoPassword: true,
+  },
+  {
+    name: "FreerollPass JackPoker",
+    url: "https://freerollpass.com/jackpoker",
+    rooms: ["JackPoker"],
+    format: "freerollpass-room",
+    allowNoPassword: true,
+  },
+  {
+    name: "FreerollPass Natural8",
+    url: "https://freerollpass.com/natural8",
+    rooms: ["Natural8"],
+    format: "freerollpass-room",
+    allowNoPassword: true,
+  },
+  {
+    name: "FreerollPass 7K Poker",
+    url: "https://freerollpass.com/7kpoker",
+    rooms: ["7K Poker"],
+    format: "freerollpass-room",
+    allowNoPassword: true,
+  },
+  {
+    name: "FreerollPass Unibet",
+    url: "https://freerollpass.com/unibet",
+    rooms: ["Unibet"],
+    format: "freerollpass-room",
+    allowNoPassword: true,
+  },
+  {
+    name: "FreerollPass HighStakes",
+    url: "https://freerollpass.com/highstakes",
+    rooms: ["HighStakes"],
+    format: "freerollpass-room",
+    allowNoPassword: true,
+  },
+  {
+    name: "FreerollPass Stake Poker",
+    url: "https://freerollpass.com/stake",
+    rooms: ["Stake Poker"],
+    format: "freerollpass-room",
+    allowNoPassword: true,
+  },
+  {
+    name: "FreerollPass BCPoker",
+    url: "https://freerollpass.com/bcpoker",
+    rooms: ["BC Poker"],
+    format: "freerollpass-room",
+    allowNoPassword: true,
+  },
+  {
+    name: "FreerollPass QQPK",
+    url: "https://freerollpass.com/qqpk",
+    rooms: ["QQPK"],
+    format: "freerollpass-room",
+    allowNoPassword: true,
+  },
+  {
+    name: "FreerollPass 1WIN Poker",
+    url: "https://freerollpass.com/1win",
+    rooms: ["1WIN Poker"],
+    format: "freerollpass-room",
+    allowNoPassword: true,
+  },
+  {
+    name: "FreerollPass Ozoon Poker",
+    url: "https://freerollpass.com/ozoon",
+    rooms: ["Ozoon Poker"],
+    format: "freerollpass-room",
+    allowNoPassword: true,
+  },
+  {
+    name: "FreerollPass MPL Poker",
+    url: "https://freerollpass.com/mpl",
+    rooms: ["MPL Poker"],
+    format: "freerollpass-room",
+    allowNoPassword: true,
+  },
 ];
 
 const roomAliases: Record<string, PokerRoom> = {
@@ -274,6 +400,24 @@ const roomAliases: Record<string, PokerRoom> = {
   tigergaming: "TigerGaming",
   "tiger gaming": "TigerGaming",
   "tiger poker": "TigerGaming",
+  natural8: "Natural8",
+  "natural 8": "Natural8",
+  unibet: "Unibet",
+  jackpoker: "JackPoker",
+  "jack poker": "JackPoker",
+  "1win poker": "1WIN Poker",
+  "1win": "1WIN Poker",
+  bcpoker: "BC Poker",
+  "bc poker": "BC Poker",
+  qqpk: "QQPK",
+  stake: "Stake Poker",
+  "stake poker": "Stake Poker",
+  highstakes: "HighStakes",
+  "high stakes": "HighStakes",
+  ozoon: "Ozoon Poker",
+  "ozoon poker": "Ozoon Poker",
+  mpl: "MPL Poker",
+  "mpl poker": "MPL Poker",
 };
 
 const passwordStatusRank: Record<PasswordStatus, number> = {
@@ -1203,6 +1347,340 @@ function parseAcrOfficialSchedule(
   return results;
 }
 
+function parsePokerNews(
+  html: string,
+  source: ScraperSource,
+  now: Date,
+): ScrapedTournament[] {
+  const $ = load(html);
+  const results: ScrapedTournament[] = [];
+
+  $("[data-freeroll], .freeroll-item, .freeroll-row, article.freeroll").each((_, element) => {
+    const card = $(element);
+    const roomName = card.find("[data-room], .room, .poker-room").first().text().trim();
+    const room = getRoom(roomName, source.rooms);
+    const name = card.find("[data-name], .name, .title, h3, h4").first().text().trim();
+    const timeText = card.find("[data-time], .time, .start-time").first().text().trim();
+    const dateText = card.find("[data-date], .date, .start-date").first().text().trim();
+    const prizeText = card.find("[data-prize], .prize, .prize-pool, .guaranteed").first().text().trim();
+    const passwordText = card.find("[data-password], .password, .code").first().text().trim();
+
+    if (!room || !name || (!timeText && !dateText)) return;
+
+    const tournament = makeTournament(
+      source,
+      room,
+      name,
+      dateText,
+      timeText,
+      prizeText,
+      passwordText || undefined,
+      now,
+    );
+    if (tournament) results.push(tournament);
+  });
+
+  const text = extractText(html);
+  const lines = text.split("\n");
+  let current: Record<string, string> = {};
+
+  for (const line of lines) {
+    const roomMatch = line.match(/^(?:Poker Room|Room|Sala):\s*(.+)$/i);
+    if (roomMatch) {
+      if (current.name && current.room) {
+        const room = getRoom(current.room, source.rooms);
+        if (room) {
+          const tournament = makeTournament(
+            source,
+            room,
+            current.name,
+            current.date || "",
+            current.time || "",
+            current.prize || "",
+            current.password,
+            now,
+          );
+          if (tournament) results.push(tournament);
+        }
+      }
+      current = { room: roomMatch[1] };
+      continue;
+    }
+    if (!current.room) continue;
+
+    const field = line.match(/^(Date|Time|Prize Pool|Name|Password|Guaranteed):\s*(.*)$/i);
+    if (field) {
+      current[field[1].toLowerCase().replace(" ", "")] = field[2];
+      if (field[1].toLowerCase() === "password") {
+        const room = getRoom(current.room, source.rooms);
+        if (room) {
+          const tournament = makeTournament(
+            source,
+            room,
+            current.name || "",
+            current.date || "",
+            current.time || "",
+            current.prize || current.guaranteed || "",
+            current.password,
+            now,
+          );
+          if (tournament) results.push(tournament);
+        }
+        current = {};
+      }
+    }
+  }
+
+  return results;
+}
+
+function parseRakeback(
+  html: string,
+  source: ScraperSource,
+  now: Date,
+): ScrapedTournament[] {
+  const $ = load(html);
+  const results: ScrapedTournament[] = [];
+
+  $("table tbody tr, .freeroll-row, .freeroll-item").each((_, element) => {
+    const row = $(element);
+    const cells = row.find("td, th").toArray().map((c) => $(c).text().trim());
+
+    let roomName = "";
+    let name = "";
+    let timeText = "";
+    let dateText = "";
+    let prizeText = "";
+    let passwordText = "";
+
+    for (const cell of cells) {
+      if (/americas\s*cardroom|acr|black\s*chip|ya\s*poker|poker\s*king|wpn/i.test(cell)) {
+        roomName = cell;
+      } else if (/\$\d+/.test(cell) && !timeText) {
+        prizeText = cell;
+      } else if (/^\d{1,2}:\d{2}/.test(cell)) {
+        timeText = cell;
+      } else if (/^\d{1,2}[./]\d{1,2}/.test(cell)) {
+        dateText = cell;
+      } else if (cell.length > 3 && cell.length < 50 && !/free|roll|daily|weekly/i.test(cell)) {
+        name = cell;
+      }
+    }
+
+    if (row.find("[data-password], .password").length) {
+      passwordText = row.find("[data-password], .password").first().text().trim();
+    }
+
+    const room = getRoom(roomName, source.rooms);
+    if (!room || !name) return;
+
+    const tournament = makeTournament(
+      source,
+      room,
+      name,
+      dateText,
+      timeText,
+      prizeText,
+      passwordText || undefined,
+      now,
+    );
+    if (tournament) results.push(tournament);
+  });
+
+  return results;
+}
+
+function parseUniversalPoker(
+  html: string,
+  source: ScraperSource,
+  now: Date,
+): ScrapedTournament[] {
+  const $ = load(html);
+  const results: ScrapedTournament[] = [];
+
+  $("[data-freeroll], .freeroll-card, .freeroll-item, article").each((_, element) => {
+    const card = $(element);
+    const roomName = card.attr("data-room") || card.find("[data-room], .room").first().text().trim();
+    const room = getRoom(roomName, source.rooms);
+    const name = card.attr("data-name") || card.find("[data-name], .name, h3, h4").first().text().trim();
+    const startAtText = card.attr("data-start") || card.find("[data-start], .start-time").first().text().trim();
+    const prizeText = card.attr("data-prize") || card.find("[data-prize], .prize").first().text().trim();
+    const passwordText = card.attr("data-password") || card.find("[data-password], .password").first().text().trim();
+
+    if (!room || !name) return;
+
+    let startAt: Date | undefined;
+    if (startAtText) {
+      const parsed = new Date(startAtText);
+      if (Number.isFinite(parsed.getTime())) startAt = parsed;
+    }
+
+    const tournament = makeTournament(
+      source,
+      room,
+      name,
+      "",
+      "",
+      prizeText,
+      passwordText || undefined,
+      now,
+      startAt,
+    );
+    if (tournament) results.push(tournament);
+  });
+
+  return results;
+}
+
+function parseNatural8Official(
+  html: string,
+  source: ScraperSource,
+  now: Date,
+): ScrapedTournament[] {
+  const $ = load(html);
+  const results: ScrapedTournament[] = [];
+
+  const text = extractText(html);
+  const lines = text.split("\n");
+
+  let current: Record<string, string> = {};
+  for (const line of lines) {
+    if (/hourly freeroll|freeroll/i.test(line) && /\$\d+/.test(line)) {
+      if (current.name) {
+        const room = getRoom("Natural8", source.rooms);
+        if (room) {
+          const tournament = makeTournament(
+            source,
+            room,
+            current.name,
+            current.date || "",
+            current.time || "",
+            current.prize || "",
+            "sem senha",
+            now,
+          );
+          if (tournament) results.push(tournament);
+        }
+      }
+      current = { name: line };
+    } else if (/time|hor[áa]rio/i.test(line) && !current.time) {
+      current.time = line.replace(/.*?(\d{1,2}:\d{2}).*/, "$1");
+    } else if (/prize|premio|gtd|\$/.test(line) && !current.prize) {
+      current.prize = line;
+    } else if (/date|data/i.test(line) && !current.date) {
+      current.date = line;
+    }
+  }
+
+  if (current.name) {
+    const room = getRoom("Natural8", source.rooms);
+    if (room) {
+      const tournament = makeTournament(
+        source,
+        room,
+        current.name,
+        current.date || "",
+        current.time || "",
+        current.prize || "",
+        "sem senha",
+        now,
+      );
+      if (tournament) results.push(tournament);
+    }
+  }
+
+  return results;
+}
+
+function parseUnibetFreerollsDB(
+  html: string,
+  source: ScraperSource,
+  now: Date,
+): ScrapedTournament[] {
+  const $ = load(html);
+  const results: ScrapedTournament[] = [];
+
+  $("table tbody tr, .freeroll-row").each((_, element) => {
+    const row = $(element);
+    const cells = row.find("td, th").toArray().map((c) => $(c).text().trim());
+
+    if (cells.length < 4) return;
+
+    const roomName = cells[0];
+    const timeText = cells[1];
+    const name = cells[2];
+    const passwordText = cells[3];
+    const prizeText = cells[4] || "";
+
+    const room = getRoom(roomName, source.rooms);
+    if (!room || !name) return;
+
+    const tournament = makeTournament(
+      source,
+      room,
+      name,
+      "",
+      timeText,
+      prizeText,
+      passwordText === "Open" || passwordText === "No password" ? "sem senha" : passwordText,
+      now,
+    );
+    if (tournament) results.push(tournament);
+  });
+
+  return results;
+}
+
+function parseRakeTheRake(
+  html: string,
+  source: ScraperSource,
+  now: Date,
+): ScrapedTournament[] {
+  const $ = load(html);
+  const results: ScrapedTournament[] = [];
+
+  $("[data-freeroll], .freeroll-item, .freeroll-row, table tbody tr").each((_, element) => {
+    const row = $(element);
+    const roomName = row.attr("data-room") || row.find("[data-room], .room").first().text().trim();
+    const room = getRoom(roomName, source.rooms);
+    const name = row.attr("data-name") || row.find("[data-name], .name, .title").first().text().trim();
+    const startAtText = row.attr("data-start") || row.find("[data-start], .time").first().text().trim();
+    const prizeText = row.attr("data-prize") || row.find("[data-prize], .prize").first().text().trim();
+    const passwordText = row.attr("data-password") || row.find("[data-password], .password").first().text().trim();
+
+    if (!room || !name) return;
+
+    let startAt: Date | undefined;
+    if (startAtText) {
+      const parsed = new Date(startAtText);
+      if (Number.isFinite(parsed.getTime())) startAt = parsed;
+    }
+
+    const tournament = makeTournament(
+      source,
+      room,
+      name,
+      "",
+      "",
+      prizeText,
+      passwordText || undefined,
+      now,
+      startAt,
+    );
+    if (tournament) results.push(tournament);
+  });
+
+  return results;
+}
+
+function parseFreerollPassRoom(
+  html: string,
+  source: ScraperSource,
+  now: Date,
+): ScrapedTournament[] {
+  return parseFreerollPass(html, source, now);
+}
+
 export function parseSourceHtml(
   html: string,
   source: ScraperSource,
@@ -1231,6 +1709,20 @@ export function parseSourceHtml(
       return parseFreerollToday(html, source, now);
     case "freeroll-tracker":
       return parseFreerollTracker(html, source, now);
+    case "pokernews":
+      return parsePokerNews(html, source, now);
+    case "rakeback":
+      return parseRakeback(html, source, now);
+    case "universal-poker":
+      return parseUniversalPoker(html, source, now);
+    case "natural8-official":
+      return parseNatural8Official(html, source, now);
+    case "unibet-freerollsdb":
+      return parseUnibetFreerollsDB(html, source, now);
+    case "raketherake":
+      return parseRakeTheRake(html, source, now);
+    case "freerollpass-room":
+      return parseFreerollPassRoom(html, source, now);
   }
 }
 
