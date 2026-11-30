@@ -1,0 +1,211 @@
+# FreeRoll Discovery Engine
+
+Automated freeroll discovery, extraction, and publication engine. Finds poker freeroll passwords across the internet, extracts structured data, and publishes to your site.
+
+## Architecture
+
+```
+┌─────────────────┐     ┌─────────────────┐     ┌─────────────────┐
+│  Discovery      │     │  Crawler        │     │  AI Parser      │
+│  Engine         │────▶│  (HTTP/RSS/     │────▶│  (LLM +         │
+│  (Brave Search) │     │   Playwright)   │     │   Deterministic)│
+└─────────────────┘     └─────────────────┘     └─────────────────┘
+                                                          │
+                                                          ▼
+┌─────────────────┐     ┌─────────────────┐     ┌─────────────────┐
+│  Source         │     │  Publisher      │     │  Deduplication  │
+│  Registry       │◀────│  (API → Site)   │◀────│  (Fingerprint)  │
+│  (Scoring)      │     │                 │     │                 │
+└─────────────────┘     └─────────────────┘     └─────────────────┘
+```
+
+## Components
+
+| Component | Technology | Purpose |
+|-----------|------------|---------|
+| Orchestrator | Node.js + TypeScript + BullMQ | Queue management, scheduling, workers |
+| Discovery | Brave Search API | Find new URLs via keyword search |
+| Crawler | Node.js (Cheerio) + Python (Playwright) | Fetch HTML/RSS, extract text & links |
+| AI Parser | OpenAI GPT-4o-mini | Extract structured freeroll data |
+| Deterministic Parser | TypeScript | Fallback regex-based extraction |
+| Database | Supabase (PostgreSQL) | Sources, documents, freerolls, passwords |
+| Publisher | HTTP API | Publish to main site |
+| Admin API | Fastify | Monitoring dashboard |
+
+## Quick Start
+
+### 1. Install Dependencies
+
+```bash
+cd discovery-engine
+npm install
+cd src/python && pip install -r requirements.txt && playwright install chromium
+```
+
+### 2. Configure Environment
+
+```bash
+cp .env.example .env
+# Edit .env with your credentials
+```
+
+Required:
+- `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`
+- `REDIS_HOST`, `REDIS_PORT`
+- `BRAVE_API_KEY` (get from [Brave Search API](https://brave.com/search/api/))
+- `LLM_API_KEY` (OpenAI or compatible)
+- `PUBLISHER_API_URL` and `PUBLISHER_API_KEY` (your main site)
+
+### 3. Run Database Migrations
+
+Execute `migrations/001_initial_schema.sql` in Supabase SQL Editor.
+
+### 4. Start Services
+
+```bash
+# Terminal 1: Start Redis
+redis-server
+
+# Terminal 2: Start Node.js orchestrator (workers + scheduler)
+npm run dev
+
+# Terminal 3: Start Python dynamic crawler (optional)
+cd src/python && python crawler.py
+
+# Terminal 4: Start Admin API
+npm run admin
+```
+
+### 5. Access Admin Dashboard
+
+- API: http://localhost:3001
+- Swagger UI: http://localhost:3001/docs
+
+## Configuration
+
+Key settings in `.env`:
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `DISCOVERY_SEARCH_INTERVAL_MINUTES` | 60 | How often to run discovery searches |
+| `MONITORING_HIGH_RELEVANCE_INTERVAL` | 15 | Check high-relevance sources every N minutes |
+| `DISCOVERY_MIN_RELEVANCE_SCORE` | 30 | Minimum score for a source to be monitored |
+| `CRAWLER_MAX_CONCURRENT` | 5 | Max concurrent crawls |
+| `PUBLISHER_BATCH_SIZE` | 10 | Freerolls per publish batch |
+
+## Discovery Queries
+
+The system runs searches in multiple languages:
+
+- **English**: "freeroll password", "poker freeroll password", "daily freeroll password"
+- **Portuguese**: "senha freeroll", "senha torneio poker", "freeroll hoje senha"
+- **Spanish**: "contraseña freeroll", "password poker gratis"
+- **Room-specific**: "GGPoker freeroll password", "ACR freeroll password", etc.
+
+Queries are stored in `discovery_queries` table and scheduled via BullMQ.
+
+## Source Scoring
+
+Sources earn relevance score based on:
+- Publishes passwords: +30
+- Complete information: +20
+- Future tournaments: +15
+- Updates info: +10
+- Frequency: +15
+- Excessive duplicates: -10
+- Recurring failures: -15
+
+High-score sources (>50) checked every 15 min, medium (30-50) every 2h, low (<30) every 12h.
+
+## AI Extraction Schema
+
+```json
+{
+  "room": "GGPoker",
+  "tournament_name": "Daily $100 Freeroll",
+  "password": "POKER2026",
+  "date": "2026-11-30",
+  "time": "20:00",
+  "timezone": "BRT",
+  "prize_pool": 100,
+  "currency": "USD",
+  "buy_in": 0,
+  "registration_url": "https://ggpoker.com/tournament/123",
+  "confidence": 0.94,
+  "evidence": "GGPOKER — Daily $100 Freeroll... Password: POKER2026"
+}
+```
+
+## Deduplication
+
+Freerolls deduplicated by fingerprint:
+```
+SHA256(room|normalized_name|date|prize_pool)[:24]
+```
+
+If same fingerprint exists, updates password if new one found with higher confidence.
+
+## Publishing
+
+Freerolls published to main site via `/api/tournaments` endpoint with:
+- Room, name, start time, prize pool
+- Password (with source attribution)
+- Password status: "available" if found, "none" if open
+- Source tracking for transparency
+
+## Monitoring
+
+Admin API endpoints:
+- `GET /api/stats/overview` - System health
+- `GET /api/queues/stats` - Queue depths
+- `GET /api/sources` - Source list with scores
+- `GET /api/freerolls` - Discovered freerolls
+- `GET /api/publication-logs` - Publish history
+- `POST /api/admin/trigger/discovery` - Manual discovery run
+
+## Deployment
+
+### Docker (Recommended)
+
+```dockerfile
+# docker-compose.yml
+services:
+  redis:
+    image: redis:7-alpine
+  
+  orchestrator:
+    build: .
+    command: npm start
+    environment:
+      - REDIS_HOST=redis
+    depends_on: [redis]
+  
+  python-crawler:
+    build: ./src/python
+    command: python crawler.py
+    depends_on: [redis]
+  
+  admin:
+    build: .
+    command: npm run admin
+    ports: ["3001:3001"]
+    depends_on: [redis]
+```
+
+### Manual Deployment
+
+1. Build: `npm run build`
+2. Start: `npm start` (orchestrator) + `npm run admin` (admin API)
+3. Run Python crawler separately if needed
+4. Configure systemd/pm2 for process management
+
+## Cost Optimization
+
+- Brave Search: ~$3/1000 queries (2000/month free tier)
+- OpenAI GPT-4o-mini: ~$0.15/1M tokens
+- Redis: Free on most clouds (Upstash, Railway)
+- Supabase: Free tier (500MB DB)
+
+## License
+
+MIT
