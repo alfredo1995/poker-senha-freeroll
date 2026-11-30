@@ -5,6 +5,7 @@ import {
   buildDailyTournamentDigest,
   sendTelegramMessage,
   sendTournamentAlert,
+  sendPasswordReleaseAlert,
   shouldNotifyTournament,
 } from "@/lib/telegram";
 import { getSupabase } from "@/lib/supabase";
@@ -141,6 +142,70 @@ export async function GET(request: Request) {
       }
     }
 
+    // Password release alerts: notify when password becomes available (passwordAvailableAt reached)
+    const passwordReleaseFrom = new Date(now - 5 * 60_000).toISOString(); // 5 min ago
+    const passwordReleaseUntil = new Date(now + 5 * 60_000).toISOString(); // 5 min from now
+    const { data: passwordReleaseRows, error: passwordReleaseError } = await supabase
+      .from("tournaments")
+      .select(
+        "id, room, name, start_at, guaranteed_usd, password, password_status, password_available_at, source_name, source_url, updated_at",
+      )
+      .gte("password_available_at", passwordReleaseFrom)
+      .lte("password_available_at", passwordReleaseUntil)
+      .eq("password_status", "pending")
+      .order("password_available_at", { ascending: true });
+    if (passwordReleaseError) throw new Error(`Falha ao procurar senhas liberadas: ${passwordReleaseError.message}`);
+
+    let passwordAlertsSent = 0;
+    let passwordAlertsFailed = 0;
+    for (const row of (passwordReleaseRows as TournamentRow[])) {
+      const tournament = toTournament(row);
+      if (tournament.passwordStatus !== "pending" || !tournament.passwordAvailableAt) continue;
+      
+      const { data: claim, error: claimError } = await supabase
+        .from("alert_deliveries")
+        .insert({
+          tournament_id: tournament.id,
+          lead_minutes: 0,
+          status: "pending",
+        })
+        .select("id")
+        .maybeSingle();
+
+      if (claimError?.code === "23505") continue;
+      if (claimError || !claim) {
+        passwordAlertsFailed += 1;
+        console.error("Não foi possível reservar alerta de senha:", claimError);
+        continue;
+      }
+
+      try {
+        const messageId = await sendPasswordReleaseAlert(tournament);
+        const { error: updateError } = await supabase
+          .from("alert_deliveries")
+          .update({
+            status: "sent",
+            sent_at: new Date().toISOString(),
+            telegram_message_id: messageId,
+          })
+          .eq("id", claim.id);
+        if (updateError) {
+          throw new Error(`Alerta de senha enviado, mas não foi possível salvar o status: ${updateError.message}`);
+        }
+        passwordAlertsSent += 1;
+      } catch (error) {
+        passwordAlertsFailed += 1;
+        const { error: deleteError } = await supabase
+          .from("alert_deliveries")
+          .delete()
+          .eq("id", claim.id);
+        if (deleteError) {
+          console.error("Falha ao liberar a reserva do alerta de senha:", deleteError);
+        }
+        console.error(`Falha ao enviar alerta de senha para ${tournament.id}:`, error);
+      }
+    }
+
     // GitHub Actions scans every five minutes, so use an eight-minute window
     // around the target lead time to avoid missing starts between runs.
     const from = new Date(now + Math.max(1, lead - 4) * 60_000).toISOString();
@@ -217,6 +282,8 @@ export async function GET(request: Request) {
       dailyErrors,
       alertsSent: sent,
       alertsFailed: failed,
+      passwordAlertsSent,
+      passwordAlertsFailed,
     });
   } catch (error) {
     console.error("GET /api/cron/scan falhou:", error);

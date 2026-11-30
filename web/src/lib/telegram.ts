@@ -91,3 +91,21 @@ export async function sendTournamentAlert(
 
   return sendTelegramMessage(text);
 }
+
+export async function sendPasswordReleaseAlert(tournament: FreerollTournament) {
+  const localStart = formatter.format(new Date(tournament.startAt));
+  const passwordTime = clock(tournament.passwordAvailableAt!);
+  const text = [
+    `🔓 Senha liberada!`,
+    `${tournament.room} — ${tournament.name}`,
+    `Início: ${localStart} (Brasília)`,
+    tournament.guaranteedUsd === null
+      ? undefined
+      : `Premiação: US$ ${tournament.guaranteedUsd.toLocaleString("pt-BR")}`,
+    `Senha: ${tournament.password ?? "sem senha"}`,
+  ]
+    .filter((line): line is string => Boolean(line))
+    .join("\n");
+
+  return sendTelegramMessage(text);
+}
