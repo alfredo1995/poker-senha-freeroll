@@ -15,7 +15,7 @@ function getBaseUrl(request: Request): string {
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { amount, email, name, phone, cpf } = body;
+    const { amount, email, name, phone } = body;
 
     if (!amount || !DONATION_AMOUNTS.includes(amount)) {
       return NextResponse.json(
@@ -35,7 +35,6 @@ export async function POST(request: Request) {
       name,
       email,
       phone,
-      cpfCnpj: cpf,
     });
 
     const baseUrl = getBaseUrl(request);
