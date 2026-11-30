@@ -25,6 +25,7 @@ export function hasPasswordBeforeStart(
   tournament: Pick<FreerollTournament, "startAt" | "password" | "passwordStatus" | "passwordAvailableAt">,
 ) {
   if (tournament.passwordStatus === "available") return Boolean(tournament.password?.trim());
+  if (tournament.passwordStatus === "none") return true;
   if (tournament.passwordStatus !== "pending" || !tournament.passwordAvailableAt) return false;
   const availableAt = Date.parse(tournament.passwordAvailableAt);
   const startsAt = Date.parse(tournament.startAt);
