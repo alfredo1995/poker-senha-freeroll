@@ -223,8 +223,6 @@ useEffect(() => {
     const name = prompt("Digite seu nome completo:");
     if (!name) return;
 
-    const phone = prompt("WhatsApp (opcional):") || undefined;
-    const cpf = prompt("CPF (opcional):") || undefined;
     const amountStr = prompt(`Valor da doação (${DONATION_AMOUNTS.join(", ")}):`, "10");
     if (!amountStr) return;
 
@@ -239,7 +237,7 @@ useEffect(() => {
       const response = await fetch("/api/donations", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ amount, email, name, phone, cpf }),
+        body: JSON.stringify({ amount, email, name }),
       });
 
       const data = await response.json();

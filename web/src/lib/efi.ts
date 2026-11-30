@@ -111,7 +111,6 @@ export async function createPixCharge(params: {
   cpf?: string;
   name: string;
   email: string;
-  phone?: string;
   value: number;
   description: string;
   pixKey: string;

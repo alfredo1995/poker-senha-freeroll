@@ -10,7 +10,7 @@ const EFI_PIX_KEY = process.env.EFI_PIX_KEY ?? "senhafreeroll@gmail.com";
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { amount, email, name, phone, cpf } = body;
+    const { amount, email, name } = body;
 
     if (!amount || !DONATION_AMOUNTS.includes(amount)) {
       return NextResponse.json(
@@ -27,10 +27,8 @@ export async function POST(request: Request) {
     }
 
     const pix = await createPixCharge({
-      cpf,
       name,
       email,
-      phone,
       value: amount,
       description: `Doação ao Freeroll Radar - R$ ${amount.toFixed(2)}`,
       pixKey: EFI_PIX_KEY,
