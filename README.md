@@ -170,6 +170,31 @@ npm install
 dotnet restore
 ```
 
+## 💳 Formas de Pagamento
+
+O sistema atualmente suporta duas gateways de pagamento:
+
+### 1. PIX (via EFI/Gerencianet) - **Ativo**
+- Funcionamento: Cobranças PIX através da infraestrutura financeira brasileira (Gerencianet)
+- Variáveis de ambiente necessárias (em `.env`):
+  - `EFI_CLIENT_ID` - Client ID da Gerencianet
+  - `EFI_CLIENT_SECRET` - Client Secret da Gerencianet
+  - `EFI_API_URL` - URL da API (padrão: `https://api.gerencianet.com.br/v2`)
+  - `EFI_SANDBOX` - `true` para ambiente de testes, `false` para produção
+- O endpoint `/api/donations` cria cobranças PIX e retorna:
+  - `pixCopiaECola` - Chave PIX para cópia e colagem
+  - `qrcodeBase64` - QR code da cobrança
+  - `txid` - ID da transação
+
+### 2. Asaas Payment Gateway - **Configuração pendente**
+- Para ativar, preencha as variáveis de ambiente no arquivo `.env`:
+  - `ASAAS_ACCESS_TOKEN` - Token de acesso da Asaas
+  - `ASAAS_API_URL` - URL da API Asaas (padrão: `https://api.asaas.com/v3`)
+- O código em `web/src/lib/asaas.ts` implementa o cliente Asaas
+- Útil para cobranças de assinaturas e pagamentos com cartão
+
+> **Observação:** O fluxo atual de doações usa PIX via EFI/Gerencianet. A Asaas pode ser adicionada como gateway alternativo quando necessário.
+
 ---
 
 ## 🚢 Deploy & Push
