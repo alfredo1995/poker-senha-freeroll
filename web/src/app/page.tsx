@@ -152,6 +152,7 @@ const [now, setNow] = useState(() => new Date());
   const [error, setError] = useState("");
   const [persistenceEnabled, setPersistenceEnabled] = useState(true);
   const [donationLoading, setDonationLoading] = useState(false);
+  const [donationModal, setDonationModal] = useState<{ open: boolean; step: "form" | "pix"; data?: { pixCopiaECola: string; qrcodeBase64: string; value: number } }>({ open: false, step: "form" });
 
   const loadTournaments = useCallback(async (refresh = false) => {
     if (refresh) setRefreshing(true);
@@ -222,6 +223,45 @@ useEffect(() => {
     } finally {
       setDonationLoading(false);
     }
+  };
+
+  const openDonation = () => setDonationModal({ open: true, step: "form" });
+  const closeDonation = () => setDonationModal({ open: false, step: "form" });
+
+  const handleDonationSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const formData = new FormData(e.currentTarget);
+    const email = formData.get("email") as string;
+    const name = formData.get("name") as string;
+    const amount = Number(formData.get("amount"));
+
+    if (!email || !name || !amount) return;
+
+    setDonationLoading(true);
+    try {
+      const response = await fetch("/api/donations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ amount, email, name }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error ?? "Erro ao criar cobrança PIX");
+      }
+
+      setDonationModal({ open: true, step: "pix", data: { pixCopiaECola: data.pixCopiaECola, qrcodeBase64: data.qrcodeBase64, value: data.value } });
+    } catch (error) {
+      alert(error instanceof Error ? error.message : "Erro ao processar doação");
+    } finally {
+      setDonationLoading(false);
+    }
+  };
+
+  const copyPix = (pix: string) => {
+    navigator.clipboard.writeText(pix);
+    alert("PIX Copia e Cola copiado!");
   };
 
   const roomTournaments = useMemo(
@@ -485,10 +525,10 @@ useEffect(() => {
         <div className="support-actions">
           <button
             className="support-action support-action-primary"
-            onClick={handleDonation}
+            onClick={openDonation}
             disabled={donationLoading}
           >
-            <span>{donationLoading ? "Redirecionando..." : "Apoiar via PIX"}</span>
+            <span>{donationLoading ? "Abrindo..." : "Apoiar via PIX"}</span>
             <span aria-hidden="true">💙</span>
           </button>
           <a
@@ -515,7 +555,56 @@ useEffect(() => {
             WhatsApp: +55 (31) 97503-8835
           </a>
         </span>
-      </footer>
+</footer>
+
+      {donationModal.open && donationModal.step === "form" && (
+        <div className="modal-overlay" onClick={closeDonation}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <h3>Apoiar via PIX</h3>
+            <form onSubmit={handleDonationSubmit}>
+              <div className="form-group">
+                <label htmlFor="donation-email">Email *</label>
+                <input id="donation-email" name="email" type="email" required placeholder="seu@email.com" />
+              </div>
+              <div className="form-group">
+                <label htmlFor="donation-name">Nome completo *</label>
+                <input id="donation-name" name="name" type="text" required placeholder="Seu nome" />
+              </div>
+              <div className="form-group">
+                <label htmlFor="donation-amount">Valor (R$) *</label>
+                <select id="donation-amount" name="amount" required>
+                  {DONATION_AMOUNTS.map((amt) => (
+                    <option key={amt} value={amt}>R$ {amt.toFixed(2)}</option>
+                  ))}
+                </select>
+              </div>
+              <button type="submit" disabled={donationLoading} className="btn-primary">
+                {donationLoading ? "Gerando PIX..." : "Gerar PIX"}
+              </button>
+              <button type="button" onClick={closeDonation} className="btn-secondary">Cancelar</button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {donationModal.open && donationModal.step === "pix" && donationModal.data && (
+        <div className="modal-overlay" onClick={closeDonation}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <h3>PIX Gerado</h3>
+            <p>Valor: <strong>R$ {donationModal.data.value.toFixed(2)}</strong></p>
+            <div className="pix-qrcode">
+              <img src={`data:image/png;base64,${donationModal.data.qrcodeBase64}`} alt="QR Code PIX" />
+            </div>
+            <div className="pix-copy">
+              <textarea readOnly value={donationModal.data.pixCopiaECola} rows={4} />
+              <button onClick={() => copyPix(donationModal.data!.pixCopiaECola)} className="btn-primary">Copiar PIX</button>
+            </div>
+            <p className="pix-instruction">Abra o app do banco, escolha "PIX Copia e Cola" e cole o código acima.</p>
+            <button onClick={closeDonation} className="btn-secondary">Fechar</button>
+          </div>
+        </div>
+      )}
+
     </main>
   );
 }
