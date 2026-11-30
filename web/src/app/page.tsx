@@ -558,53 +558,71 @@ useEffect(() => {
 </footer>
 
       {donationModal.open && donationModal.step === "form" && (
-        <div className="modal-overlay" onClick={closeDonation}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h3>Apoiar via PIX</h3>
+        <div style={{
+          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
+          background: 'rgba(0,0,0,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center',
+          zIndex: 1000, padding: '1rem'
+        }} onClick={closeDonation}>
+          <div style={{
+            background: '#fff', borderRadius: '12px', padding: '1.5rem', width: '100%', maxWidth: '400px',
+            boxShadow: '0 20px 40px rgba(0,0,0,0.2)'
+          }} onClick={(e) => e.stopPropagation()}>
+            <h3 style={{margin: '0 0 1rem', fontSize: '1.25rem'}}>Apoiar via PIX</h3>
             <form onSubmit={handleDonationSubmit}>
-              <div className="form-group">
-                <label htmlFor="donation-email">Email *</label>
-                <input id="donation-email" name="email" type="email" required placeholder="seu@email.com" />
+              <div style={{marginBottom: '1rem'}}>
+                <label style={{display: 'block', marginBottom: '0.25rem', fontWeight: 500}}>Email *</label>
+                <input name="email" type="email" required placeholder="seu@email.com" style={{width: '100%', padding: '0.75rem', border: '1px solid #ddd', borderRadius: '8px', boxSizing: 'border-box'}} />
               </div>
-              <div className="form-group">
-                <label htmlFor="donation-name">Nome completo *</label>
-                <input id="donation-name" name="name" type="text" required placeholder="Seu nome" />
+              <div style={{marginBottom: '1rem'}}>
+                <label style={{display: 'block', marginBottom: '0.25rem', fontWeight: 500}}>Nome completo *</label>
+                <input name="name" type="text" required placeholder="Seu nome" style={{width: '100%', padding: '0.75rem', border: '1px solid #ddd', borderRadius: '8px', boxSizing: 'border-box'}} />
               </div>
-              <div className="form-group">
-                <label htmlFor="donation-cpf">CPF *</label>
-                <input id="donation-cpf" name="cpf" type="text" required placeholder="000.000.000-00" maxLength={14} />
+              <div style={{marginBottom: '1rem'}}>
+                <label style={{display: 'block', marginBottom: '0.25rem', fontWeight: 500}}>CPF *</label>
+                <input name="cpf" type="text" required placeholder="000.000.000-00" maxLength={14} style={{width: '100%', padding: '0.75rem', border: '1px solid #ddd', borderRadius: '8px', boxSizing: 'border-box'}} />
               </div>
-              <div className="form-group">
-                <label htmlFor="donation-amount">Valor (R$) *</label>
-                <select id="donation-amount" name="amount" required>
+              <div style={{marginBottom: '1rem'}}>
+                <label style={{display: 'block', marginBottom: '0.25rem', fontWeight: 500}}>Valor (R$) *</label>
+                <select name="amount" required style={{width: '100%', padding: '0.75rem', border: '1px solid #ddd', borderRadius: '8px', boxSizing: 'border-box'}}>
                   {DONATION_AMOUNTS.map((amt) => (
                     <option key={amt} value={amt}>R$ {amt.toFixed(2)}</option>
                   ))}
                 </select>
               </div>
-              <button type="submit" disabled={donationLoading} className="btn-primary">
-                {donationLoading ? "Gerando PIX..." : "Gerar PIX"}
-              </button>
-              <button type="button" onClick={closeDonation} className="btn-secondary">Cancelar</button>
+              <div style={{display: 'flex', gap: '0.5rem', marginTop: '0.5rem'}}>
+                <button type="submit" disabled={donationLoading} style={{flex: 1, padding: '0.75rem', background: '#0066cc', color: '#fff', border: 'none', borderRadius: '8px', cursor: donationLoading ? 'not-allowed' : 'pointer', opacity: donationLoading ? 0.7 : 1}}>
+                  {donationLoading ? "Gerando PIX..." : "Gerar PIX"}
+                </button>
+                <button type="button" onClick={closeDonation} style={{flex: 1, padding: '0.75rem', background: '#f0f0f0', color: '#333', border: 'none', borderRadius: '8px', cursor: 'pointer'}}>
+                  Cancelar
+                </button>
+              </div>
             </form>
           </div>
         </div>
       )}
 
       {donationModal.open && donationModal.step === "pix" && donationModal.data && (
-        <div className="modal-overlay" onClick={closeDonation}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h3>PIX Gerado</h3>
-            <p>Valor: <strong>R$ {donationModal.data.value.toFixed(2)}</strong></p>
-            <div className="pix-qrcode">
-              <img src={`data:image/png;base64,${donationModal.data.qrcodeBase64}`} alt="QR Code PIX" />
+        <div style={{
+          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
+          background: 'rgba(0,0,0,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center',
+          zIndex: 1000, padding: '1rem'
+        }} onClick={closeDonation}>
+          <div style={{
+            background: '#fff', borderRadius: '12px', padding: '1.5rem', width: '100%', maxWidth: '400px',
+            boxShadow: '0 20px 40px rgba(0,0,0,0.2)'
+          }} onClick={(e) => e.stopPropagation()}>
+            <h3 style={{margin: '0 0 1rem', fontSize: '1.25rem'}}>PIX Gerado</h3>
+            <p style={{marginBottom: '1rem'}}>Valor: <strong>R$ {donationModal.data.value.toFixed(2)}</strong></p>
+            <div style={{textAlign: 'center', marginBottom: '1rem'}}>
+              <img src={`data:image/png;base64,${donationModal.data.qrcodeBase64}`} alt="QR Code PIX" style={{maxWidth: '200px', width: '100%', borderRadius: '8px'}} />
             </div>
-            <div className="pix-copy">
-              <textarea readOnly value={donationModal.data.pixCopiaECola} rows={4} />
-              <button onClick={() => copyPix(donationModal.data!.pixCopiaECola)} className="btn-primary">Copiar PIX</button>
+            <div style={{marginBottom: '1rem'}}>
+              <textarea readOnly value={donationModal.data.pixCopiaECola} rows={4} style={{width: '100%', padding: '0.75rem', border: '1px solid #ddd', borderRadius: '8px', boxSizing: 'border-box', fontFamily: 'monospace', fontSize: '0.75rem', resize: 'none'}} />
+              <button onClick={() => copyPix(donationModal.data!.pixCopiaECola)} style={{width: '100%', marginTop: '0.5rem', padding: '0.75rem', background: '#0066cc', color: '#fff', border: 'none', borderRadius: '8px', cursor: 'pointer'}}>Copiar PIX</button>
             </div>
-            <p className="pix-instruction">Abra o app do banco, escolha "PIX Copia e Cola" e cole o código acima.</p>
-            <button onClick={closeDonation} className="btn-secondary">Fechar</button>
+            <p style={{fontSize: '0.875rem', color: '#666', marginBottom: '1rem', textAlign: 'center'}}>Abra o app do banco, escolha "PIX Copia e Cola" e cole o código acima.</p>
+            <button onClick={closeDonation} style={{width: '100%', padding: '0.75rem', background: '#f0f0f0', color: '#333', border: 'none', borderRadius: '8px', cursor: 'pointer'}}>Fechar</button>
           </div>
         </div>
       )}
