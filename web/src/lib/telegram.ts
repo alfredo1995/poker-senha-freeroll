@@ -43,7 +43,6 @@ export function buildDailyTournamentDigest(tournaments: FreerollTournament[]) {
         `\u{1F552} In\u00edcio: ${clock(tournament.startAt)} (Bras\u00edlia)`,
         prizeLine,
         passwordLine,
-        `\u{1F517} ${tournament.sourceUrl}`,
       ].filter((line): line is string => Boolean(line)).join("\n");
       return { text, tournamentIds: [tournament.id] };
     });
@@ -86,8 +85,6 @@ export async function sendTournamentAlert(
       ? undefined
       : `Premiação: US$ ${tournament.guaranteedUsd.toLocaleString("pt-BR")}`,
     passwordDescription(tournament),
-    `Fonte: ${tournament.sourceName}`,
-    tournament.sourceUrl,
   ]
     .filter((line): line is string => Boolean(line))
     .join("\n");
