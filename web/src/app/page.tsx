@@ -224,6 +224,7 @@ useEffect(() => {
     if (!name) return;
 
     const phone = prompt("WhatsApp (opcional):") || undefined;
+    const cpf = prompt("CPF (opcional):") || undefined;
     const amountStr = prompt(`Valor da doação (${DONATION_AMOUNTS.join(", ")}):`, "10");
     if (!amountStr) return;
 
@@ -238,19 +239,22 @@ useEffect(() => {
       const response = await fetch("/api/donations", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ amount, email, name, phone }),
+        body: JSON.stringify({ amount, email, name, phone, cpf }),
       });
 
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.error ?? "Erro ao criar checkout");
+        throw new Error(data.error ?? "Erro ao criar cobrança PIX");
       }
 
-      window.location.href = data.checkoutUrl;
+      navigator.clipboard.writeText(data.pixCopiaECola);
+      alert(`PIX copiado para a área de transferência!\n\nUse o código "PIX Copia e Cola" no seu app do banco.\n\nValor: R$ ${data.value.toFixed(2)}`);
     } catch (error) {
       setDonationLoading(false);
       alert(error instanceof Error ? error.message : "Erro ao processar doação");
+    } finally {
+      setDonationLoading(false);
     }
   };
 

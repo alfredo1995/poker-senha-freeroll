@@ -1,21 +1,16 @@
 import { NextResponse } from "next/server";
-import { createCheckout, findOrCreateCustomer } from "@/lib/asaas";
+import { createPixCharge } from "@/lib/efi";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const DONATION_AMOUNTS = [5, 10, 20, 50, 100] as const;
-
-function getBaseUrl(request: Request): string {
-  const host = request.headers.get("host") ?? "";
-  const protocol = host.includes("localhost") ? "http" : "https";
-  return `${protocol}://${host}`;
-}
+const EFI_PIX_KEY = process.env.EFI_PIX_KEY ?? "senhafreeroll@gmail.com";
 
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { amount, email, name, phone } = body;
+    const { amount, email, name, phone, cpf } = body;
 
     if (!amount || !DONATION_AMOUNTS.includes(amount)) {
       return NextResponse.json(
@@ -31,29 +26,24 @@ export async function POST(request: Request) {
       );
     }
 
-    const customerId = await findOrCreateCustomer({
+    const pix = await createPixCharge({
+      cpf,
       name,
       email,
       phone,
-    });
-
-    const baseUrl = getBaseUrl(request);
-    const checkout = await createCheckout({
-      customer: customerId,
-      billingType: "PIX",
       value: amount,
       description: `Doação ao Freeroll Radar - R$ ${amount.toFixed(2)}`,
-      returnUrl: `${baseUrl}/?donation=success`,
-      externalReference: `donation_${Date.now()}`,
+      pixKey: EFI_PIX_KEY,
     });
 
     return NextResponse.json({
-      id: checkout.id,
-      checkoutUrl: checkout.url,
-      value: checkout.value,
+      txid: pix.txid,
+      pixCopiaECola: pix.pixCopiaECola,
+      qrcodeBase64: pix.qrcodeBase64,
+      value: amount,
     });
   } catch (error) {
-    console.error("Erro ao criar checkout de doação:", error);
+    console.error("Erro ao criar cobrança PIX:", error);
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Erro ao processar doação" },
       { status: 500 }
@@ -64,6 +54,6 @@ export async function POST(request: Request) {
 export async function GET() {
   return NextResponse.json({
     amounts: DONATION_AMOUNTS,
-    message: "Use POST para criar um checkout de doação",
+    message: "Use POST para criar uma cobrança PIX",
   });
 }
