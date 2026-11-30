@@ -199,3 +199,159 @@
     <li><strong>tournaments</strong> — salas, nomes, horários, premiação, senha, fonte, status de alerta</li>
     <li><strong>alert_deliveries</strong> — controle de alertas enviados via Telegram (evita duplicidade)</li>
 </ul>
+<hr class="section-divider">
+
+<h2>4. Worker Legado (.NET) — <code>src/PokerFreerollAlert.Worker</code></h2>
+
+<p><em>Não é usado no deploy Vercel, mas mantido no repositório.</em></p>
+
+<table>
+    <thead>
+        <tr><th>Tecnologia</th><th>Versão</th><th>Uso</th></tr>
+    </thead>
+    <tbody>
+        <tr><td><span class="badge badge-legacy">Legado</span> .NET</td><td>8.0 (<code>net8.0</code>)</td><td>Worker Service (background service)</td></tr>
+        <tr><td><span class="badge badge-legacy">Legado</span> Entity Framework Core Sqlite</td><td>8.0.11</td><td>ORM com banco SQLite local</td></tr>
+        <tr><td><span class="badge badge-legacy">Legado</span> Microsoft.Extensions.Hosting</td><td>8.0.1</td><td>Hospedagem de worker</td></tr>
+        <tr><td><span class="badge badge-legacy">Legado</span> Microsoft.Extensions.Http.Resilience</td><td>8.10.0</td><td>Resiliência HTTP (retry, circuit breaker)</td></tr>
+        <tr><td><span class="badge badge-legacy">Legado</span> AngleSharp</td><td>1.1.2</td><td>Parsing/extração de HTML (scraping)</td></tr>
+        <tr><td><span class="badge badge-legacy">Legado</span> Telegram.Bot</td><td>22.0.2</td><td>Cliente da API do Telegram</td></tr>
+    </tbody>
+</table>
+
+<h3>Infra do worker</h3>
+<ul>
+    <li><strong>Docker</strong> (<code>Dockerfile</code> + <code>docker-compose.yml</code>) — containerização Alpine Linux</li>
+    <li><strong>SQLite</strong> — banco de dados local do worker</li>
+</ul>
+<hr class="section-divider">
+
+<h2>5. Infraestrutura e Deploy</h2>
+
+<table>
+    <thead>
+        <tr><th>Tecnologia</th><th>Uso</th></tr>
+    </thead>
+    <tbody>
+        <tr><td><span class="badge badge-infra">Infra</span> Vercel</td><td>Deploy e hospedagem da aplicação Next.js (<code>web/</code>) — região GRU1 (São Paulo)</td></tr>
+        <tr><td><span class="badge badge-infra">Infra</span> GitHub Actions</td><td>CI/CD e cron (agendado a cada 5 minutos: <code>*/5 * * * *</code>)</td></tr>
+        <tr><td><span class="badge badge-infra">Infra</span> Docker</td><td>Containerização do worker .NET legado</td></tr>
+        <tr><td><span class="badge badge-infra">Infra</span> Python</td><td>Script <code>web/scripts/fetch-freerollpass.py</code> usado no workflow de cron</td></tr>
+        <tr><td><span class="badge badge-infra">Infra</span> Telegram Bot API</td><td>Envio de alertas ~10 min antes do início dos freerolls</td></tr>
+    </tbody>
+</table>
+<hr class="section-divider">
+
+<h2>6. Gateways de Pagamento (Doações)</h2>
+
+<table>
+    <thead>
+        <tr><th>Gateway</th><th>Status</th><th>Detalhes</th></tr>
+    </thead>
+    <tbody>
+        <tr>
+            <td>EFI / Gerencianet</td><td>Ativo</td><td>PIX (cobranças via API, QR Code, cópia e cola)</td>
+        </tr>
+        <tr>
+            <td>Asaas</td><td>Pendente</td><td>Alternativa para cartão e assinaturas (código em <code>web/src/lib/asaas.ts</code>)</td>
+        </tr>
+    </tbody>
+</table>
+<hr class="section-divider">
+
+<h2>7. Ferramentas de IA no Desenvolvimento</h2>
+
+<p>Conforme documentado no <code>README.md</code> e <code>kilo.json</code>:</p>
+
+<table>
+    <thead>
+        <tr><th>Ferramenta</th><th>Modelo</th><th>Uso</th></tr>
+    </thead>
+    <tbody>
+        <tr>
+            <td><span class="badge badge-ia">IA</span> Kilo Code</td><td>Groq Code (gratuito)</td><td>Tarefas cotidianas de código, scrapers, ajustes UI</td>
+        </tr>
+        <tr>
+            <td><span class="badge badge-ia">IA</span> Ollama (local)</td><td>DeepSeek V2, Qwen 3.5 9B</td><td>Fallback offline, RX 580 (8 GB VRAM)</td>
+        </tr>
+        <tr>
+            <td><span class="badge badge-ia">IA</span> Pipeline pago</td><td>Codex → Antigravity → Cline</td><td>Depuração complexa, contextos longos, refatorações</td>
+        </tr>
+    </tbody>
+</table>
+<hr class="section-divider">
+
+<h2>8. Fontes de Dados (Scraping)</h2>
+
+<p>O projeto coleta dados de fontes públicas de poker:</p>
+
+<ul>
+    <li>Freerolls Brasil</li>
+    <li>Freeroll Passwords</li>
+    <li>GipsyTeam</li>
+    <li>World Poker Deals</li>
+    <li>AnyGamesir</li>
+    <li>MundoPoker</li>
+    <li>Cardmates</li>
+    <li>PokerNews</li>
+    <li>Partypoker</li>
+    <li>ACR Poker (oficial)</li>
+    <li>Freerollpass</li>
+<hr class="section-divider">
+
+<h2>10. Variáveis de Ambiente Principais</h2>
+
+<table>
+    <thead>
+        <tr><th>Variável</th><th>Descrição</th></tr>
+    </thead>
+    <tbody>
+        <tr><td><code>SUPABASE_URL</code></td><td>URL do projeto Supabase</td></tr>
+        <tr><td><code>SUPABASE_SERVICE_ROLE_KEY</code></td><td>Chave secreta do Supabase</td></tr>
+        <tr><td><code>TELEGRAM_BOT_TOKEN</code></td><td>Token do BotFather</td></tr>
+        <tr><td><code>TELEGRAM_CHAT_ID</code></td><td>Destino dos alertas</td></tr>
+        <tr><td><code>CRON_SECRET</code></td><td>Segredo do endpoint cron</td></tr>
+        <tr><td><code>ALERT_LEAD_MINUTES</code></td><td>Antecedência do alerta (padrão: 10 min)</td></tr>
+        <tr><td><code>NEXT_PUBLIC_SITE_URL</code></td><td>URL de produção (Vercel)</td></tr>
+        <tr><td><code>EFI_CLIENT_ID</code> / <code>EFI_CLIENT_SECRET</code></td><td>Credenciais Gerencianet (PIX)</td></tr>
+        <tr><td><code>ASAAS_ACCESS_TOKEN</code></td><td>Token Asaas (pendente)</td></tr>
+    </tbody>
+</table>
+
+<div class="footer">
+    <p><strong>Poker Senha Freeroll — Documentação Técnica</strong></p>
+    <p>Gerado automaticamente a partir do repositório: <code>github.com/alfredo1995/poker-senha-freeroll</code></p>
+    <p>Branch: main | Último commit: 9b5201e3cca609448f2a660904f57bb56ddc9bf9</p>
+</div>
+
+</body>
+</html>
+<hr class="section-divider">
+
+<h2>9. Estrutura de Diretórios</h2>
+
+<pre class="code">
+raiz/
+├── web/                              # Frontend Next.js (deploy Vercel)
+│   ├── src/
+│   │   ├── app/              # App Router + API Routes
+│   │   ├── lib/              # scraper, supabase, telegram, types, status
+│   │   ├── components/       # Componentes React
+│   │   └── api/              # Endpoints (cron, donations, tournaments, scan)
+│   ├── supabase/             # Schema SQL + migrações
+│   ├── scripts/              # Scripts Python (fetch-freerollpass)
+│   ├── package.json
+│   ├── vercel.json
+│   └── tsconfig.json
+├── src/PokerFreerollAlert.Worker/  # Worker .NET 8 legado
+├── Dockerfile
+├── docker-compose.yml
+├── .github/workflows/cron-scan.yml   # CI/CD + cron
+├── kilo.json                        # Config IA (Ollama)
+├── PokerFreerollAlert.sln           # Solução Visual Studio
+└── README.md
+</pre>
+    <li>PokerFreerollPasswords</li>
+</ul>
+
+<p><strong>Salas suportadas:</strong> GGPoker, ACR, WPT Global, PokerStars, 888poker, PartyPoker, ChampionPoker, KKPoker, PokerKing, Ignition, YaPoker, BetOnline, TigerGaming e outras.</p>

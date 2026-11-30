@@ -7,3 +7,4 @@ data/
 *.suo
 .vercel
 .env*
+node_modules
