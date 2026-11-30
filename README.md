@@ -121,15 +121,24 @@ dotnet run
 
 ## 🤖 IA trabalhando no projeto
 
-Este repositório usa **Kilo CLI**. Configuração em `kilo.json` (raiz) apontando para **Ollama local** (sem custo):
+Estamos trabalhando em conjunto as IAs para manter o projeto com custo otimizado e fallback confiável:
 
-- Provider: `ollama` → `http://localhost:11434/v1`
-- Modelo: `ollama/deepseek-v2:latest`
+### 1. Kilo Code → Groq Code (gratuito, renovação por cota)
+- Uso diário gratuito com renovação horária (200/h) e diária (200K/dia).
+- Ideal para tarefas cotidianas de código, geração de scrapers e ajustes de UI.
+
+### 2. Fallback infinito — Deep Code / Ollama local (offline, custo zero)
+- Rede de segurança quando as cotas gratuitas acabam.
+- Roda localmente na **RX 580 (8 GB VRAM)** via Ollama.
+- Modelos disponíveis: `ollama/deepseek-v2:latest`, `qwen3.5:9b`, `deepseek-v4.1-flash:cloud`.
 - Garanta Ollama rodando: `ollama serve` e modelo baixado: `ollama pull deepseek-v2`
+- Configuração em `kilo.json` (raiz) apontando para `http://localhost:11434/v1`.
 
-Outros modelos disponíveis localmente: `qwen3.5:9b`, `deepseek-v4.1-flash:cloud`.
+### 3. Orçamentos mensais (pago, reserva para tarefas pesadas)
+- Pipeline: **GitHub → Codex → Antigravity → Cline**
+- Usado para depuração complexa, contextos longos e refatorações de maior impacto.
 
-Troque o modelo via `/models` no Kilo e Deep Code, .
+> Dica: troque o modelo via `/models` no Kilo e Deep Code conforme a necessidade da tarefa.
 
 ---
 
