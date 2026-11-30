@@ -26,6 +26,14 @@ export const POKER_ROOMS = [
   "HighStakes",
   "Ozoon Poker",
   "MPL Poker",
+  "Bet365",
+  "William Hill",
+  "Betfair",
+  "Paddy Power",
+  "Sky Poker",
+  "BetMGM",
+  "Borgata",
+  "WSOP.com",
 ] as const;
 
 // PPPoker stays parseable for historical database rows, but is intentionally

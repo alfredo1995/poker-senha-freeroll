@@ -53,6 +53,14 @@ const roomLabels: Record<GridPokerRoom, string> = {
   HighStakes: "HighStakes",
   "Ozoon Poker": "Ozoon Poker",
   "MPL Poker": "MPL Poker",
+  Bet365: "Bet365",
+  "William Hill": "William Hill",
+  Betfair: "Betfair",
+  "Paddy Power": "Paddy Power",
+  "Sky Poker": "Sky Poker",
+  BetMGM: "BetMGM",
+  Borgata: "Borgata",
+  "WSOP.com": "WSOP.com",
 };
 
 const roomBanners: Record<GridPokerRoom, string> = {
@@ -83,6 +91,14 @@ const roomBanners: Record<GridPokerRoom, string> = {
   HighStakes: "/rooms/banners/highstakes.svg",
   "Ozoon Poker": "/rooms/banners/ozoonpoker.svg",
   "MPL Poker": "/rooms/banners/mplpoker.svg",
+  Bet365: "/rooms/banners/bet365.svg",
+  "William Hill": "/rooms/banners/williamhill.svg",
+  Betfair: "/rooms/banners/betfair.svg",
+  "Paddy Power": "/rooms/banners/paddypower.svg",
+  "Sky Poker": "/rooms/banners/skypoker.svg",
+  BetMGM: "/rooms/banners/betmgm.svg",
+  Borgata: "/rooms/banners/borgata.svg",
+  "WSOP.com": "/rooms/banners/wsop.svg",
 };
 
 const weekdayFormatter = new Intl.DateTimeFormat("pt-BR", {
