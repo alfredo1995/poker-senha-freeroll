@@ -90,6 +90,8 @@ async function efiRequest<T>(endpoint: string, options: RequestInit = {}): Promi
   const token = await getEfiToken();
   const baseUrl = EFI_SANDBOX ? SANDBOX_API_URL : EFI_API_URL;
 
+  console.log(`[EFI] Request: ${baseUrl}${endpoint}`, { method: options.method ?? "GET" });
+
   const response = await fetch(`${baseUrl}${endpoint}`, {
     ...options,
     headers: {
@@ -101,10 +103,12 @@ async function efiRequest<T>(endpoint: string, options: RequestInit = {}): Promi
 
   const data = await response.json();
 
+  console.log(`[EFI] Response: ${response.status}`, data);
+
   if (!response.ok) {
     const errorMsg = Array.isArray(data.errors)
       ? data.errors.map((e: { message: string }) => e.message).join(", ")
-      : data.error_description ?? `Erro EFI: ${response.status}`;
+      : data.error_description ?? `Erro EFI: ${response.status} - ${JSON.stringify(data)}`;
     throw new Error(errorMsg);
   }
 
