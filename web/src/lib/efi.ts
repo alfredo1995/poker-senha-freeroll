@@ -1,4 +1,6 @@
 const EFI_API_URL = process.env.EFI_API_URL ?? "https://api.gerencianet.com.br/v2";
+const EFI_SANDBOX = process.env.EFI_SANDBOX === "true";
+const SANDBOX_API_URL = "https://api-sandbox.gerencianet.com.br/v2";
 const EFI_CLIENT_ID = process.env.EFI_CLIENT_ID;
 const EFI_CLIENT_SECRET = process.env.EFI_CLIENT_SECRET;
 const EFI_CERT_PATH = process.env.EFI_CERT_PATH;
@@ -58,9 +60,10 @@ async function getEfiToken(): Promise<string> {
     throw new Error("EFI_CLIENT_ID e EFI_CLIENT_SECRET não configurados");
   }
 
+  const baseUrl = EFI_SANDBOX ? SANDBOX_API_URL : EFI_API_URL;
   const auth = Buffer.from(`${EFI_CLIENT_ID}:${EFI_CLIENT_SECRET}`).toString("base64");
 
-  const response = await fetch(`${EFI_API_URL}/auth/token`, {
+  const response = await fetch(`${baseUrl}/auth/token`, {
     method: "POST",
     headers: {
       "Authorization": `Basic ${auth}`,
@@ -85,8 +88,9 @@ async function getEfiToken(): Promise<string> {
 
 async function efiRequest<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const token = await getEfiToken();
+  const baseUrl = EFI_SANDBOX ? SANDBOX_API_URL : EFI_API_URL;
 
-  const response = await fetch(`${EFI_API_URL}${endpoint}`, {
+  const response = await fetch(`${baseUrl}${endpoint}`, {
     ...options,
     headers: {
       "Authorization": `Bearer ${token}`,
