@@ -1,4 +1,4 @@
-{
+﻿{
   "compilerOptions": {
     "target": "ES2022",
     "module": "NodeNext",
@@ -27,6 +27,15 @@
       "@admin/*": ["src/admin/*"]
     }
   },
-  "include": ["src/**/*"],
-  "exclude": ["node_modules", "dist", "tests"]
+  "include": [
+    "src/shared/**/*",
+    "src/orchestrator/**/*",
+    "src/discovery/**/*",
+    "src/crawler/**/*",
+    "src/parser/**/*",
+    "src/publisher/**/*",
+    "src/db/**/*",
+    "src/admin/**/*"
+  ],
+  "exclude": ["node_modules", "dist", "tests", "src/application", "src/domain", "src/infrastructure", "src/presentation"]
 }
