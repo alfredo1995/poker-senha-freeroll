@@ -218,6 +218,34 @@ const ROOM_QUERIES = {
   ],
 };
 
+// Community / forum / aggregator queries. These target open pages where the
+// runner passes directly (200) and passwords actually appear, so the graph
+// grows without extra search spend.
+const COMMUNITY_QUERIES = {
+  en: [
+    "freeroll password site:reddit.com/r/poker",
+    "freeroll password site:2plus2.com",
+    "freeroll password site:cardschat.com",
+    "freeroll password site:pokerforums.com",
+    "freeroll password forum thread",
+    "poker freeroll passwords list",
+    "freeroll password aggregator",
+    "daily freeroll password thread",
+  ],
+  pt: [
+    "senha freeroll forum poker",
+    "senha freeroll comunidade poker",
+    "freeroll senha site:reddit.com/r/pokerbr",
+    "lista senhas freeroll poker",
+    "senha freeroll poker forum brasil",
+  ],
+  es: [
+    "contraseña freeroll foro poker",
+    "freeroll contraseña comunidad",
+    "lista contraseñas freeroll poker",
+  ],
+};
+
 export function generateDiscoveryQueries(): Array<{
   query: string;
   language: string;
@@ -253,6 +281,17 @@ export function generateDiscoveryQueries(): Array<{
         language: lang,
         category: DiscoveryQueryCategory.RoomSpecific,
         room: roomMatch ? roomMatch[1] : undefined,
+      });
+    }
+  }
+
+  // Add community/forum/aggregator queries (open pages the runner can read).
+  for (const [lang, queryList] of Object.entries(COMMUNITY_QUERIES)) {
+    for (const query of queryList) {
+      queries.push({
+        query,
+        language: lang,
+        category: DiscoveryQueryCategory.Password,
       });
     }
   }
@@ -322,12 +361,14 @@ export async function runDiscoveryCycle(): Promise<void> {
           else if (query.category === "schedule") relevanceScore = 20;
           else if (query.category === "promotion") relevanceScore = 15;
 
-          // Boost score for known poker domains
+          // Boost score for known poker domains and open community/aggregator sources.
           const pokerDomains = [
             "poker", "freeroll", "cardschat", "pokernews", "pokertournament",
             "freerollpassword", "pokerfreeroll", "pokerforum", "2plus2",
             "ggpoker", "acrpoker", "pokerstars", "partypoker", "wpt",
-            "coinpoker", "888poker", "redstarpoker", "pppoker"
+            "coinpoker", "888poker", "redstarpoker", "pppoker",
+            "reddit.com", "pokerforums", "cardmates", "freerolltracker",
+            "freerollsdb", "freeroll.today", "educapoker"
           ];
           if (pokerDomains.some(d => domain.includes(d))) {
             relevanceScore += 20;

@@ -58,6 +58,29 @@ Agenda web para consultar freerolls e senhas públicas de **GGPoker, ACR, WPT Gl
 
 ---
 
+## 🔧 Tecnologias do Sistema — Papel de Cada Uma
+
+| Tecnologia | Papel / O que faz |
+|---|---|
+| **Python + curl_cffi** | Executam os crawlers e o discovery engine no GitHub Actions, fazendo requisições HTTP com impersonation (Chrome) para burlar proteções como Cloudflare; aceita `PROXY_URL` opcional quando ativado. |
+| **TypeScript, Node.js e Next.js** | Entregam a aplicação web, rotas/API e interface do sistema na nuvem (Vercel), usando Next.js 16 App Router e React 19. |
+| **PostgreSQL (Supabase)** | Armazena de forma persistente os dados estruturados de fontes, documentos, torneios e senhas. |
+| **Upstash Redis** | Atua como camada rápida de cache, controle de estado/fila e limitação/deduplicação durante a execução na nuvem. |
+| **GitHub Actions** | Agenda e roda automaticamente os workflows (`cron-scan.yml` a cada 20 min e `discovery-engine.yml` a cada 35 min) sem depender da sua máquina. |
+| **Brave Search API** | Busca novas páginas e fontes na web para alimentar a descoberta de freerolls. |
+| **Groq LLM (qwen/qwen3.8-27b)** | Lê o conteúdo extraído das páginas e estrutura as informações/senhas em formato JSON. |
+| **Telegram** | Envia alertas automáticos com os freerolls e senhas encontrados (~10 min antes do início). |
+| **Cheerio** | Faz parsing e extração de HTML das fontes públicas de poker nos scrapers. |
+| **BullMQ** | Gerencia filas, agendamento e workers do Discovery Engine. |
+| **Fastify** | Fornece a API administrativa do Discovery Engine (monitoramento, dashboard, Swagger). |
+| **Playwright** | Automação de navegador para crawling dinâmico de páginas que dependem de JavaScript. |
+| **Docker** | Containeriza o worker legado .NET e serviços do Discovery Engine. |
+| **.NET 8 / EF Core SQLite** | Worker legado (não usado no deploy Vercel, mantido como alternativa no repositório). |
+| **Vitest** | Framework de testes unitários da aplicação web (`web/`). |
+| **Telegram Bot API** | Envio programático de alertas de freerolls via bot do Telegram. |
+
+---
+
 ## 📂 Estrutura do código
 
 ```

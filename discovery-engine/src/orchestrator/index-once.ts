@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { logger } from "../shared/logger.js";
 import { config } from "../shared/config.js";
-import { initializeDiscoveryQueries, runDiscoveryCycle } from "../discovery/index.js";
+import { initializeDiscoveryQueries, runDiscoveryCycle, runSourceExpansion } from "../discovery/index.js";
 import { crawlStaticPage, crawlRSSFeed } from "../crawler/index.js";
 import { extractFreerolls } from "../parser/index.js";
 import { publishFreerolls } from "../publisher/index.js";
@@ -11,9 +11,16 @@ import {
   insertSourceLink,
   updateSourceCheck,
 } from "../db/supabase.js";
+import { recordSourceFeedback, applySourceScore, getBestHours } from "../db/feedback.js";
 import { SourceType } from "../shared/types.js";
 
 const mainLogger = logger.child({ component: "main-once" });
+
+function httpStatusFromError(error: unknown): number | null {
+  const message = error instanceof Error ? error.message : String(error);
+  const match = message.match(/HTTP (\d{3})/);
+  return match ? Number(match[1]) : null;
+}
 
 async function runOnce(): Promise<void> {
   mainLogger.info("Starting FreeRoll Discovery Engine (one-shot, no Redis)");
@@ -44,10 +51,8 @@ async function runOnce(): Promise<void> {
     for (const source of sources) {
       try {
         const sourceType = (source.source_type as SourceType) ?? SourceType.Web;
-        let rawText = "";
-        let title: string | null = null;
-        let publishedAt: Date | null = null;
-        let links: Array<{ url: string; classification: string | null }> = [];
+        let extractions = 0;
+        let validPasswords = 0;
 
         if (sourceType === SourceType.RSS) {
           const results = await crawlRSSFeed(source.url);
@@ -63,10 +68,22 @@ async function runOnce(): Promise<void> {
             });
             if (isNew) {
               totalNewDocs++;
-              await extractFreerolls(id, source.id, r.url, r.rawText, sourceType);
+              const parsed = await extractFreerolls(id, source.id, r.url, r.rawText, sourceType);
+              extractions += parsed.extractions;
+              validPasswords += parsed.validPasswords;
             }
           }
           await updateSourceCheck(source.id, true, 5);
+          await recordSourceFeedback({
+            sourceId: source.id,
+            httpStatus: 200,
+            success: true,
+            newDocuments: results.length,
+            extractions,
+            validPasswords,
+            pattern: "rss",
+          });
+          await applySourceScore(source.id, { success: true, httpStatus: 200, extractions, validPasswords });
           continue;
         }
 
@@ -84,7 +101,9 @@ async function runOnce(): Promise<void> {
         if (isNew) {
           totalNewDocs++;
           mainLogger.debug({ sourceId: source.id, url: source.url }, "New document, parsing...");
-          await extractFreerolls(id, source.id, result.url, result.rawText, sourceType);
+          const parsed = await extractFreerolls(id, source.id, result.url, result.rawText, sourceType);
+          extractions = parsed.extractions;
+          validPasswords = parsed.validPasswords;
 
           for (const link of result.links) {
             await insertSourceLink({
@@ -97,12 +116,56 @@ async function runOnce(): Promise<void> {
 
         const relevanceDelta = isNew ? Math.min(2, 10) : -2;
         await updateSourceCheck(source.id, true, relevanceDelta);
+        await recordSourceFeedback({
+          sourceId: source.id,
+          httpStatus: 200,
+          success: true,
+          newDocuments: isNew ? 1 : 0,
+          extractions,
+          validPasswords,
+          pattern: "password",
+        });
+        await applySourceScore(source.id, {
+          success: true,
+          httpStatus: 200,
+          newDocuments: isNew ? 1 : 0,
+          extractions,
+          validPasswords,
+        });
       } catch (error) {
-        mainLogger.warn({ sourceId: source.id, url: source.url, error: error instanceof Error ? error.message : error }, "Crawl failed");
+        const httpStatus = httpStatusFromError(error);
+        mainLogger.warn(
+          { sourceId: source.id, url: source.url, httpStatus, error: error instanceof Error ? error.message : error },
+          "Crawl failed"
+        );
         await updateSourceCheck(source.id, false, -10);
+        await recordSourceFeedback({
+          sourceId: source.id,
+          httpStatus,
+          success: false,
+          notes: error instanceof Error ? error.message : String(error),
+        });
+        await applySourceScore(source.id, { success: false, httpStatus });
       }
     }
     mainLogger.info({ totalNewDocs }, "Crawling completed");
+
+    // 3b. Expand the source graph for free from links found in crawled pages.
+    try {
+      await runSourceExpansion();
+    } catch (error) {
+      mainLogger.warn({ err: error instanceof Error ? error.message : error }, "Source expansion failed");
+    }
+
+    // 3c. Learn which hours actually yield passwords (feedback memory).
+    try {
+      const best = await getBestHours(10);
+      if (best.length) {
+        mainLogger.info({ bestHours: best.slice(0, 5) }, "Learned best password hours");
+      }
+    } catch {
+      // best-effort learning; never block publishing
+    }
 
     // 4. Publish freerolls to main site
     mainLogger.info("Publishing freerolls...");

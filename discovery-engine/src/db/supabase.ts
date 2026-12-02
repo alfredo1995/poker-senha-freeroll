@@ -145,6 +145,11 @@ export interface SourceRow {
   metadata: Record<string, unknown>;
   created_at: string;
   updated_at: string;
+  score?: number;
+  success_count?: number;
+  extraction_count?: number;
+  valid_password_count?: number;
+  quarantine_until?: string | null;
 }
 
 export async function upsertSource(source: {
@@ -191,6 +196,24 @@ export async function upsertSource(source: {
 export async function getSourcesForMonitoring(limit: number = 100): Promise<SourceRow[]> {
   const client = getSupabase();
   const now = new Date().toISOString();
+
+  // Preferred: order by learned score and skip quarantined sources.
+  const scored = await client
+    .from("sources")
+    .select("*")
+    .eq("status", "active")
+    .lte("next_check_at", now)
+    .or(`quarantine_until.is.null,quarantine_until.lte.${now}`)
+    .order("score", { ascending: false })
+    .order("relevance_score", { ascending: false })
+    .limit(limit);
+
+  if (!scored.error) {
+    return scored.data ?? [];
+  }
+
+  // Fallback: scoring columns/table not migrated yet.
+  dbLogger.debug({ error: scored.error.message }, "Scored source query unavailable; using relevance fallback");
 
   const { data, error } = await client
     .from("sources")

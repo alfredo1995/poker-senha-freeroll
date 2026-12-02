@@ -196,7 +196,7 @@ export async function extractFreerolls(
   url: string,
   rawText: string,
   sourceType: string
-): Promise<void> {
+): Promise<{ extractions: number; validPasswords: number }> {
   parserLogger.debug({ documentId, url }, "Starting AI extraction");
 
   try {
@@ -204,13 +204,13 @@ export async function extractFreerolls(
 
     const response = await callLLMWithRetry(documentId, prompt);
     if (!response) {
-      return;
+      return { extractions: 0, validPasswords: 0 };
     }
 
     const content = response.choices[0]?.message?.content;
     if (!content) {
       parserLogger.warn({ documentId }, "Empty response from LLM");
-      return;
+      return { extractions: 0, validPasswords: 0 };
     }
 
     let extractions: FreerollExtraction[];
@@ -237,12 +237,14 @@ export async function extractFreerolls(
       }));
     } catch (parseError) {
       parserLogger.error({ error: parseError, content: content.slice(0, 500) }, "Failed to parse LLM response");
-      return;
+      return { extractions: 0, validPasswords: 0 };
     }
 
     parserLogger.info({ documentId, count: extractions.length }, "Extractions received");
 
     const now = new Date();
+    let processed = 0;
+    let validPasswords = 0;
 
     for (const ext of extractions) {
       try {
@@ -305,6 +307,7 @@ export async function extractFreerolls(
 
         // If password found, store in password history
         if (ext.password && ext.password.trim()) {
+          validPasswords++;
           await insertTournamentPassword({
             freerollId: id,
             password: ext.password.trim(),
@@ -313,6 +316,8 @@ export async function extractFreerolls(
           });
         }
 
+        processed++;
+
         // Queue for deduplication check
         await addDeduplicateJob({ freerollId: id });
 
@@ -320,6 +325,8 @@ export async function extractFreerolls(
         parserLogger.error({ error: extError, extraction: ext }, "Failed to process extraction");
       }
     }
+
+    return { extractions: processed, validPasswords };
   } catch (error) {
     parserLogger.error({ error, documentId }, "AI extraction failed");
     throw error;
