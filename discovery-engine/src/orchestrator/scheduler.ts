@@ -1,17 +1,19 @@
 import { Queue } from "bullmq";
-import { getConnection, QUEUE_NAMES, addDiscoveryJob, addCrawlJob, addPublishJob, addExpireJob, addSourceExpansionJob } from "./queues.js";
+import { getConnection, QUEUE_NAMES, addDiscoveryJob, addCrawlJob, addPublishJob, addExpireJob, addSourceExpansionJob, getQueue } from "./queues.js";
 import { logger } from "../shared/logger.js";
 import { getSourcesForMonitoring, getActiveDiscoveryQueries } from "../db/supabase.js";
 import { config } from "../shared/config.js";
 
 const schedulerLogger = logger.child({ component: "scheduler" });
 
-// Scheduler queues
-const schedulerQueues: Record<string, Queue> = {};
+// Scheduler queues - lazy to avoid Redis connection on import
+const schedulerQueues: Partial<Record<string, Queue>> = {};
 
-// Initialize scheduler queues
-for (const name of Object.values(QUEUE_NAMES)) {
-  schedulerQueues[name] = new Queue(name, { connection: getConnection() });
+function getSchedulerQueue(name: string): Queue {
+  if (!schedulerQueues[name]) {
+    schedulerQueues[name] = getQueue(name as any);
+  }
+  return schedulerQueues[name]!;
 }
 
 // Discovery scheduler - runs discovery queries
@@ -76,7 +78,7 @@ export async function startSchedulers(): Promise<void> {
   schedulerLogger.info("Starting schedulers");
 
   // Discovery: every N minutes
-  await schedulerQueues[QUEUE_NAMES.DISCOVERY].add(
+  await getSchedulerQueue(QUEUE_NAMES.DISCOVERY).add(
     "scheduled-discovery",
     {},
     {
@@ -86,7 +88,7 @@ export async function startSchedulers(): Promise<void> {
   );
 
   // Source monitoring: every 5 minutes
-  await schedulerQueues[QUEUE_NAMES.CRAWL].add(
+  await getSchedulerQueue(QUEUE_NAMES.CRAWL).add(
     "scheduled-monitoring",
     {},
     {
@@ -96,7 +98,7 @@ export async function startSchedulers(): Promise<void> {
   );
 
   // Publishing: every 10 minutes
-  await schedulerQueues[QUEUE_NAMES.PUBLISH].add(
+  await getSchedulerQueue(QUEUE_NAMES.PUBLISH).add(
     "scheduled-publish",
     {},
     {
@@ -106,7 +108,7 @@ export async function startSchedulers(): Promise<void> {
   );
 
   // Expiration: every 5 minutes
-  await schedulerQueues[QUEUE_NAMES.EXPIRE].add(
+  await getSchedulerQueue(QUEUE_NAMES.EXPIRE).add(
     "scheduled-expire",
     {},
     {
@@ -116,7 +118,7 @@ export async function startSchedulers(): Promise<void> {
   );
 
   // Source expansion: every hour
-  await schedulerQueues[QUEUE_NAMES.SOURCE_EXPANSION].add(
+  await getSchedulerQueue(QUEUE_NAMES.SOURCE_EXPANSION).add(
     "scheduled-expansion",
     {},
     {
@@ -132,7 +134,7 @@ export async function startSchedulers(): Promise<void> {
 export async function stopSchedulers(): Promise<void> {
   schedulerLogger.info("Stopping schedulers");
   await Promise.all(
-    Object.values(schedulerQueues).map(q => q.close())
+    Object.values(schedulerQueues).map(q => q?.close())
   );
   schedulerLogger.info("Schedulers stopped");
 }
