@@ -6,27 +6,78 @@ Agenda web para consultar freerolls e senhas públicas de **GGPoker, ACR, WPT Gl
 
 ## 🏗️ Arquitetura
 
+```mermaid
+flowchart TD
+    %% External triggers
+    GH[GitHub Actions<br/>cron-scan.yml • discovery-engine.yml]
+    
+    %% Main site on Vercel
+    subgraph Vercel["☁️ Vercel — web/ (Next.js 16)"]
+        direction TB
+        UI[🌐 Frontend<br/>Next.js App Router + React 19]
+        API[🔌 API Routes<br/>/api/tournaments • /api/cron/scan • /api/donations]
+        SCRAP[🕷️ Scrapers<br/>cheerio • curl_cffi]
+        TG[📬 Telegram Bot API<br/>alertas ~10 min antes]
+    end
+    
+    %% Discovery Engine
+    subgraph Discovery["🔍 Discovery Engine<br/>discovery-engine/"]
+        direction TB
+        BRAVE[🔎 Brave Search API<br/>novas fontes]
+        CRAWL[🕸️ Crawler<br/>Node.js + Playwright/Python]
+        LLM[🧠 Groq LLM<br/>qwen/qwen3.8-27b → JSON]
+        BULL[⚙️ BullMQ + Redis<br/>filas e workers]
+        PUB[📤 Publisher<br/>HTTP API → site]
+    end
+    
+    %% Data layer
+    subgraph Data["🗄️ Dados"]
+        SUPABASE[(PostgreSQL<br/>Supabase<br/>tournaments • alert_deliveries)]
+        REDIS[(Upstash Redis<br/>cache • dedup • rate limit)]
+    end
+    
+    %% Flows
+    GH -->|discovery cycle| Discovery
+    GH -->|cron scan| SCRAP
+    
+    BRAVE --> CRAWL
+    CRAWL --> LLM
+    LLM --> BULL
+    BULL --> PUB
+    PUB -->|POST /api/tournaments| API
+    
+    UI --> API
+    API --> SUPABASE
+    SCRAP -->|POST /api/cron/scan| API
+    SCRAP -->|fontes públicas| WEB[🌐 Fontes públicas de poker]
+    API --> TG
+    
+    SUPABASE <--> REDIS
+    API <--> REDIS
+    
+    %% Styling
+    classDef vercel fill:#e1f5fe,stroke:#01579b,stroke-width:2px
+    classDef discovery fill:#fff3e0,stroke:#e65100,stroke-width:2px
+    classDef data fill:#e8f5e9,stroke:#1b5e20,stroke-width:2px
+    classDef external fill:#f3e5f5,stroke:#4a148c,stroke-width:2px
+    
+    class UI,API,SCRAP,TG vercel
+    class BRAVE,CRAWL,LLM,BULL,PUB discovery
+    class SUPABASE,REDIS data
+    class GH,WEB external
+    
+    linkStyle default stroke-width:2px,fill:none,stroke:#666
+    linkStyle 7 stroke:#ff6f00,stroke-width:3px
+    linkStyle 8 stroke:#ff6f00,stroke-width:3px
 ```
-┌─────────────────────────────────────────────────────────────┐
-│                        Vercel (web/)                        │
-│  ┌──────────┐   ┌──────────────┐   ┌────────────────────┐   │
-│  │ Next.js  │──▶│ /api/        │──▶│ Supabase (Postgres)│   │
-│  │ App Rtr  │   │ tournaments  │   │ tournaments table  │   │
-│  │ (React)  │   │ cron/scan    │   └────────────────────┘   │
-│  └──────────┘   └──────┬───────┘                            │
-│                        │                                    │
-│                        ▼                                    │
-│              ┌──────────────────┐                           │
-│              │ Scrapers (cheerio)│──▶ Fontes públicas       │
-│              └────────┬─────────┘                           │
-│                       │                                     │
-│                       ▼                                     │
-│              ┌──────────────────┐                           │
-│              │ Telegram Bot API │                           │
-│              └──────────────────┘                           │
-└─────────────────────────────────────────────────────────────┘
-        ▲ cron a cada 5min (GitHub Actions)
-```
+
+### Como os dados fluem
+
+1. **GitHub Actions** dispara dois workflows agendados: `cron-scan.yml` (a cada 20 min) e `discovery-engine.yml` (a cada 35 min).
+2. **Cron Scan**: Python + `curl_cffi` baixa páginas públicas de freerolls e envia para a API do Vercel, que grava no Supabase e dispara alertas no Telegram.
+3. **Discovery Engine**: Brave Search API encontra novas fontes → crawler extrai conteúdo → Groq LLM estrutura os dados em JSON → BullMQ gerencia a fila → publicação via API para o site principal.
+4. **Frontend (Next.js na Vercel)** consome os dados do Supabase e exibe a agenda de freerolls para o usuário.
+5. **Upstash Redis** armazena cache, controle de deduplicação e rate limiting.
 
 ---
 
@@ -78,6 +129,32 @@ Agenda web para consultar freerolls e senhas públicas de **GGPoker, ACR, WPT Gl
 | **.NET 8 / EF Core SQLite** | Worker legado (não usado no deploy Vercel, mantido como alternativa no repositório). |
 | **Vitest** | Framework de testes unitários da aplicação web (`web/`). |
 | **Telegram Bot API** | Envio programático de alertas de freerolls via bot do Telegram. |
+
+---
+
+## ☁️ Plataforma Cloud-Native — Eventos e Agendamentos
+
+O sistema é uma **plataforma cloud-native orientada a eventos e agendamentos**, construída com os seguintes componentes:
+
+- **Python (`curl_cffi`)**: crawlers e discovery engine rodando no GitHub Actions, realizando requisições HTTP com impersonation de navegador (Chrome) para contornar proteções anti-bot como Cloudflare; suporta `PROXY_URL` opcional.
+- **TypeScript / Node.js / Next.js na Vercel**: aplicação web, rotas/API e interface do usuário entregues na nuvem.
+- **PostgreSQL no Supabase**: banco de dados relacional persistente para fontes, documentos, torneios e senhas.
+- **Upstash Redis**: camada rápida de cache, controle de estado/fila, limitação de taxa e deduplicação.
+- **GitHub Actions**: orquestração de workflows agendados (`cron-scan.yml` a cada 20 min e `discovery-engine.yml` a cada 35 min), sem depender de máquina local.
+- **Brave Search API**: busca de novas páginas e fontes na web para alimentar o motor de descoberta.
+- **Groq LLM (`qwen/qwen3.8-27b`)**: leitura de conteúdo extraído das páginas e estruturação das informações/senhas em formato JSON.
+- **Telegram**: envio de alertas automáticos com freerolls e senhas encontrados (~10 min antes do início).
+
+### Padrões Arquiteturais
+
+O sistema é estruturado com os seguintes padrões de projeto:
+
+| Padrão | Descrição |
+|---|---|
+| **Pipeline** | Fluxo de processamento em etapas: descoberta (Brave Search) → crawler (Python/curl_cffi ou Playwright) → extração (Groq LLM ou parser determinístico) → publicação (API → site) → alerta (Telegram). |
+| **Producer** | GitHub Actions e scrapers produzem eventos de varredura e descoberta que alimentam filas e workers. |
+| **Circuit Breaker / Cooldown & Quarantine** | Fontes com falhas recorrentes são temporariamente desativadas ou colocadas em quarentena, evitando sobrecarga e spam de erros. |
+| **Adapter / Strategy** | Cada fonte de dados tem seu adaptador/estrategia de scraping e parsing, permitindo adicionar ou trocar fontes sem alterar o núcleo do sistema. |
 
 ---
 
