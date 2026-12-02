@@ -50,7 +50,7 @@ const roomLabels: Record<GridPokerRoom, string> = {
 };
 
 const roomBanners: Partial<Record<GridPokerRoom, string>> = {
-  GGPoker: "/rooms/banners/ggpoker.jpg",
+  GGPoker: "/rooms/banners/ggpoker.png",
   ACR: "/rooms/banners/acr.webp",
   WPT: "/rooms/banners/wpt.webp",
   PokerStars: "/rooms/banners/pokerstars.webp",
@@ -110,11 +110,12 @@ function Password({
   now: Date;
 }) {
   const [copied, setCopied] = useState(false);
+  const password = tournament.password?.trim();
 
-  if (tournament.passwordStatus === "available" && tournament.password) {
+  if (password) {
     async function copyPassword() {
       try {
-        await navigator.clipboard.writeText(tournament.password!);
+        await navigator.clipboard.writeText(password!);
         setCopied(true);
         window.setTimeout(() => setCopied(false), 1500);
       } catch (error) {
@@ -124,7 +125,7 @@ function Password({
 
     return (
       <button className="password-value" onClick={copyPassword} title="Copiar senha">
-        <code>{tournament.password}</code>
+        <code>{password}</code>
         <span>{copied ? "Copiada" : "Copiar"}</span>
       </button>
     );
@@ -313,7 +314,7 @@ useEffect(() => {
     (tournament) => getBrazilDay(tournament.startAt) > today,
   ).length;
   const withPasswordCount = roomTournaments.filter(
-    (t) => t.passwordStatus === "available" && Boolean(t.password),
+    (t) => Boolean(t.password?.trim()),
   ).length;
 
   const visibleTournaments = useMemo(() => {
@@ -331,7 +332,7 @@ useEffect(() => {
         }
       }
       if (passwordFilter === "available") {
-        return tournament.passwordStatus === "available" && Boolean(tournament.password);
+        return Boolean(tournament.password?.trim());
       }
       return true;
     });

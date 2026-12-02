@@ -110,11 +110,47 @@ export function getPasswordAvailabilityInfo(
   tournament: Pick<
     FreerollTournament,
     "startAt" | "passwordStatus" | "passwordAvailableAt"
-  >,
+  > & { password?: string | null },
   now = new Date(),
 ): PasswordAvailabilityInfo {
   const startMs = Date.parse(tournament.startAt);
   const nowMs = now.getTime();
+  const hasPassword = Boolean(tournament.password?.trim());
+
+  // A real password always wins: the card renders it with a Copy button.
+  if (hasPassword) {
+    return { primary: "Senha dispon\u00edvel", detail: "" };
+  }
+
+  // Effective release time: explicit from the source, else 30 min before start.
+  const releaseAt = tournament.passwordAvailableAt
+    ? new Date(tournament.passwordAvailableAt)
+    : Number.isFinite(startMs)
+      ? new Date(startMs - 30 * 60_000)
+      : null;
+  const releaseMs = releaseAt ? releaseAt.getTime() : NaN;
+  const started = Number.isFinite(startMs) && nowMs >= startMs;
+  const lateReg = started && nowMs <= startMs + LATE_REG_WINDOW_MS;
+
+  // Release time already passed: never surface a stale past time.
+  if (Number.isFinite(releaseMs) && releaseMs <= nowMs) {
+    if (lateReg) {
+      return {
+        primary: "Senha n\u00e3o divulgada",
+        detail: "Registro tardio aberto \u2014 sem senha at\u00e9 o momento",
+      };
+    }
+    if (started) {
+      return {
+        primary: "Senha n\u00e3o divulgada",
+        detail: "Torneio iniciado \u2014 sem senha dispon\u00edvel",
+      };
+    }
+    return {
+      primary: "Aguardando divulga\u00e7\u00e3o",
+      detail: "A senha ainda n\u00e3o foi publicada",
+    };
+  }
 
   // Open freeroll / no password published yet: show when it will be released.
   if (tournament.passwordStatus === "none") {

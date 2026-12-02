@@ -61,7 +61,7 @@ describe("tournament-status", () => {
     expect(info.primary).toBe("Disponível em breve (até 20:00 BRT)");
   });
 
-  it("informs late registration window when tournament started without a published password", () => {
+  it("shows a coherent state when late registration is open without a published password", () => {
     const now = new Date("2026-11-29T23:15:00.000Z"); // 20:15 BRT
     const startAt = "2026-11-29T23:00:00.000Z"; // 20:00 BRT
 
@@ -70,7 +70,33 @@ describe("tournament-status", () => {
       now,
     );
 
-    expect(info.primary).toBe("Aguardando divulgação");
-    expect(info.detail).toBe("Registro tardio aberto até ~21:00 BRT");
+    expect(info.primary).toBe("Senha não divulgada");
+    expect(info.detail).toContain("Registro tardio aberto");
+  });
+
+  it("never surfaces a past release time once the tournament has started", () => {
+    const now = new Date("2026-11-29T23:45:00.000Z"); // 20:45 BRT
+    const startAt = "2026-11-29T23:00:00.000Z"; // 20:00 BRT
+    const passwordAvailableAt = "2026-11-29T22:30:00.000Z"; // 19:30 BRT (past)
+
+    const info = getPasswordAvailabilityInfo(
+      { startAt, passwordStatus: "pending", passwordAvailableAt },
+      now,
+    );
+
+    expect(info.primary).not.toMatch(/19:30/);
+    expect(info.primary).toBe("Senha não divulgada");
+  });
+
+  it("shows the password when one is present in the record", () => {
+    const now = new Date("2026-11-29T23:15:00.000Z"); // 20:15 BRT
+    const startAt = "2026-11-29T23:00:00.000Z"; // 20:00 BRT
+
+    const info = getPasswordAvailabilityInfo(
+      { startAt, passwordStatus: "available", password: "ABC123" },
+      now,
+    );
+
+    expect(info.primary).toBe("Senha disponível");
   });
 });
