@@ -68,7 +68,7 @@ export function DonationModal({ isOpen, onClose }: { isOpen: boolean; onClose: (
       const response = await fetch("/api/donations", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ amount: selectedAmount, email, name, phone: phone || undefined, cpf: cpf || undefined }),
+        body: JSON.stringify({ amount: selectedAmount, email, name, phone: phone || undefined, cpf }),
       });
 
       const data = await response.json();
@@ -79,9 +79,9 @@ export function DonationModal({ isOpen, onClose }: { isOpen: boolean; onClose: (
 
       setState({
         status: "success",
-        pixPayload: data.pixPayload,
-        qrCode: data.qrCode,
-        expiresAt: data.expiresAt,
+        pixPayload: data.pixCopiaECola,
+        qrCode: data.qrcodeBase64,
+        expiresAt: data.expiresAt ?? new Date(Date.now() + 24 * 60 * 60_000).toISOString(),
         value: data.value,
       });
     } catch (error) {
@@ -161,13 +161,15 @@ export function DonationModal({ isOpen, onClose }: { isOpen: boolean; onClose: (
             </div>
 
             <div className="form-group">
-              <label htmlFor="cpf">CPF (opcional - para nota fiscal)</label>
+              <label htmlFor="cpf">CPF *</label>
               <input
                 id="cpf"
                 type="text"
                 value={cpf}
                 onChange={(e) => setCpf(e.target.value)}
                 placeholder="000.000.000-00"
+                maxLength={14}
+                required
               />
             </div>
 

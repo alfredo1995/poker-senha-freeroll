@@ -37,11 +37,19 @@ export async function POST(request: Request) {
       );
     }
 
+    const cpfDigits = typeof cpf === "string" ? cpf.replace(/\D/g, "") : "";
+    if (cpfDigits.length !== 11) {
+      return NextResponse.json(
+        { error: "CPF é obrigatório e deve ter 11 dígitos." },
+        { status: 400 }
+      );
+    }
+
     // Cadastra (ou reutiliza) o cliente no Asaas pelo e-mail
     const customerId = await findOrCreateCustomer({
       name,
       email,
-      cpfCnpj: cpf?.replace(/\D/g, "") || undefined,
+      cpfCnpj: cpfDigits,
     });
 
     // Cria a cobrança PIX com vencimento em 1 dia (horário de Brasília)

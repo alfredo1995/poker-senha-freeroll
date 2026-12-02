@@ -84,14 +84,19 @@ export async function findOrCreateCustomer(customer: AsaasCustomer): Promise<str
   if (existing.length > 0) {
     const found = existing[0];
     // Asaas requires CPF/CNPJ on the customer to create a PIX charge.
-    // If the existing customer lacks it and we have one, update the customer.
-    if (customer.cpfCnpj && !found.cpfCnpj) {
+    // Always sync the CPF when provided so an existing customer without
+    // (or with an outdated) CPF can still receive a PIX charge.
+    if (customer.cpfCnpj && found.cpfCnpj !== customer.cpfCnpj) {
       await asaasRequest<AsaasCustomerResponse>(`/customers/${found.id}`, {
         method: "POST",
         body: JSON.stringify({ cpfCnpj: customer.cpfCnpj }),
       });
     }
     return found.id;
+  }
+
+  if (!customer.cpfCnpj) {
+    throw new Error("CPF/CNPJ é obrigatório para criar a cobrança PIX.");
   }
 
   const created = await asaasRequest<AsaasCustomerResponse>("/customers", {
