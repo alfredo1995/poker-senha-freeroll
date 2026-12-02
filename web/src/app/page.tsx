@@ -50,7 +50,7 @@ const roomLabels: Record<GridPokerRoom, string> = {
 };
 
 const roomBanners: Partial<Record<GridPokerRoom, string>> = {
-  GGPoker: "/rooms/banners/ggpoker.webp",
+  GGPoker: "/rooms/banners/ggpoker.jpg",
   ACR: "/rooms/banners/acr.webp",
   WPT: "/rooms/banners/wpt.webp",
   PokerStars: "/rooms/banners/pokerstars.webp",
