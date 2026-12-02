@@ -119,6 +119,20 @@ h1, h2, h3 { font-family: "Space Grotesk", sans-serif; }
   object-fit: cover;
   object-position: center;
 }
+.card-banner-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #1b2430 0%, #0c0f13 100%);
+}
+.card-banner-room-name {
+  color: #fff;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  text-align: center;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, .6);
+}
 
 .card-body {
   padding: 12px 14px 11px;

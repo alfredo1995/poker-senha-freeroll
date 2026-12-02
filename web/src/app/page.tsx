@@ -46,24 +46,13 @@ const roomLabels: Record<GridPokerRoom, string> = {
   TigerGaming: "Tiger Poker",
 };
 
-const roomBanners: Record<GridPokerRoom, string> = {
+const roomBanners: Partial<Record<GridPokerRoom, string>> = {
   GGPoker: "/rooms/banners/ggpoker.webp",
   ACR: "/rooms/banners/acr.webp",
   WPT: "/rooms/banners/wpt.webp",
   PokerStars: "/rooms/banners/pokerstars.webp",
   "888poker": "/rooms/banners/888poker.webp",
   PartyPoker: "/rooms/banners/partypoker.webp",
-  CoinPoker: "/rooms/banners/coinpoker.svg",
-  RedStar: "/rooms/banners/redstar.svg",
-  Suprema: "/rooms/banners/suprema.svg",
-  "7K Poker": "/rooms/banners/7kpoker.svg",
-  ChampionPoker: "/rooms/banners/championpoker.svg",
-  KKPoker: "/rooms/banners/kkpoker.svg",
-  PokerKing: "/rooms/banners/pokerking.svg",
-  Ignition: "/rooms/banners/ignition.svg",
-  YaPoker: "/rooms/banners/yapoker.svg",
-  BetOnline: "/rooms/banners/betonline.svg",
-  TigerGaming: "/rooms/banners/tigergaming.svg",
 };
 
 const weekdayFormatter = new Intl.DateTimeFormat("pt-BR", {
@@ -509,15 +498,19 @@ useEffect(() => {
                   className={`tournament-card tournament-${roomClass} tournament-status-${statusInfo.status}`}
                   key={tournament.id}
                 >
-                  <div className="card-banner">
-                    <Image
-                      className="card-banner-image"
-                      src={roomBanners[tournament.room]}
-                      alt={roomLabels[tournament.room]}
-                      width={900}
-                      height={340}
-                      priority={false}
-                    />
+                  <div className={`card-banner${roomBanners[tournament.room] ? "" : " card-banner-fallback"}`}>
+                    {roomBanners[tournament.room] ? (
+                      <Image
+                        className="card-banner-image"
+                        src={roomBanners[tournament.room] as string}
+                        alt={roomLabels[tournament.room]}
+                        width={900}
+                        height={340}
+                        priority={false}
+                      />
+                    ) : (
+                      <span className="card-banner-room-name">{roomLabels[tournament.room]}</span>
+                    )}
                   </div>
 
                   <div className="card-body">
