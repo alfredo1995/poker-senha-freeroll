@@ -36,10 +36,10 @@ GitHub Actions (cron: 20 min / 35 min)
 │  ├── /api/tournaments   lista e publica torneios        │
 │  ├── /api/cron/scan     varredura + alertas Telegram    │
 │  ├── /api/donations     cobrança PIX via Asaas          │
-│  └── /api/webhooks/livepix webhook LivePix (legado)    │
+│  └── /api/webhooks/livepix webhook LivePix (legado)     │
 └─────────────────────────────────────────────────────────┘
-        │              ▲              ▲
-        ▼              │              │
+        │               ▲              ▲
+        ▼               │              │
 Supabase (Postgres) ◄───┘              │
         ▲                              │
         │                              │
