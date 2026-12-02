@@ -1,0 +1,25 @@
+import os
+
+BANNERS = os.path.join(os.path.dirname(__file__), "..", "public", "rooms", "banners")
+
+TEMPLATE = '''<svg xmlns="http://www.w3.org/2000/svg" width="900" height="340" viewBox="0 0 900 340"><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="{dark}"/><stop offset=".55" stop-color="{mid}"/><stop offset="1" stop-color="{darker}"/></linearGradient><radialGradient id="glow"><stop stop-color="{accent}" stop-opacity=".45"/><stop offset="1" stop-color="{accent}" stop-opacity="0"/></radialGradient><linearGradient id="card" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#ffffff"/><stop offset="1" stop-color="#dbe4ee"/></linearGradient></defs><rect width="900" height="340" fill="url(#bg)"/><ellipse cx="742" cy="172" rx="300" ry="265" fill="url(#glow)"/><path d="M0 300 400 0h170L190 340H0zm520 40L820 0h80v115L670 340z" fill="{accent}" opacity=".08"/><path d="M0 250 900 90" stroke="{accent2}" stroke-width="1" opacity=".12"/><g transform="translate(742 175)"><circle r="122" fill="{dark}" stroke="{accent}" stroke-width="5" opacity=".92"/><circle r="98" fill="none" stroke="{accent2}" stroke-width="2" stroke-dasharray="2 10" opacity=".8"/><g transform="translate(-6 26)"><ellipse cx="0" cy="34" rx="54" ry="17" fill="{chip}"/><ellipse cx="0" cy="25" rx="54" ry="17" fill="{chipLight}"/><ellipse cx="0" cy="16" rx="54" ry="17" fill="{chip}"/><ellipse cx="0" cy="7" rx="54" ry="17" fill="{chipLight}"/><text x="0" y="14" text-anchor="middle" font-family="Arial,sans-serif" font-size="22" font-weight="700" fill="{chipText}">{suit}</text></g><g transform="translate(34 -44) rotate(14)"><rect x="-27" y="-38" width="54" height="76" rx="7" fill="url(#card)"/><text x="0" y="-8" text-anchor="middle" font-family="Arial,sans-serif" font-size="26" font-weight="700" fill="{chip}">{suit}</text><text x="0" y="30" text-anchor="middle" font-family="Arial,sans-serif" font-size="18" font-weight="700" fill="{chip}">{suit}</text></g><path d="M-118-92h30m-15-15v30M120 84h30m-15-15v30" stroke="{accent2}" stroke-width="4" opacity=".8"/></g><text x="55" y="182" fill="#ffffff" font-family="Arial,sans-serif" font-size="62" font-weight="800">{name}</text><text x="59" y="228" fill="{accent2}" font-family="Arial,sans-serif" font-size="17" font-weight="700" letter-spacing="5">POKER \u2022 FREEROLLS</text><text x="59" y="266" fill="{accent2}" font-family="Arial,sans-serif" font-size="13" font-weight="600" letter-spacing="2" opacity=".85">senha-freeroll-poker</text></svg>'''
+
+ROOMS = {
+    "coinpoker": dict(name="CoinPoker", dark="#0b2a1a", mid="#14532d", darker="#06170f", accent="#22c55e", accent2="#86efac", chip="#1f9d55", chipLight="#34d399", chipText="#06170f", suit="\u2660"),
+    "redstar": dict(name="RedStar Poker", dark="#210914", mid="#4b101f", darker="#100a12", accent="#ef2948", accent2="#ff7188", chip="#b91c3c", chipLight="#ef4444", chipText="#ffffff", suit="\u2605"),
+    "suprema": dict(name="SUPREMA", dark="#101024", mid="#242050", darker="#090b15", accent="#a28aff", accent2="#c7b4ff", chip="#6d28d9", chipLight="#8b5cf6", chipText="#ffffff", suit="\u265b"),
+    "7kpoker": dict(name="7K Poker", dark="#0a1a2f", mid="#12305a", darker="#06101d", accent="#3b82f6", accent2="#93c5fd", chip="#1d4ed8", chipLight="#3b82f6", chipText="#ffffff", suit="\u2666"),
+    "championpoker": dict(name="ChampionPoker", dark="#1a1400", mid="#3a2c00", darker="#0d0a00", accent="#eab308", accent2="#fde047", chip="#a16207", chipLight="#eab308", chipText="#1a1400", suit="\u2663"),
+    "kkpoker": dict(name="KKPoker", dark="#04201f", mid="#0b3b39", darker="#02100f", accent="#14b8a6", accent2="#5eead4", chip="#0f766e", chipLight="#14b8a6", chipText="#ffffff", suit="\u2660"),
+    "pokerking": dict(name="PokerKing", dark="#0a1030", mid="#1a2060", darker="#05081a", accent="#6366f1", accent2="#a5b4fc", chip="#4338ca", chipLight="#6366f1", chipText="#ffffff", suit="\u265a"),
+    "ignition": dict(name="Ignition", dark="#2a0f00", mid="#5a2200", darker="#150800", accent="#f97316", accent2="#fdba74", chip="#c2410c", chipLight="#f97316", chipText="#ffffff", suit="\u2660"),
+    "yapoker": dict(name="YaPoker", dark="#061a2a", mid="#0b3a5a", darker="#030d15", accent="#06b6d4", accent2="#67e8f9", chip="#0e7490", chipLight="#06b6d4", chipText="#ffffff", suit="\u2666"),
+    "betonline": dict(name="BetOnline", dark="#0a1f0a", mid="#14401a", darker="#050d05", accent="#22c55e", accent2="#86efac", chip="#15803d", chipLight="#22c55e", chipText="#ffffff", suit="\u2663"),
+    "tigergaming": dict(name="TigerGaming", dark="#2a1500", mid="#5a3000", darker="#150a00", accent="#f59e0b", accent2="#fcd34d", chip="#b45309", chipLight="#f59e0b", chipText="#1a1400", suit="\u2660"),
+}
+
+for slug, cfg in ROOMS.items():
+    path = os.path.join(BANNERS, slug + ".svg")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(TEMPLATE.format(**cfg))
+    print("wrote", path)

@@ -22,6 +22,7 @@ type ApiResponse = {
 };
 
 type StatusFilter = "late_registration" | "today" | "upcoming";
+type PasswordFilter = "all" | "available" | "pending" | "none";
 
 const DONATION_AMOUNTS = [5, 10, 20, 50, 100] as const;
 
@@ -101,12 +102,6 @@ function getBrazilDay(value: string | Date) {
   return brazilDayFormatter.format(value instanceof Date ? value : new Date(value));
 }
 
-function passwordStatusLabel(tournament: FreerollTournament) {
-  if (tournament.passwordStatus === "available") return "Com senha";
-  if (tournament.passwordStatus === "none") return "Sem senha";
-  return "Aguardando senha";
-}
-
 function Password({
   tournament,
   now,
@@ -148,6 +143,7 @@ export default function Home() {
   const [tournaments, setTournaments] = useState<FreerollTournament[]>([]);
   const [selectedRooms, setSelectedRooms] = useState<PokerRoom[]>([]);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("today");
+  const [passwordFilter, setPasswordFilter] = useState<PasswordFilter>("all");
 const [now, setNow] = useState(() => new Date());
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -316,20 +312,42 @@ useEffect(() => {
   const upcomingCount = roomTournaments.filter(
     (tournament) => getBrazilDay(tournament.startAt) > today,
   ).length;
+  const withPasswordCount = roomTournaments.filter(
+    (t) => t.passwordStatus === "available" && Boolean(t.password),
+  ).length;
+  const awaitingPasswordCount = roomTournaments.filter(
+    (t) => t.passwordStatus === "pending" || t.passwordStatus === "unknown",
+  ).length;
+  const noPasswordCount = roomTournaments.filter(
+    (t) => t.passwordStatus === "none",
+  ).length;
 
   const visibleTournaments = useMemo(() => {
     return roomTournaments.filter((tournament) => {
       const { status } = getTournamentStatus(tournament.startAt, now);
-      if (statusFilter === "late_registration") {
-        return status === "late_registration";
+      if (statusFilter === "late_registration" && status !== "late_registration") {
+        return false;
       }
-      const tournamentDay = getBrazilDay(tournament.startAt);
-      if (statusFilter === "today") {
-        return status !== "late_registration" && tournamentDay === today;
+      if (statusFilter !== "late_registration") {
+        const tournamentDay = getBrazilDay(tournament.startAt);
+        if (statusFilter === "today") {
+          if (status === "late_registration" || tournamentDay !== today) return false;
+        } else if (tournamentDay <= today) {
+          return false;
+        }
       }
-      return tournamentDay > today;
+      if (passwordFilter === "available") {
+        return tournament.passwordStatus === "available" && Boolean(tournament.password);
+      }
+      if (passwordFilter === "pending") {
+        return tournament.passwordStatus === "pending" || tournament.passwordStatus === "unknown";
+      }
+      if (passwordFilter === "none") {
+        return tournament.passwordStatus === "none";
+      }
+      return true;
     });
-  }, [now, roomTournaments, statusFilter, today]);
+  }, [now, roomTournaments, statusFilter, passwordFilter, today]);
 
   return (
     <main className="page-shell">
@@ -415,6 +433,33 @@ useEffect(() => {
                 onClick={() => setStatusFilter("upcoming")}
               >
                 Próximos <span>{upcomingCount}</span>
+              </button>
+            </div>
+
+            <div className="status-filters password-filters" role="group" aria-label="Filtrar por senha">
+              <button
+                className={passwordFilter === "all" ? "status-filter active" : "status-filter"}
+                onClick={() => setPasswordFilter("all")}
+              >
+                Todos <span>{roomTournaments.length}</span>
+              </button>
+              <button
+                className={passwordFilter === "available" ? "status-filter active" : "status-filter"}
+                onClick={() => setPasswordFilter("available")}
+              >
+                Com senha <span>{withPasswordCount}</span>
+              </button>
+              <button
+                className={passwordFilter === "pending" ? "status-filter active" : "status-filter"}
+                onClick={() => setPasswordFilter("pending")}
+              >
+                Aguardando <span>{awaitingPasswordCount}</span>
+              </button>
+              <button
+                className={passwordFilter === "none" ? "status-filter active" : "status-filter"}
+                onClick={() => setPasswordFilter("none")}
+              >
+                Sem senha <span>{noPasswordCount}</span>
               </button>
             </div>
           </div>
@@ -520,11 +565,6 @@ useEffect(() => {
                         <span className="password-label">SENHA</span>
                         <Password tournament={tournament} now={now} />
                       </div>
-                      <span
-                        className={`password-status-badge password-status-${tournament.passwordStatus}`}
-                      >
-                        {passwordStatusLabel(tournament)}
-                      </span>
                     </div>
                   </div>
                 </article>
