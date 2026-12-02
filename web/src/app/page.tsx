@@ -21,8 +21,8 @@ type ApiResponse = {
   error?: string;
 };
 
-type StatusFilter = "late_registration" | "today" | "upcoming";
-type PasswordFilter = "all" | "available" | "pending" | "none";
+type StatusFilter = "late_registration" | "today" | "upcoming" | undefined;
+type PasswordFilter = "all" | "available" | undefined;
 
 // TigerGaming removed from the public grid.
 const GRID_ROOMS = POKER_ROOMS.filter((room) => room !== "TigerGaming");
@@ -144,7 +144,7 @@ export default function Home() {
   const [tournaments, setTournaments] = useState<FreerollTournament[]>([]);
   const [selectedRooms, setSelectedRooms] = useState<PokerRoom[]>([]);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("today");
-  const [passwordFilter, setPasswordFilter] = useState<PasswordFilter>("all");
+  const [passwordFilter, setPasswordFilter] = useState<PasswordFilter>(undefined);
 const [now, setNow] = useState(() => new Date());
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -323,11 +323,12 @@ useEffect(() => {
       if (statusFilter === "late_registration" && status !== "late_registration") {
         return false;
       }
-      if (statusFilter !== "late_registration") {
-        const tournamentDay = getBrazilDay(tournament.startAt);
-        if (statusFilter === "today") {
-          if (status === "late_registration" || tournamentDay !== today) return false;
-        } else if (tournamentDay <= today) {
+      if (statusFilter === "today") {
+        if (status === "late_registration" || getBrazilDay(tournament.startAt) !== today) {
+          return false;
+        }
+      } else if (statusFilter === "upcoming") {
+        if (getBrazilDay(tournament.startAt) <= today) {
           return false;
         }
       }
@@ -402,7 +403,7 @@ useEffect(() => {
             <div className="status-filters" role="group" aria-label="Filtrar por status">
               <button
                 className={statusFilter === "today" ? "status-filter active" : "status-filter"}
-                onClick={() => setStatusFilter("today")}
+                onClick={() => setStatusFilter((prev) => (prev === "today" ? undefined : "today"))}
               >
                 Hoje <span>{todayCount}</span>
               </button>
@@ -412,14 +413,14 @@ useEffect(() => {
                     ? "status-filter status-filter-late active"
                     : "status-filter status-filter-late"
                 }
-                onClick={() => setStatusFilter("late_registration")}
+                onClick={() => setStatusFilter((prev) => (prev === "late_registration" ? undefined : "late_registration"))}
               >
                 <span className="live-dot" aria-hidden="true" />
                 Registro tardio <span>{lateRegCount}</span>
               </button>
               <button
                 className={statusFilter === "upcoming" ? "status-filter active" : "status-filter"}
-                onClick={() => setStatusFilter("upcoming")}
+                onClick={() => setStatusFilter((prev) => (prev === "upcoming" ? undefined : "upcoming"))}
               >
                 Próximos <span>{upcomingCount}</span>
               </button>
@@ -427,14 +428,8 @@ useEffect(() => {
 
             <div className="status-filters password-filters" role="group" aria-label="Filtrar por senha">
               <button
-                className={passwordFilter === "all" ? "status-filter active" : "status-filter"}
-                onClick={() => setPasswordFilter("all")}
-              >
-                Todos <span>{roomTournaments.length}</span>
-              </button>
-              <button
                 className={passwordFilter === "available" ? "status-filter active" : "status-filter"}
-                onClick={() => setPasswordFilter("available")}
+                onClick={() => setPasswordFilter((prev) => (prev === "available" ? undefined : "available"))}
               >
                 Com senha <span>{withPasswordCount}</span>
               </button>
