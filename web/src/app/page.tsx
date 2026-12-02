@@ -101,6 +101,12 @@ function getBrazilDay(value: string | Date) {
   return brazilDayFormatter.format(value instanceof Date ? value : new Date(value));
 }
 
+function passwordStatusLabel(tournament: FreerollTournament) {
+  if (tournament.passwordStatus === "available") return "Com senha";
+  if (tournament.passwordStatus === "none") return "Sem senha";
+  return "Aguardando senha";
+}
+
 function Password({
   tournament,
   now,
@@ -514,6 +520,11 @@ useEffect(() => {
                         <span className="password-label">SENHA</span>
                         <Password tournament={tournament} now={now} />
                       </div>
+                      <span
+                        className={`password-status-badge password-status-${tournament.passwordStatus}`}
+                      >
+                        {passwordStatusLabel(tournament)}
+                      </span>
                     </div>
                   </div>
                 </article>

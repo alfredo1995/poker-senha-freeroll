@@ -113,17 +113,22 @@ export function getPasswordAvailabilityInfo(
   >,
   now = new Date(),
 ): PasswordAvailabilityInfo {
-  if (tournament.passwordStatus === "none" || tournament.passwordStatus === "unknown") {
-    return { primary: "", detail: "" };
+  const startMs = Date.parse(tournament.startAt);
+  const nowMs = now.getTime();
+
+  // Open freeroll: no password required.
+  if (tournament.passwordStatus === "none") {
+    return { primary: "Sem senha", detail: "Freeroll aberto" };
   }
 
+  // Explicit release time provided by the source.
   if (tournament.passwordAvailableAt) {
     const availableAt = new Date(tournament.passwordAvailableAt);
     if (Number.isFinite(availableAt.getTime())) {
       const datePrefix = isSameBrazilDay(availableAt, now)
         ? ""
         : `${formatBrDate(availableAt)} `;
-      if (availableAt.getTime() > now.getTime()) {
+      if (availableAt.getTime() > nowMs) {
         return {
           primary: `Senha: estar\u00e1 dispon\u00edvel ${datePrefix}\u00e0s ${formatBrTime(availableAt)}`,
           detail: "Hor\u00e1rio informado pela fonte (BRT)",
@@ -136,5 +141,33 @@ export function getPasswordAvailabilityInfo(
     }
   }
 
-  return { primary: "", detail: "" };
+  if (!Number.isFinite(startMs)) {
+    return { primary: "Aguardando senha", detail: "Ser\u00e1 divulgada em breve" };
+  }
+
+  const diffMs = startMs - nowMs;
+
+  // Late registration: already started, still within the 60-minute window.
+  if (diffMs <= 0 && diffMs >= -LATE_REG_WINDOW_MS) {
+    return {
+      primary: "Aguardando divulga\u00e7\u00e3o",
+      detail: `Registro tardio aberto at\u00e9 ~${formatBrTime(new Date(startMs + LATE_REG_WINDOW_MS))} BRT`,
+    };
+  }
+
+  // Within the final 60 minutes before start.
+  if (diffMs > 0 && diffMs <= LATE_REG_WINDOW_MS) {
+    return {
+      primary: `Dispon\u00edvel em breve (at\u00e9 ${formatBrTime(new Date(startMs))} BRT)`,
+      detail: "",
+    };
+  }
+
+  // Ahead of start: estimate a 30\u201360 minute pre-start release window.
+  const from = new Date(startMs - LATE_REG_WINDOW_MS);
+  const to = new Date(startMs - 30 * 60_000);
+  return {
+    primary: `Prevista \u00e0s ${formatBrTime(from)}\u2013${formatBrTime(to)} BRT`,
+    detail: "30 a 60 min antes",
+  };
 }

@@ -285,6 +285,22 @@ h1, h2, h3 { font-family: "Space Grotesk", sans-serif; }
 }
 .password-none strong { color: #8ad6a3; }
 
+.password-status-badge {
+  flex: 0 0 auto;
+  align-self: flex-start;
+  margin-left: 8px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .3px;
+  white-space: nowrap;
+}
+.password-status-available { color: #07110a; background: linear-gradient(135deg, #58df54, #10b77a); }
+.password-status-pending { color: #1a1400; background: linear-gradient(135deg, #f5d76e, #e7b93f); }
+.password-status-none { color: #9fe6b4; background: rgba(88, 223, 84, .14); border: 1px solid rgba(88, 223, 84, .35); }
+.password-status-unknown { color: #cfd6dd; background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .16); }
+
 .card-footer {
   padding-top: 8px;
   display: flex;
