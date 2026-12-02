@@ -38,8 +38,8 @@ GitHub Actions (cron: 20 min / 35 min)
 │  ├── /api/donations     cobrança PIX via Asaas          │
 │  └── /api/webhooks/livepix webhook LivePix (legado)    │
 └─────────────────────────────────────────────────────────┘
-        │              ▲              ▲
-        ▼              │              │
+        │               ▲              ▲
+        ▼               │              │
 Supabase (Postgres) ◄───┘              │
         ▲                              │
         │                              │
