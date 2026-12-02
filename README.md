@@ -108,11 +108,8 @@ flowchart TD
 - Status em `web/src/lib/tournament-status.ts`.
 - Telegram em `web/src/lib/telegram.ts`.
 
-### Worker legado (.NET)
-- `src/PokerFreerollAlert.Worker` — .NET 8, EF Core SQLite, AngleSharp, Telegram.Bot 22.x. Não usado no deploy Vercel.
-
 ### Infra
-- Vercel (deploy), GitHub Actions (cron), Docker (legado).
+- Vercel (deploy), GitHub Actions (cron).
 
 ---
 
@@ -132,8 +129,6 @@ flowchart TD
 | **BullMQ** | Gerencia filas, agendamento e workers do Discovery Engine. |
 | **Fastify** | Fornece a API administrativa do Discovery Engine (monitoramento, dashboard, Swagger). |
 | **Playwright** | Automação de navegador para crawling dinâmico de páginas que dependem de JavaScript. |
-| **Docker** | Containeriza o worker legado .NET e serviços do Discovery Engine. |
-| **.NET 8 / EF Core SQLite** | Worker legado (não usado no deploy Vercel, mantido como alternativa no repositório). |
 | **Vitest** | Framework de testes unitários da aplicação web (`web/`). |
 | **Telegram Bot API** | Envio programático de alertas de freerolls via bot do Telegram. |
 
@@ -176,8 +171,8 @@ web/
 ├── supabase/             # schema + migrations
 ├── package.json
 └── vercel.json
-src/PokerFreerollAlert.Worker/  # worker .NET legado
-.github/workflows/cron-scan.yml  # cron 5min
+.github/workflows/cron-scan.yml  # cron 20min
+.github/workflows/discovery-engine.yml  # cron 35min
 ```
 
 ---
