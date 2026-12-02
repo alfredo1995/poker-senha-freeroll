@@ -53,11 +53,23 @@ REQUEST_HEADERS = [
 ]
 
 
+def _proxies():
+    # Optional residential/datacenter proxy to bypass Cloudflare 403.
+    # Set PROXY_URL in GitHub Actions secrets, e.g. http://user:pass@host:port
+    proxy = os.environ.get("PROXY_URL")
+    if not proxy:
+        return None
+    return {"http": proxy, "https": proxy}
+
+
 def fetch_page(url):
+    proxies = _proxies()
     # Preferred path: curl_cffi with Chrome impersonation (defeats Cloudflare).
     if cffi_requests is not None:
         try:
-            response = cffi_requests.get(url, impersonate="chrome", timeout=20)
+            response = cffi_requests.get(
+                url, impersonate="chrome", timeout=20, proxies=proxies
+            )
             if response.status_code != 200:
                 return url, None, f"HTTP {response.status_code}"
             html = response.text
@@ -69,6 +81,8 @@ def fetch_page(url):
 
     try:
         command = ["curl", "--silent", "--show-error", "--location", "--max-time", "15", "--max-filesize", "800000", "--user-agent", USER_AGENT]
+        if proxies and proxies.get("https"):
+            command.extend(["--proxy", proxies["https"]])
         for header in REQUEST_HEADERS:
             command.extend(["--header", header])
         command.extend(["--write-out", "\n__STATUS__%{http_code}", url])
