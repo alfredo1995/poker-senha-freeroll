@@ -21,9 +21,23 @@ export type PasswordAvailabilityInfo = {
   detail: string;
 };
 
+export function isNoPasswordRequired(
+  tournament: { room?: string | null; name?: string | null },
+): boolean {
+  const room = (tournament.room ?? "").toLowerCase();
+  const name = (tournament.name ?? "").toLowerCase();
+  // CoinPoker "Level Up" freerolls are open — no password is ever required.
+  if (room === "coinpoker" && name.includes("level up")) return true;
+  return false;
+}
+
 export function hasPasswordBeforeStart(
-  tournament: Pick<FreerollTournament, "startAt" | "password" | "passwordStatus" | "passwordAvailableAt">,
+  tournament: Pick<FreerollTournament, "startAt" | "password" | "passwordStatus" | "passwordAvailableAt"> & {
+    room?: string | null;
+    name?: string | null;
+  },
 ) {
+  if (isNoPasswordRequired(tournament)) return true;
   if (tournament.passwordStatus === "available") return Boolean(tournament.password?.trim());
   if (tournament.passwordStatus === "none" || tournament.passwordStatus === "unknown") return true;
   if (tournament.passwordStatus !== "pending" || !tournament.passwordAvailableAt) return false;
@@ -110,7 +124,7 @@ export function getPasswordAvailabilityInfo(
   tournament: Pick<
     FreerollTournament,
     "startAt" | "passwordStatus" | "passwordAvailableAt"
-  > & { password?: string | null },
+  > & { password?: string | null; room?: string | null; name?: string | null },
   now = new Date(),
 ): PasswordAvailabilityInfo {
   const startMs = Date.parse(tournament.startAt);
@@ -120,6 +134,11 @@ export function getPasswordAvailabilityInfo(
   // A real password always wins: the card renders it with a Copy button.
   if (hasPassword) {
     return { primary: "Senha dispon\u00edvel", detail: "" };
+  }
+
+  // Open freerolls (e.g. CoinPoker Level Up) never require a password.
+  if (isNoPasswordRequired(tournament)) {
+    return { primary: "Freeroll aberto", detail: "Sem senha necess\u00e1ria" };
   }
 
   // Effective release time: explicit from the source, else 30 min before start.

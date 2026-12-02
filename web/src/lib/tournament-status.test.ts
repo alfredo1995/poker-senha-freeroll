@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   getPasswordAvailabilityInfo,
   getTournamentStatus,
+  hasPasswordBeforeStart,
   isTournamentActiveOrUpcoming,
 } from "./tournament-status";
 
@@ -98,5 +99,19 @@ describe("tournament-status", () => {
     );
 
     expect(info.primary).toBe("Senha disponível");
+  });
+
+  it("treats CoinPoker Level Up as an open freeroll with no password required", () => {
+    const now = new Date("2026-11-29T23:15:00.000Z"); // 20:15 BRT
+    const startAt = "2026-11-29T23:00:00.000Z"; // 20:00 BRT
+
+    const info = getPasswordAvailabilityInfo(
+      { startAt, passwordStatus: "pending", room: "CoinPoker", name: "Level Up Freeroll" },
+      now,
+    );
+
+    expect(info.primary).toBe("Freeroll aberto");
+    expect(info.detail).toContain("Sem senha necessária");
+    expect(hasPasswordBeforeStart({ startAt, password: null, passwordStatus: "pending", room: "CoinPoker", name: "Level Up" })).toBe(true);
   });
 });

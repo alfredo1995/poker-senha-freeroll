@@ -1,10 +1,12 @@
 import type { FreerollTournament } from "./types";
-import { hasPasswordBeforeStart } from "./tournament-status";
+import { hasPasswordBeforeStart, isNoPasswordRequired } from "./tournament-status";
 
 const TZ = "America/Sao_Paulo";
 const TZ_LABEL = "BRT";
 const SITE_URL =
   process.env.NEXT_PUBLIC_SITE_URL ?? "https://senha-freeroll-poker.vercel.app";
+// Deep link that auto-opens the PIX donation generator on the site.
+const DONATION_URL = `${SITE_URL}/#apoiar`;
 
 // Only .webp banners can be sent by Telegram (sendPhoto). SVG rooms are skipped.
 const ROOM_BANNERS: Record<string, string> = {
@@ -53,6 +55,7 @@ function passwordLine(tournament: FreerollTournament) {
   if (tournament.passwordStatus === "available" && tournament.password) {
     return `Password: ${tournament.password}`;
   }
+  if (isNoPasswordRequired(tournament)) return "Password: sem senha (freeroll aberto)";
   if (tournament.passwordStatus === "none") return "Password: sem senha";
   if (tournament.passwordAvailableAt) {
     return `Password: liberada às ${time(tournament.passwordAvailableAt)} ${TZ_LABEL}`;
@@ -71,6 +74,7 @@ export function buildAlertText(tournament: FreerollTournament) {
     name,
     passwordLine(tournament),
     SITE_URL,
+    `💚 Apoie o projeto via PIX: ${DONATION_URL}`,
   ].join("\n");
 }
 

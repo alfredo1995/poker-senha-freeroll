@@ -1,90 +1,60 @@
-﻿# Senha Freeroll de Poker — Documentação Técnica
+﻿# ♠️ Senha Freeroll Poker
 
 Agenda web para consultar freerolls e senhas públicas de **GGPoker, ACR, WPT Global, PokerStars, 888poker, PartyPoker, ChampionPoker, KKPoker, PokerKing, Ignition e YaPoker**, com alertas no Telegram ~10 min antes do início.
+
+Desenvolvido por **Alfredo Gomes Pereira de Oliveira** — [WhatsApp: +55 (31) 97503-8835](https://wa.me/5531975038835)
+
+---
+
+## 📋 Sumário
+
+- [🎯 O que o projeto faz](#-o-que-o-projeto-faz)
+- [🏗️ Arquitetura](#️-arquitetura)
+- [🧰 Stack & Tecnologias](#-stack--tecnologias)
+- [📂 Estrutura do repositório](#-estrutura-do-repositório)
+- [🗄️ Banco de dados (Supabase)](#️-banco-de-dados-supabase)
+- [🚀 Como rodar localmente](#-como-rodar-localmente)
+- [🔐 Variáveis de ambiente](#-variáveis-de-ambiente)
+- [💳 Formas de pagamento](#-formas-de-pagamento)
+- [🕷️ Fontes de freerolls implementadas](#️-fontes-de-freerolls-implementadas)
+- [⚙️ GitHub Actions & CI](#️-github-actions--ci)
+- [🚢 Deploy na Vercel](#-deploy-na-vercel)
+- [✅ Testes & validação](#-testes--validação)
+- [🤖 IA no projeto](#-ia-no-projeto)
+- [📄 Licença](#-licença)
 
 ---
 
 ## 🏗️ Arquitetura
 
-```mermaid
-flowchart TD
-    %% External triggers
-    GH((🔄 GitHub Actions<br/>cron-scan.yml • discovery-engine.yml))
-    
-    %% Main site on Vercel
-    subgraph Vercel["☁️ Vercel — web/ (Next.js 16)"]
-        direction TB
-        UI["🌐 Frontend<br/>Next.js App Router + React 19"]
-        API["🔌 API Routes<br/>/api/tournaments • /api/cron/scan • /api/donations"]
-        SCRAP["🕷️ Scrapers<br/>cheerio • curl_cffi"]
-        TG["📬 Telegram Bot API<br/>alertas ~10 min antes"]
-    end
-    
-    %% Discovery Engine
-    subgraph Discovery["🔍 Discovery Engine<br/>discovery-engine/"]
-        direction TB
-        BRAVE["🔎 Brave Search API<br/>novas fontes"]
-        CRAWL["🕸️ Crawler<br/>Node.js + Playwright/Python"]
-        LLM["🧠 Groq LLM<br/>qwen/qwen3.8-27b → JSON"]
-        BULL["⚙️ BullMQ + Redis<br/>filas e workers"]
-        PUB["📤 Publisher<br/>HTTP API → site"]
-    end
-    
-    %% Data layer
-    subgraph Data["🗄️ Dados"]
-        SUPABASE[("PostgreSQL<br/>Supabase<br/>tournaments • alert_deliveries")]
-        REDIS[("Upstash Redis<br/>cache • dedup • rate limit")]
-    end
-    
-    %% External web
-    WEB["🌐 Fontes públicas de poker"]
-    
-    %% Flows — Discovery cycle (orange highlight)
-    GH -.->|discovery cycle| Discovery
-    GH -.->|cron scan| SCRAP
-    
-    BRAVE --> CRAWL
-    CRAWL --> LLM
-    LLM --> BULL
-    BULL --> PUB
-    PUB -->|POST /api/tournaments| API
-    
-    %% Main site flows
-    UI --> API
-    API --> SUPABASE
-    SCRAP -->|POST /api/cron/scan| API
-    SCRAP -->|fetch| WEB
-    API --> TG
-    
-    %% Data connections
-    SUPABASE <--> REDIS
-    API <--> REDIS
-    
-    %% Styling — clean professional palette
-    classDef vercel fill:#f0f7ff,stroke:#2563eb,stroke-width:2px,color:#1e3a8a
-    classDef discovery fill:#fffbeb,stroke:#d97706,stroke-width:2px,color:#78350f
-    classDef data fill:#f0fdf4,stroke:#059669,stroke-width:2px,color:#14532d
-    classDef external fill:#faf5ff,stroke:#7c3aed,stroke-width:2px,color:#5b21b6
-    classDef trigger fill:#f1f5f9,stroke:#475569,stroke-width:2px,color:#334155
-    
-    class UI,API,SCRAP,TG vercel
-    class BRAVE,CRAWL,LLM,BULL,PUB discovery
-    class SUPABASE,REDIS data
-    class WEB external
-    class GH trigger
-    
-    linkStyle default stroke-width:2px,fill:none,stroke:#94a3b8
-    linkStyle 0,1 stroke:#d97706,stroke-width:3px,stroke-dasharray: 5 5
-    linkStyle 7 stroke:#2563eb,stroke-width:3px
+```text
+GitHub Actions (cron: 20 min / 35 min)
+        │
+        ▼
+┌─────────────────────────────────────────────────────────┐
+│  web/  (Next.js na Vercel)                              │
+│  ├── /api/tournaments   lista e publica torneios        │
+│  ├── /api/cron/scan     varredura + alertas Telegram    │
+│  ├── /api/donations     cobrança PIX via Asaas          │
+│  └── /api/webhooks/livepix webhook LivePix (legado)    │
+└─────────────────────────────────────────────────────────┘
+        │              ▲              ▲
+        ▼              │              │
+Supabase (Postgres) ◄───┘              │
+        ▲                              │
+        │                              │
+Discovery Engine (discovery-engine/)   │
+        │                              │
+Brave Search → Crawler → LLM → BullMQ ─┘
 ```
 
 ### Como os dados fluem
 
-1. **GitHub Actions** dispara dois workflows agendados: `cron-scan.yml` (a cada 20 min) e `discovery-engine.yml` (a cada 35 min).
-2. **Cron Scan**: Python + `curl_cffi` baixa páginas públicas de freerolls e envia para a API do Vercel, que grava no Supabase e dispara alertas no Telegram.
-3. **Discovery Engine**: Brave Search API encontra novas fontes → crawler extrai conteúdo → Groq LLM estrutura os dados em JSON → BullMQ gerencia a fila → publicação via API para o site principal.
-4. **Frontend (Next.js na Vercel)** consome os dados do Supabase e exibe a agenda de freerolls para o usuário.
-5. **Upstash Redis** armazena cache, controle de deduplicação e rate limiting.
+1. **GitHub Actions** dispara dois workflows: `cron-scan.yml` (a cada 20 min) e `discovery-engine.yml` (a cada 35 min).
+2. **Cron Scan**: Python + `curl_cffi` coleta páginas públicas e envia para `POST /api/cron/scan` no Vercel, que grava no Supabase e dispara alertas no Telegram.
+3. **Discovery Engine**: Brave Search encontra novas fontes → crawler extrai → LLM estrutura → BullMQ gerência fila → publica via `POST /api/tournaments`.
+4. **Frontend (Next.js)** consome os dados do Supabase e exibe a agenda filtrável.
+5. **Redis** armazena cache, dedup e rate limiting.
 
 ---
 
@@ -93,23 +63,39 @@ flowchart TD
 ### Frontend (`web/`)
 | Tecnologia | Versão | Uso |
 |---|---|---|
-| Next.js | 16.4 | App Router, SSR/SSG |
-| React | 19.2 | UI |
-| TypeScript | 5.9 | Tipagem |
-| Supabase JS | 2.119 | Cliente Postgres |
-| cheerio | 1.2 | Parsing HTML das fontes |
+| Next.js | 16.x | App Router, SSR/SSG |
+| React | 19.x | Interface do usuário |
+| TypeScript | 5.x | Tipagem estática |
+| Supabase JS | 2.x | Cliente PostgreSQL |
+| cheerio | 1.x | Parsing HTML das fontes |
+| Vitest | 5.x | Testes unitários |
 
 ### Backend de dados
-- **Supabase PostgreSQL** — tabela `tournaments`, evita alertas duplicados.
-- Schema: `web/supabase/schema.sql` + migração `20261129_add_betonline_tigergaming.sql`.
+- **Supabase PostgreSQL** — tabelas `tournaments` e `alert_deliveries`, com row-level security e índice por `start_at`.
+- Schema: `web/supabase/schema.sql`
+- Migrações: `20261129_add_betonline_tigergaming.sql`, `20261129_add_extra_poker_rooms.sql`, `20261129_add_ignition_yapoker.sql`
 
 ### Coleta & Alertas
-- Scrapers em `web/src/lib/scraper.ts`.
-- Status em `web/src/lib/tournament-status.ts`.
-- Telegram em `web/src/lib/telegram.ts`.
+- `web/src/lib/scraper.ts` — 30+ fontes públicas de freeroll
+- `web/src/lib/tournament-status.ts` — lógica de status (upcoming / starting_soon / late_registration) e janelas de alerta
+- `web/src/lib/telegram.ts` — envio de alertas via Telegram Bot API com banners por sala
+- `web/src/lib/asaas.ts` — cliente da Asaas para cobranças PIX
+
+### Descoberta autônoma (`discovery-engine/`)
+| Tecnologia | Uso |
+|---|---|
+| Node.js + TypeScript | Orquestrador com BullMQ + workers |
+| Redis / ioredis | Filas, cache, rate limiting |
+| Brave Search API | Descoberta de novas fontes na web |
+| OpenAI / Groq LLM | Extração estruturada de dados de freerolls |
+| Cheerio + Playwright/Python | Crawling de páginas dinâmicas |
+| Fastify + Swagger | API administrativa (monitoramento, dashboard) |
+| Supabase | Persistência de fontes, documentos e torneios |
 
 ### Infra
-- Vercel (deploy), GitHub Actions (cron).
+- **Vercel** — deploy do site web
+- **GitHub Actions** — workflows agendados (cron)
+- **Docker** — worker .NET legado e Discovery Engine
 
 ---
 
@@ -134,188 +120,300 @@ flowchart TD
 
 ---
 
-## ☁️ Plataforma Cloud-Native — Eventos e Agendamentos
-
-O sistema é uma **plataforma cloud-native orientada a eventos e agendamentos**, construída com os seguintes componentes:
-
-- **Python (`curl_cffi`)**: crawlers e discovery engine rodando no GitHub Actions, realizando requisições HTTP com impersonation de navegador (Chrome) para contornar proteções anti-bot como Cloudflare; suporta `PROXY_URL` opcional.
-- **TypeScript / Node.js / Next.js na Vercel**: aplicação web, rotas/API e interface do usuário entregues na nuvem.
-- **PostgreSQL no Supabase**: banco de dados relacional persistente para fontes, documentos, torneios e senhas.
-- **Upstash Redis**: camada rápida de cache, controle de estado/fila, limitação de taxa e deduplicação.
-- **GitHub Actions**: orquestração de workflows agendados (`cron-scan.yml` a cada 20 min e `discovery-engine.yml` a cada 35 min), sem depender de máquina local.
-- **Brave Search API**: busca de novas páginas e fontes na web para alimentar o motor de descoberta.
-- **Groq LLM (`qwen/qwen3.8-27b`)**: leitura de conteúdo extraído das páginas e estruturação das informações/senhas em formato JSON.
-- **Telegram**: envio de alertas automáticos com freerolls e senhas encontrados (~10 min antes do início).
-
-### Padrões Arquiteturais
-
-O sistema é estruturado com os seguintes padrões de projeto:
-
-| Padrão | Descrição |
-|---|---|
-| **Pipeline** | Fluxo de processamento em etapas: descoberta (Brave Search) → crawler (Python/curl_cffi ou Playwright) → extração (Groq LLM ou parser determinístico) → publicação (API → site) → alerta (Telegram). |
-| **Producer** | GitHub Actions e scrapers produzem eventos de varredura e descoberta que alimentam filas e workers. |
-| **Circuit Breaker / Cooldown & Quarantine** | Fontes com falhas recorrentes são temporariamente desativadas ou colocadas em quarentena, evitando sobrecarga e spam de erros. |
-| **Adapter / Strategy** | Cada fonte de dados tem seu adaptador/estrategia de scraping e parsing, permitindo adicionar ou trocar fontes sem alterar o núcleo do sistema. |
-
----
-
-## 📂 Estrutura do código
+## 📂 Estrutura do repositório
 
 ```
-web/
-├── src/
-│   ├── app/              # Next.js App Router (page, layout, api/*)
-│   ├── lib/              # scraper, supabase, telegram, types, status
-│   └── public/rooms/     # ícones de salas
-├── supabase/             # schema + migrations
-├── package.json
-└── vercel.json
-.github/workflows/cron-scan.yml  # cron 20min
-.github/workflows/discovery-engine.yml  # cron 35min
+poker-senha-freeroll/
+├── README.md
+├── .github/
+│   └── workflows/
+│       ├── cron-scan.yml          # scan a cada 20 min → Vercel /api/cron/scan
+│       └── discovery-engine.yml   # discovery a cada 35 min → discovery-engine
+├── docker-compose.yml             # worker .NET legado + Docker
+├── Dockerfile
+├── kilo.json                      # config IA local (Ollama)
+├── package.json                   # raiz (puppeteer)
+├── web/                           # ← Site principal (Next.js na Vercel)
+│   ├── src/
+│   │   ├── app/
+│   │   │   ├── page.tsx           # agenda pública filtrável
+│   │   │   ├── layout.tsx         # SEO + metadados
+│   │   │   ├── api/
+│   │   │   │   ├── tournaments/   # GET lista / POST publica (Discovery Engine)
+│   │   │   │   ├── cron/scan/     # varredura programada + alertas Telegram
+│   │   │   │   ├── donations/     # POST cria cobrança PIX (Asaas)
+│   │   │   │   └── webhooks/livepix/ # webhook LivePix (não usado no fluxo principal)
+│   │   │   ├── sitemap.ts
+│   │   │   └── robots.ts
+│   │   ├── components/
+│   │   │   └── DonationModal.tsx  # modal de doação PIX
+│   │   ├── lib/
+│   │   │   ├── scraper.ts         # 30+ fontes de freeroll
+│   │   │   ├── asaas.ts           # cliente Asaas (PIX ativo)
+│   │   │   ├── efi.ts             # EFI/Gerencianet (legado, não usado)
+│   │   │   ├── livepix.ts         # LivePix (legado, não usado no fluxo principal)
+│   │   │   ├── pagbank.ts         # PagBank/PagSeguro (legado, não usado)
+│   │   │   ├── supabase.ts        # cliente Supabase + upsert resiliente
+│   │   │   ├── telegram.ts        # alertas Telegram + banners por sala
+│   │   │   ├── tournament-status.ts # lógica de status / janelas de alerta
+│   │   │   ├── types.ts           # tipos TypeScript
+│   │   │   └── site.ts            # URL do site
+│   │   └── public/rooms/          # ícones e banners de salas
+│   ├── supabase/
+│   │   ├── schema.sql
+│   │   └── migrations/
+│   ├── .env.example
+│   ├── next.config.ts
+│   ├── vercel.json
+│   ├── tsconfig.json
+│   └── package.json
+├── discovery-engine/              # ← Motor de descoberta autônomo
+│   ├── src/
+│   │   ├── orchestrator/          # BullMQ + workers + scheduler
+│   │   ├── discovery/             # busca Brave Search
+│   │   ├── crawler/               # fetch HTML/RSS
+│   │   ├── parser/                # extração determinística + LLM
+│   │   ├── publisher/             # publica no site principal
+│   │   ├── admin/                 # API Fastify + Swagger
+│   │   └── shared/                # config (zod), types, poker-rooms, logger
+│   ├── migrations/
+│   ├── .env.example
+│   ├── package.json
+│   ├── tsconfig.json
+│   └── README.md
+└── src/PokerFreerollAlert.Worker/ # worker .NET legado
 ```
 
 ---
 
-## 🗄️ Banco de dados
+## 🗄️ Banco de dados (Supabase)
 
-Tabela `tournaments` (Supabase). Campos principais: sala, nome, horário, premiação, senha, fonte, status de alerta. Sem Supabase configurado, a agenda consulta as fontes diretamente (dados temporários).
+Tabela `tournaments` — armazena os torneios de freeroll coletados:
+
+| Campo | Tipo | Descrição |
+|---|---|---|
+| `id` | text PK | Identificador (SHA-256 truncado por fingerprint) |
+| `room` | text | Sala de poker (check constraint) |
+| `name` | text | Nome do torneio |
+| `start_at` | timestamptz | Início do torneio |
+| `guaranteed_usd` | numeric | Premiação garantida em USD |
+| `password` | text | Senha do torneio |
+| `password_status` | text | `available` \| `pending` \| `none` \| `unknown` |
+| `password_available_at` | timestamptz | Quando a senha será liberada |
+| `source_name` | text | Nome da fonte |
+| `source_url` | text | URL da fonte |
+| `updated_at` | timestamptz | Última atualização |
+
+Tabela `alert_deliveries` — controle de envios de alerta Telegram por torneio e lead time, evitando duplicados (unique constraint em `tournament_id + lead_minutes`).
+
+Salas suportadas: `GGPoker`, `ACR`, `WPT`, `PokerStars`, `888poker`, `PartyPoker`, `CoinPoker`, `RedStar`, `PPPoker`, `Suprema`, `7K Poker`, `ChampionPoker`, `KKPoker`, `PokerKing`, `Ignition`, `YaPoker`, `BetOnline`, `TigerGaming`.
+
+> Sem Supabase configurado, a agenda consulta as fontes diretamente (dados temporários, sem persistência).
 
 ---
 
-## 🚀 Comandos para iniciar
+## 🚀 Como rodar localmente
 
-### Desenvolvimento local
+### 1. Site web (Next.js)
 ```bash
 cd web
 npm install
-npm run dev          # http://localhost:3000
+cp .env.example .env.local   # preencha as variáveis (veja seção abaixo)
+npm run dev                  # http://localhost:3000
 ```
 
-### Validação
+### 2. Discovery Engine
 ```bash
+cd discovery-engine
+npm install
+cp .env.example .env         # preencha BRAVE_API_KEY, LLM_API_KEY, etc.
+npm run build
+npm run start:once           # executa um ciclo de descoberta
+# ou
+npm run dev                  # orquestrador com workers (precisa de Redis)
+```
+
+O Discovery Engine precisa de **Redis** (BullMQ) e, opcionalmente, do **crawler Python + Playwright** para páginas dinâmicas.
+
+### 3. Docker (worker .NET legado)
+```bash
+docker compose up -d
+```
+
+### 4. Testes e validação (web)
+```bash
+cd web
 npm test             # vitest
 npm run typecheck    # tsc --noEmit
 npm run build        # build de produção
-```
-
-### Worker .NET (legado)
-```bash
-cd src/PokerFreerollAlert.Worker
-dotnet run
 ```
 
 ---
 
 ## 🔐 Variáveis de ambiente
 
-| Variável | Descrição |
-|---|---|
-| `SUPABASE_URL` | URL do projeto Supabase |
-| `SUPABASE_SERVICE_ROLE_KEY` | Chave service_role (secreta) |
-| `TELEGRAM_BOT_TOKEN` | Token do BotFather |
-| `TELEGRAM_CHAT_ID` | Destino dos alertas |
-| `CRON_SECRET` | Segredo do endpoint cron |
-| `ALERT_LEAD_MINUTES` | `10` |
-| `NEXT_PUBLIC_SITE_URL` | `https://senha-freeroll-poker.vercel.app` |
+Configure estas variáveis no painel da Vercel (Settings → Environment Variables) antes do deploy do site, e no `.env` do Discovery Engine.
+
+### Site web (`web/`)
+
+| Variável | Obrigatória | Descrição | Exemplo / Padrão |
+|---|---|---|---|
+| `SUPABASE_URL` | Sim | URL do projeto Supabase (HTTPS) | `https://xx.supabase.co` |
+| `SUPABASE_SERVICE_ROLE_KEY` | Sim | Chave service_role (secreta) do Supabase | — |
+| `TELEGRAM_BOT_TOKEN` | Sim | Token do BotFather do Telegram | `123456:ABC-DEF...` |
+| `TELEGRAM_CHAT_ID` | Sim | Chat/canal de destino dos alertas | `-1001234567890` |
+| `CRON_SECRET` | Sim | Segredo para proteger `/api/cron/scan` | — |
+| `ALERT_LEAD_MINUTES` | Não | Antecedência dos alertas Telegram (min) | `10` |
+| `NEXT_PUBLIC_SITE_URL` | Não | URL pública do site | `https://senha-freeroll-poker.vercel.app` |
+| `ASAAS_ACCESS_TOKEN` | Sim (pagamentos) | Token de acesso da Asaas | `$aact_prod_...` |
+| `ASAAS_API_URL` | Não | URL da API da Asaas | `https://api.asaas.com/v3` |
+| `TZ` | Não | Fuso horário do container | `America/Sao_Paulo` |
+| `PUBLISHER_API_KEY` | Não | Chave para proteger POST `/api/tournaments` (Discovery Engine) | — |
+
+> **Dica:** variáveis como `VERCEL_*`, `TURBO_*` e `NX_DAEMON` são injetadas automaticamente pela Vercel e não precisam ser preenchidas manualmente.
+
+### Discovery Engine (`discovery-engine/`)
+
+| Variável | Obrigatória | Descrição | Padrão |
+|---|---|---|---|
+| `SUPABASE_URL` | Sim | URL do Supabase | — |
+| `SUPABASE_SERVICE_ROLE_KEY` | Sim | Chave service_role | — |
+| `REDIS_HOST` | Sim | Host do Redis | `localhost` |
+| `REDIS_PORT` | Sim | Porta do Redis | `6379` |
+| `REDIS_PASSWORD` | Não | Senha do Redis | — |
+| `BRAVE_API_KEY` | Sim | Chave da Brave Search API | — |
+| `BRAVE_BASE_URL` | Não | Base URL da Brave | `https://api.search.brave.com` |
+| `LLM_API_KEY` | Sim | Chave da LLM (OpenAI/Groq) | — |
+| `LLM_BASE_URL` | Não | Base URL da LLM | `https://api.openai.com/v1` |
+| `LLM_MODEL` | Não | Modelo LLM | `gpt-4o-mini` |
+| `PUBLISHER_API_URL` | Sim | URL da API do site principal | — |
+| `PUBLISHER_API_KEY` | Sim | Chave de autenticação do publisher | — |
+| `TIMEZONE` | Não | Fuso horário | `America/Sao_Paulo` |
+| `LOG_LEVEL` | Não | Nível de log | `info` |
+
+Veja `discovery-engine/.env.example` para a lista completa (incluindo crawler, monitoring, admin API, YouTube, etc.).
 
 ---
 
-## 🤖 IA trabalhando no projeto
+## 🤖 IA no projeto
 
-Estamos trabalhando em conjunto as IAs para manter o projeto com custo otimizado e fallback confiável:
+Estamos trabalhando com IAs para manter o projeto com custo otimizado:
 
-### 1. Kilo Code → Groq Code (gratuito, renovação por cota)
-- Uso diário gratuito com renovação horária (200/h) e diária (200K/dia).
-- Ideal para tarefas cotidianas de código, geração de scrapers e ajustes de UI.
+1. **Kilo Code → Ollama local** (qwen3.5:9b via `kilo.json`) — tarefas cotidianas, custo zero, RX 580 (8 GB VRAM).
+2. **Pipeline pago** (reserva para tarefas pesadas): GitHub → Codex → Antigravity → Cline — depuração complexa, contextos longos e refatorações de maior impacto.
 
-### 2. Fallback infinito — Deep Code / Ollama local (offline, custo zero)
-- Rede de segurança quando as cotas gratuitas acabam.
-- Roda localmente na **RX 580 (8 GB VRAM)** via Ollama.
-- Modelos disponíveis: `ollama/deepseek-v2:latest`, `qwen3.5:9b`, `deepseek-v4.1-flash:cloud`.
-- Garanta Ollama rodando: `ollama serve` e modelo baixado: `ollama pull deepseek-v2`
-- Configuração em `kilo.json` (raiz) apontando para `http://localhost:11434/v1`.
+Configuração local em `kilo.json` apontando para `http://localhost:11434/v1`.
 
-### 3. Orçamentos mensais (pago, reserva para tarefas pesadas)
-- Pipeline: **GitHub → Codex → Antigravity → Cline**
-- Usado para depuração complexa, contextos longos e refatorações de maior impacto.
+## 🕷️ Fontes de freerolls implementadas
 
-> Dica: troque o modelo via `/models` no Kilo e Deep Code conforme a necessidade da tarefa.
+O scraper (`web/src/lib/scraper.ts`) suporta mais de 30 fontes públicas:
 
-## 🔍 Fontes Já Implementadas no Codebase
-
-O seu projeto já possui scrapers para a maioria dessas fontes:
-
-| Fonte | Status | URL no Codebase |
+| Fonte | Formato | Senha |
 |---|---|---|
-| **Freerolls Brasil** | ✅ Implementado | `https://freerollsbrasil.com.br/salas/` |
-| **Freeroll Passwords** | ✅ Implementado | `https://freeroll-password.com/ggpoker/` |
-| **GipsyTeam** | ✅ Implementado | `web/src/lib/scraper.ts → parseGipsyTeam` |
-| **World Poker Deals** | ✅ Implementado | `web/src/lib/scraper.ts → parseWorldPokerDeals` |
-| **AnyGamesir** | ✅ Implementado | `web/src/lib/scraper.ts → parseAnyGamesir` |
-| **MundoPoker** | ✅ Implementado | `web/src/lib/scraper.ts → parseMundoPoker` |
-| **Cardmates** | ✅ Implementado | `web/src/lib/scraper.ts → parseCardmatesDaily/Weekly` |
-| **PokerNews** | ✅ Implementado | Formato `pokernews` no types |
-| **Partypoker** | ✅ Implementado | `parsePartyPokerHourly` |
-| **ACR** | ✅ Implementado | `ACR Poker (oficial)` |
-| **Freerollpass** | ✅ Implementado | `freerollpass format` |
-| **PokerFreerollPasswords** | ✅ Implementado | `parsePokerFreerollPasswords` |
+| ACR Poker (oficial) | `acr-official-schedule` | ✅ |
+| Freerolls Brasil | `freerolls-brasil` | ✅ |
+| Freeroll Passwords | `labeled-posts` | ✅ |
+| FreerollPasswords.com | `password-cards` | ✅ |
+| Poker Freeroll Passwords | `labeled-posts` | ✅ |
+| GipsyTeam | `gipsyteam` | ⚠️ (algumas sem senha) |
+| World Poker Deals | `worldpokerdeals` | ⚠️ |
+| AnyGamesir | `anygamesir` | ⚠️ |
+| PokerDicas | `pokerdicas` | ⚠️ |
+| MundoPoker | `mundopoker` | ⚠️ |
+| CoinPoker Promotions | `coinpoker-promotions` | ⚠️ |
+| Cardmates | `cardmates-daily` / `cardmates-weekly` | ✅ |
+| PokerNews BR / EN | `pokernews` | ⚠️ |
+| FreerollPass (várias salas) | `freerollpass` / `freerollpass-room` | ⚠️ |
+| Torneios.Poker Suprema | `suprema-public-schedule` | ⚠️ |
+| FreerollsDB | `freerollsdb` | ⚠️ |
+| Freeroll.today | `freeroll-today` | ⚠️ |
+| FreerollTracker | `freeroll-tracker` | ⚠️ |
+| Rakeback.com | `rakeback` | ⚠️ |
+| Universal Poker | `universal-poker` | ⚠️ |
+| RakeTheRake | `raketherake` | ⚠️ |
+| PartyPoker Round the Clock | `partypoker-hourly` | ⚠️ |
 
 ---
 
 ## 📦 Dependências
 
 ```bash
-# web
-npm install
-# worker
-dotnet restore
+# web (Next.js)
+cd web && npm install
+
+# Discovery Engine
+cd discovery-engine && npm install
 ```
 
-## 💳 Formas de Pagamento
+## 💳 Formas de pagamento
 
-O sistema atualmente suporta duas gateways de pagamento:
+O sistema atualmente suporta **uma única gateway de pagamento**:
 
-### 1. PIX (via EFI/Gerencianet) - **Ativo**
-- Funcionamento: Cobranças PIX através da infraestrutura financeira brasileira (Gerencianet)
-- Variáveis de ambiente necessárias (em `.env`):
-  - `EFI_CLIENT_ID` - Client ID da Gerencianet
-  - `EFI_CLIENT_SECRET` - Client Secret da Gerencianet
-  - `EFI_API_URL` - URL da API (padrão: `https://api.gerencianet.com.br/v2`)
-  - `EFI_SANDBOX` - `true` para ambiente de testes, `false` para produção
-- O endpoint `/api/donations` cria cobranças PIX e retorna:
-  - `pixCopiaECola` - Chave PIX para cópia e colagem
-  - `qrcodeBase64` - QR code da cobrança
-  - `txid` - ID da transação
+### Asaas Payment Gateway — **Ativo**
 
-### 2. Asaas Payment Gateway - **Configuração pendente**
-- Para ativar, preencha as variáveis de ambiente no arquivo `.env`:
-  - `ASAAS_ACCESS_TOKEN` - Token de acesso da Asaas
-  - `ASAAS_API_URL` - URL da API Asaas (padrão: `https://api.asaas.com/v3`)
-- O código em `web/src/lib/asaas.ts` implementa o cliente Asaas
-- Útil para cobranças de assinaturas e pagamentos com cartão
+Todas as cobranças de doação (PIX) são geradas pela Asaas através da rota `/api/donations`, que utiliza o cliente em `web/src/lib/asaas.ts`.
 
-> **Observação:** O fluxo atual de doações usa PIX via EFI/Gerencianet. A Asaas pode ser adicionada como gateway alternativo quando necessário.
+- Funcionamento: cobranças PIX com vencimento em 1 dia (horário de Brasília).
+- O endpoint `/api/donations` retorna:
+  - `chargeId` — ID da cobrança na Asaas
+  - `pixCopiaECola` — código PIX para cópia e colagem
+  - `qrcodeBase64` — QR Code da cobrança
+  - `value` — valor da doação
+
+Valores disponíveis: `R$ 5, 10, 20, 50, 100`.
+
+Variáveis necessárias:
+- `ASAAS_ACCESS_TOKEN` — Token de acesso da Asaas
+- `ASAAS_API_URL` — URL da API Asaas (padrão: `https://api.asaas.com/v3`)
+
+> **Observação:** As integrações antigas com EFI/Gerencianet (`web/src/lib/efi.ts`), LivePix (`web/src/lib/livepix.ts`) e PagBank (`web/src/lib/pagbank.ts`) são **legadas** e não são mais usadas pelo fluxo de doações. Apenas Asaas está ativo.
 
 ---
 
-## 🚢 Deploy & Push
+## ⚙️ GitHub Actions & CI
 
-1. Importe no Vercel, Root Directory = `web`.
-2. Configure as env vars (tabela acima).
-3. Cron via GitHub Actions (`.github/workflows/cron-scan.yml`) a cada 5 min.
-4. Commit/push após cada tarefa concluída:
+Dois workflows rodam agendados no GitHub Actions:
+
+| Workflow | Gatilho | O que faz |
+|---|---|---|
+| `cron-scan.yml` | `*/20 * * * *` (20 min) | Roda Python + `curl_cffi`, coleta páginas públicas e chama `POST /api/cron/scan` na Vercel. Salva no Supabase e envia alertas Telegram. |
+| `discovery-engine.yml` | `*/35 * * * *` (35 min) | Roda o Discovery Engine (Node.js): busca novas fontes via Brave, extrai com LLM, publica via `/api/tournaments`. |
+
+O `cron-scan.yml` também aceita `workflow_dispatch` com opção `diagnose_telegram` para exibir chat IDs pendentes do bot.
+
+---
+
+## 🚢 Deploy na Vercel
+
+1. Importe o repositório no Vercel com **Root Directory = `web`**.
+2. Configure as env vars da tabela acima (painel da Vercel → Settings → Environment Variables).
+3. O build é automático a cada push na `main`.
+4. Cron de varredura é externo (GitHub Actions `cron-scan.yml`), não depende do Vercel Cron.
 
 ```bash
 git add -A
-git commit -m "feat: descrição"
+git commit -m "feat: descrição da alteração"
 git push origin main
 ```
 
 ---
 
-## ✅ Verificação final
+## ✅ Testes & validação
 
 ```bash
-cd web && npm test && npm run typecheck && npm run build
+cd web
+npm install
+npm test             # vitest
+npm run typecheck    # tsc --noEmit
+npm run build        # build de produção
 ```
+
+Testes existentes:
+- `web/src/lib/scraper.test.ts` — validação dos parsers de fontes
+- `web/src/lib/tournament-status.test.ts` — validação de status e janelas de alerta
+
+---
+
+## 📄 Licença
+
+MIT

@@ -185,6 +185,13 @@ useEffect(() => {
     return () => window.clearInterval(timer);
   }, []);
 
+  useEffect(() => {
+    if (window.location.hash === "#apoiar") {
+      setDonationError("");
+      setDonationModal({ open: true, step: "form" });
+    }
+  }, []);
+
   const handleDonation = async () => {
     const email = prompt("Digite seu email:");
     if (!email) return;
