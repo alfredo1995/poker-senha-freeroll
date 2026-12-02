@@ -100,8 +100,10 @@ def main():
             result = json.loads(response.read().decode("utf-8"))
             print(f"Imported {result.get('imported', 0)} tournament records from {result.get('pages', 0)} pages.")
     except (TimeoutError, urllib.error.URLError, urllib.error.HTTPError) as error:
-        print(f"Import failed: {type(error).__name__}", file=sys.stderr)
-        return 1
+        # Best-effort collector: a failed import (e.g. upstream 5xx) must not
+        # fail the whole workflow and spam failure emails every 5 minutes.
+        print(f"Import failed: {type(error).__name__} (continuing)", file=sys.stderr)
+        return 0
     return 0
 
 

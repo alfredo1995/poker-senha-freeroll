@@ -19,9 +19,16 @@ async function runOnce(): Promise<void> {
   mainLogger.info("Starting FreeRoll Discovery Engine (one-shot, no Redis)");
 
   try {
-    // 1. Initialize discovery queries
-    await initializeDiscoveryQueries();
-    mainLogger.info("Discovery queries initialized");
+    // 1. Initialize discovery queries (best-effort: one bad query must not abort)
+    try {
+      await initializeDiscoveryQueries();
+      mainLogger.info("Discovery queries initialized");
+    } catch (error) {
+      mainLogger.warn(
+        { err: error instanceof Error ? error.message : error },
+        "Discovery query initialization failed (continuing)"
+      );
+    }
 
     // 2. Run discovery cycle (Brave Search → new sources in Supabase)
     mainLogger.info("Running discovery cycle...");
@@ -103,13 +110,16 @@ async function runOnce(): Promise<void> {
       await publishFreerolls();
       mainLogger.info("Publishing completed");
     } catch (error) {
-      mainLogger.error({ error }, "Publishing failed");
+      mainLogger.error({ err: error instanceof Error ? error.message : error }, "Publishing failed");
     }
 
     mainLogger.info("One-shot execution completed successfully");
     process.exit(0);
   } catch (error) {
-    mainLogger.fatal({ error }, "One-shot execution failed");
+    mainLogger.fatal(
+      { err: error instanceof Error ? { message: error.message, stack: error.stack } : error },
+      "One-shot execution failed"
+    );
     process.exit(1);
   }
 }
