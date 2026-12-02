@@ -3,6 +3,7 @@ import { collectTournaments } from "@/lib/scraper";
 import { getSupabase } from "@/lib/supabase";
 import { hasPasswordBeforeStart, LATE_REG_WINDOW_MS } from "@/lib/tournament-status";
 import { toTournament, type TournamentRow } from "@/lib/types";
+import { randomUUID } from "crypto";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -99,6 +100,62 @@ export async function GET(request: Request) {
   } catch (error) {
     const message = error instanceof Error ? error.message : "Erro inesperado.";
     console.error("GET /api/tournaments falhou:", error);
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+}
+
+export async function POST(request: Request) {
+  try {
+    const authHeader = request.headers.get("authorization");
+    const expectedKey = process.env.PUBLISHER_API_KEY;
+
+    if (!expectedKey || authHeader !== `Bearer ${expectedKey}`) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const body = await request.json();
+    const {
+      room,
+      name,
+      start_at,
+      guaranteed_usd,
+      password,
+      password_status,
+      password_available_at,
+      source_name,
+      source_url,
+    } = body;
+
+    if (!room || !name) {
+      return NextResponse.json({ error: "Missing required fields: room, name" }, { status: 400 });
+    }
+
+    const supabase = getSupabase();
+
+    const tournament = {
+      id: randomUUID(),
+      room,
+      name,
+      start_at: start_at || new Date().toISOString(),
+      guaranteed_usd: guaranteed_usd || 0,
+      password: password || null,
+      password_status: password_status || (password ? "available" : "none"),
+      password_available_at: password_available_at || null,
+      source_name: source_name || "Auto Discovery",
+      source_url: source_url || "",
+      updated_at: new Date().toISOString(),
+    };
+
+    const { error } = await supabase
+      .from("tournaments")
+      .upsert(tournament, { onConflict: "id" });
+
+    if (error) throw new Error(`Falha ao salvar torneio: ${error.message}`);
+
+    return NextResponse.json({ success: true, id: tournament.id });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Erro inesperado.";
+    console.error("POST /api/tournaments falhou:", error);
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

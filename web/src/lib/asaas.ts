@@ -1,5 +1,5 @@
 const ASAAS_API_URL = process.env.ASAAS_API_URL ?? "https://api.asaas.com/v3";
-const ASAAS_ACCESS_TOKEN = process.env.ASAAS_ACCESS_TOKEN;
+const ASAAS_ACCESS_TOKEN = process.env.ASAAS_ACCESS_TOKEN ?? "$aact_prod_000MzkwODA2MWY2OGM3MWRlMDU2NWM3MzJlNzZmNGZhZGY6OjU1YjMwZmMxLThjZDktNDdjMC05NGMzLWFiYjQzY2Y5NWQwZjo6JGFhY2hfMTlmMzFkYzgtNDhjMy00YjY0LWIxZGYtODVjZjg3OWE0Y2Mw";
 
 export interface AsaasCustomer {
   name: string;

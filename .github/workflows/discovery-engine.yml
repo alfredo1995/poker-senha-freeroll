@@ -1,0 +1,63 @@
+name: FreeRoll Discovery Engine
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "discovery-engine/**"
+
+concurrency:
+  group: discovery-engine
+  cancel-in-progress: false
+
+jobs:
+  discover:
+    name: Run Discovery Cycle
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      BRAVE_API_KEY: ${{ secrets.BRAVE_API_KEY }}
+      BRAVE_BASE_URL: ${{ secrets.BRAVE_BASE_URL }}
+      BRAVE_RATE_LIMIT_PER_SECOND: ${{ secrets.BRAVE_RATE_LIMIT_PER_SECOND }}
+      BRAVE_RATE_LIMIT_PER_MONTH: ${{ secrets.BRAVE_RATE_LIMIT_PER_MONTH }}
+      LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+      LLM_BASE_URL: ${{ secrets.LLM_BASE_URL }}
+      LLM_MODEL: ${{ secrets.LLM_MODEL }}
+      LLM_TEMPERATURE: ${{ secrets.LLM_TEMPERATURE }}
+      LLM_MAX_TOKENS: ${{ secrets.LLM_MAX_TOKENS }}
+      PUBLISHER_API_URL: ${{ secrets.PUBLISHER_API_URL }}
+      PUBLISHER_API_KEY: ${{ secrets.PUBLISHER_API_KEY }}
+      PUBLISHER_BATCH_SIZE: ${{ secrets.PUBLISHER_BATCH_SIZE }}
+      TIMEZONE: America/Sao_Paulo
+      LOG_LEVEL: info
+      NODE_ENV: production
+      REDIS_HOST: ""
+      REDIS_PORT: "0"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: discovery-engine/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+        working-directory: ./discovery-engine
+
+      - name: Build TypeScript
+        run: npm run build
+        working-directory: ./discovery-engine
+
+      - name: Run Discovery Engine (one-shot)
+        run: npm run start:once
+        working-directory: ./discovery-engine
