@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { collectTournaments } from "@/lib/scraper";
-import { getSupabase } from "@/lib/supabase";
+import { getSupabase, upsertTournamentsResilient } from "@/lib/supabase";
 import { hasPasswordBeforeStart, LATE_REG_WINDOW_MS } from "@/lib/tournament-status";
 import { toTournament, type TournamentRow } from "@/lib/types";
 import { randomUUID } from "crypto";
@@ -53,10 +53,7 @@ export async function GET(request: Request) {
       sourceOutcomes = result.outcomes;
 
       if (result.tournaments.length > 0) {
-        const { error } = await supabase
-          .from("tournaments")
-          .upsert(result.tournaments, { onConflict: "id" });
-        if (error) throw new Error(`Falha ao salvar torneios: ${error.message}`);
+        await upsertTournamentsResilient(result.tournaments);
       }
     }
 
@@ -80,10 +77,7 @@ export async function GET(request: Request) {
       const result = await collectTournaments();
       sourceOutcomes = result.outcomes;
       if (result.tournaments.length > 0) {
-        const { error: saveError } = await supabase
-          .from("tournaments")
-          .upsert(result.tournaments, { onConflict: "id" });
-        if (saveError) throw new Error(`Falha ao salvar torneios: ${saveError.message}`);
+        await upsertTournamentsResilient(result.tournaments);
       }
       ({ data, error } = await loadSavedTournaments());
     }
@@ -130,8 +124,6 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Missing required fields: room, name" }, { status: 400 });
     }
 
-    const supabase = getSupabase();
-
     const tournament = {
       id: randomUUID(),
       room,
@@ -146,13 +138,15 @@ export async function POST(request: Request) {
       updated_at: new Date().toISOString(),
     };
 
-    const { error } = await supabase
-      .from("tournaments")
-      .upsert(tournament, { onConflict: "id" });
+    const { saved, skipped } = await upsertTournamentsResilient([tournament]);
+    if (skipped > 0) {
+      return NextResponse.json(
+        { error: `Torneio ignorado: sala "${room}" não permitida pelo banco.` },
+        { status: 400 },
+      );
+    }
 
-    if (error) throw new Error(`Falha ao salvar torneio: ${error.message}`);
-
-    return NextResponse.json({ success: true, id: tournament.id });
+    return NextResponse.json({ success: true, id: tournament.id, saved });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Erro inesperado.";
     console.error("POST /api/tournaments falhou:", error);

@@ -10,8 +10,10 @@ try:
     # curl_cffi impersonates a real Chrome TLS fingerprint, which bypasses
     # Cloudflare bot detection that plain curl/urllib cannot (HTTP 403).
     from curl_cffi import requests as cffi_requests
+    print("curl_cffi loaded (Chrome impersonation enabled)", file=sys.stderr)
 except ImportError:
     cffi_requests = None
+    print("curl_cffi not available; falling back to curl", file=sys.stderr)
 
 
 PAGES = [
@@ -63,7 +65,7 @@ def fetch_page(url):
                 return url, None, "site security verification blocked the request"
             return url, html, None
         except Exception as error:  # noqa: BLE001 - fall back to curl below
-            pass
+            print(f"curl_cffi failed for {url}: {type(error).__name__}: {error}", file=sys.stderr)
 
     try:
         command = ["curl", "--silent", "--show-error", "--location", "--max-time", "15", "--max-filesize", "800000", "--user-agent", USER_AGENT]

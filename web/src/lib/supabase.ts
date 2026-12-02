@@ -57,3 +57,40 @@ export function getSupabase() {
     },
   });
 }
+
+/**
+ * Upsert tournaments tolerating rows that violate DB constraints (e.g. a room
+ * not yet allowed by tournaments_room_check). A single bad row must not fail
+ * the whole batch and block every other tournament from being saved.
+ */
+export async function upsertTournamentsResilient(
+  rows: Record<string, unknown>[],
+): Promise<{ saved: number; skipped: number }> {
+  const supabase = getSupabase();
+  if (rows.length === 0) return { saved: 0, skipped: 0 };
+
+  const { error } = await supabase
+    .from("tournaments")
+    .upsert(rows, { onConflict: "id" });
+  if (!error) return { saved: rows.length, skipped: 0 };
+
+  // Bulk failed (likely a check constraint). Retry row-by-row, skipping bad rows.
+  let saved = 0;
+  let skipped = 0;
+  for (const row of rows) {
+    const { error: rowError } = await supabase
+      .from("tournaments")
+      .upsert(row, { onConflict: "id" });
+    if (rowError) {
+      skipped += 1;
+      console.error("Torneio ignorado (constraint/validação):", {
+        room: row.room,
+        name: row.name,
+        message: rowError.message,
+      });
+    } else {
+      saved += 1;
+    }
+  }
+  return { saved, skipped };
+}

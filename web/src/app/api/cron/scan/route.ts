@@ -8,7 +8,7 @@ import {
   sendPasswordReleaseAlert,
   shouldNotifyTournament,
 } from "@/lib/telegram";
-import { getSupabase } from "@/lib/supabase";
+import { getSupabase, upsertTournamentsResilient } from "@/lib/supabase";
 import { toTournament, type TournamentRow } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -67,10 +67,7 @@ export async function GET(request: Request) {
     const { tournaments: scraped, outcomes } = await collectTournaments();
 
     if (scraped.length > 0) {
-      const { error } = await supabase
-        .from("tournaments")
-        .upsert(scraped, { onConflict: "id" });
-      if (error) throw new Error(`Falha ao salvar torneios: ${error.message}`);
+      await upsertTournamentsResilient(scraped);
     }
 
     const now = Date.now();
@@ -332,13 +329,12 @@ export async function POST(request: Request) {
         (page as { html: string }).html.length <= 800_000,
     );
     const { tournaments, outcomes } = parsePublicTournamentPages(pages);
+    let imported = 0;
     if (tournaments.length > 0) {
-      const { error } = await getSupabase()
-        .from("tournaments")
-        .upsert(tournaments, { onConflict: "id" });
-      if (error) throw new Error(`Falha ao salvar torneios do FreerollPass: ${error.message}`);
+      const result = await upsertTournamentsResilient(tournaments);
+      imported = result.saved;
     }
-    return NextResponse.json({ imported: tournaments.length, pages: outcomes.length });
+    return NextResponse.json({ imported, pages: outcomes.length });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Erro inesperado.";
     console.error("POST /api/cron/scan falhou:", error);
