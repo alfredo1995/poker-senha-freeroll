@@ -79,6 +79,7 @@ export async function getActiveDiscoveryQueries(limit: number = 50): Promise<Dis
     .select("*")
     .eq("is_active", true)
     .lte("next_run_at", now)
+    .order("success_rate", { ascending: false })
     .order("next_run_at", { ascending: true })
     .limit(limit);
 

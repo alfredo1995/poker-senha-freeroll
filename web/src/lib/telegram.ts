@@ -162,3 +162,15 @@ export async function sendTournamentAlert(
 export async function sendPasswordReleaseAlert(tournament: FreerollTournament) {
   return sendAlert(tournament, buildAlertText(tournament));
 }
+
+export function buildDonationRequestText() {
+  return [
+    "💚 Ajude a manter o SENHA FREEROLL POKER no ar!",
+    "O projeto é gratuito e independente. Sua doação via PIX paga a hospedagem e mantém os alertas funcionando 24/7.",
+    `👉 Gerar PIX: ${DONATION_URL}`,
+  ].join("\n");
+}
+
+export async function sendDonationRequest() {
+  return sendTelegramMessage(buildDonationRequestText());
+}

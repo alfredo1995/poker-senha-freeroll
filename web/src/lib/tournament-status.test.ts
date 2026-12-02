@@ -112,7 +112,7 @@ describe("tournament-status", () => {
     );
 
     expect(info.primary).toBe("Freeroll aberto");
-    expect(info.detail).toContain("Sem senha necessária");
+    expect(info.detail).toBe("");
     expect(hasPasswordBeforeStart({ startAt, password: null, passwordStatus: "pending", room: "CoinPoker", name: "Level Up" })).toBe(true);
   });
 

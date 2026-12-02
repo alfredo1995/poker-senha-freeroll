@@ -152,7 +152,7 @@ export function getPasswordAvailabilityInfo(
 
   // Open freerolls (e.g. CoinPoker Level Up) never require a password.
   if (isNoPasswordRequired(tournament)) {
-    return { primary: "Freeroll aberto", detail: "Sem senha necess\u00e1ria" };
+    return { primary: "Freeroll aberto", detail: "" };
   }
 
   // Effective release time: explicit from the source, else 30 min before start.

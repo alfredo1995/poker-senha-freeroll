@@ -169,3 +169,72 @@ export async function getBestHours(limit = 20): Promise<BestHour[]> {
     return [];
   }
 }
+
+/**
+ * Temporal scheduling: if a source (or its pattern) has learned best hours that
+ * yield passwords, move next_check_at to the next such hour so the cycle crawls
+ * it when it actually pays off. Best-effort.
+ */
+export async function applyTemporalScheduling(
+  sourceId: string,
+  pattern = "password"
+): Promise<void> {
+  const client = getSupabase();
+  try {
+    const best = await getBestHours(50);
+    const forPattern = best.filter((b) => b.pattern === pattern).sort((a, b) => b.hits - a.hits);
+    if (forPattern.length === 0) return;
+
+    const now = new Date();
+    const currentHour = now.getHours();
+    // Pick the next best hour (strictly ahead, wrapping to tomorrow).
+    const upcoming = forPattern
+      .map((b) => b.hour_of_day)
+      .filter((h) => h > currentHour)
+      .sort((a, b) => a - b)[0];
+
+    const targetHour = upcoming ?? forPattern[0].hour_of_day;
+    const next = new Date(now);
+    next.setHours(targetHour, 0, 0, 0);
+    if (next.getTime() <= now.getTime()) next.setDate(next.getDate() + 1);
+
+    const { error } = await client
+      .from("sources")
+      .update({ next_check_at: next.toISOString(), updated_at: now.toISOString() })
+      .eq("id", sourceId);
+    if (error) {
+      feedbackLogger.debug({ error: error.message, sourceId }, "applyTemporalScheduling skipped");
+    }
+  } catch (error) {
+    feedbackLogger.debug({ error, sourceId }, "applyTemporalScheduling failed");
+  }
+}
+
+/**
+ * Returns true at most once per calendar day (Brazil time) for the Telegram
+ * donation request. Best-effort: if the table is missing, returns false so we
+ * never spam.
+ */
+export async function shouldSendDonationToday(): Promise<boolean> {
+  const client = getSupabase();
+  try {
+    const today = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Sao_Paulo",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+
+    const { data, error } = await client
+      .from("donation_requests")
+      .insert({ request_date: today })
+      .select("id")
+      .maybeSingle();
+
+    if (error?.code === "23505") return false; // already sent today
+    if (error || !data) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}

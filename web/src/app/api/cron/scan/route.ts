@@ -3,11 +3,13 @@ import { NextResponse } from "next/server";
 import { collectTournaments, parsePublicTournamentPages } from "@/lib/scraper";
 import {
   buildDailyTournamentDigest,
+  sendDonationRequest,
   sendTelegramMessage,
   sendTournamentAlert,
   sendPasswordReleaseAlert,
   shouldNotifyTournament,
 } from "@/lib/telegram";
+import { shouldSendDonationToday } from "@/lib/feedback";
 import { getSupabase, upsertTournamentsResilient } from "@/lib/supabase";
 import { toTournament, type TournamentRow } from "@/lib/types";
 
@@ -271,6 +273,17 @@ export async function GET(request: Request) {
       console.warn("Algumas fontes de freeroll falharam:", sourceFailures);
     }
 
+    // Daily donation request to the Telegram channel (once per day, best-effort).
+    let donationRequested = false;
+    try {
+      if (await shouldSendDonationToday()) {
+        await sendDonationRequest();
+        donationRequested = true;
+      }
+    } catch (error) {
+      console.error("Falha ao enviar pedido de doação:", error);
+    }
+
     return NextResponse.json({
       collected: scraped.length,
       sourcesFailed: sourceFailures.length,
@@ -281,6 +294,7 @@ export async function GET(request: Request) {
       alertsFailed: failed,
       passwordAlertsSent,
       passwordAlertsFailed,
+      donationRequested,
     });
   } catch (error) {
     console.error("GET /api/cron/scan falhou:", error);

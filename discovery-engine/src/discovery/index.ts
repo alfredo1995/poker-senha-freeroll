@@ -246,6 +246,24 @@ const COMMUNITY_QUERIES = {
   ],
 };
 
+// Query evolution: bounded variants that test new terms/places/formats. The
+// cycle measures each query's success_rate and prioritizes winners, so only
+// variants that actually return sources keep running (saves free-tier budget).
+const QUERY_VARIANTS: Array<{ query: string; language: string }> = [
+  { query: "freeroll password today 2026", language: "en" },
+  { query: "poker freeroll password now", language: "en" },
+  { query: "freeroll passwords list today", language: "en" },
+  { query: "senha freeroll hoje 2026", language: "pt" },
+  { query: "senha freeroll agora poker", language: "pt" },
+  { query: "lista senhas freeroll hoje", language: "pt" },
+  { query: "contraseña freeroll hoy 2026", language: "es" },
+  { query: "freeroll password site:twitter.com", language: "en" },
+  { query: "freeroll password site:facebook.com", language: "en" },
+  { query: "freeroll password site:discord.com", language: "en" },
+  { query: "poker freeroll password blog", language: "en" },
+  { query: "freeroll password telegram", language: "en" },
+];
+
 export function generateDiscoveryQueries(): Array<{
   query: string;
   language: string;
@@ -294,6 +312,15 @@ export function generateDiscoveryQueries(): Array<{
         category: DiscoveryQueryCategory.Password,
       });
     }
+  }
+
+  // Add evolution variants (new terms/places/formats to test).
+  for (const variant of QUERY_VARIANTS) {
+    queries.push({
+      query: variant.query,
+      language: variant.language,
+      category: DiscoveryQueryCategory.Password,
+    });
   }
 
   return queries;

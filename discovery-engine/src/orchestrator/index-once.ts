@@ -11,7 +11,7 @@ import {
   insertSourceLink,
   updateSourceCheck,
 } from "../db/supabase.js";
-import { recordSourceFeedback, applySourceScore, getBestHours } from "../db/feedback.js";
+import { recordSourceFeedback, applySourceScore, getBestHours, applyTemporalScheduling } from "../db/feedback.js";
 import { SourceType } from "../shared/types.js";
 
 const mainLogger = logger.child({ component: "main-once" });
@@ -132,6 +132,9 @@ async function runOnce(): Promise<void> {
           extractions,
           validPasswords,
         });
+        if (validPasswords > 0) {
+          await applyTemporalScheduling(source.id, "password");
+        }
       } catch (error) {
         const httpStatus = httpStatusFromError(error);
         mainLogger.warn(
