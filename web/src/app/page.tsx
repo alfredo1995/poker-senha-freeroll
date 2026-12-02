@@ -53,6 +53,11 @@ const roomBanners: Partial<Record<GridPokerRoom, string>> = {
   PokerStars: "/rooms/banners/pokerstars.webp",
   "888poker": "/rooms/banners/888poker.webp",
   PartyPoker: "/rooms/banners/partypoker.webp",
+  CoinPoker: "/rooms/banners/coinpoker.webp",
+  KKPoker: "/rooms/banners/kkpoker.jpg",
+  PokerKing: "/rooms/banners/pokerking.png",
+  BetOnline: "/rooms/banners/betonline.jpg",
+  ChampionPoker: "/rooms/banners/championpoker.png",
 };
 
 const weekdayFormatter = new Intl.DateTimeFormat("pt-BR", {
