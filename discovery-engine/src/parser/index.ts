@@ -18,6 +18,43 @@ const openai = new OpenAI({
   baseURL: config.llm.baseUrl,
 });
 
+const LLM_MAX_ATTEMPTS = 4;
+const LLM_BASE_DELAY_MS = 2000;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function callLLMWithRetry(
+  documentId: string,
+  prompt: string
+): Promise<OpenAI.Chat.Completions.ChatCompletion | null> {
+  for (let attempt = 1; attempt <= LLM_MAX_ATTEMPTS; attempt++) {
+    try {
+      return await openai.chat.completions.create({
+        model: config.llm.model,
+        temperature: config.llm.temperature,
+        max_tokens: config.llm.maxTokens,
+        messages: [
+          { role: "system", content: "You are a precise data extraction assistant. Return only valid JSON." },
+          { role: "user", content: prompt },
+        ],
+      });
+    } catch (error) {
+      const status = (error as { status?: number })?.status;
+      const retryable = status === 429 || (typeof status === "number" && status >= 500);
+      if (!retryable || attempt === LLM_MAX_ATTEMPTS) {
+        parserLogger.error({ documentId, attempt, status, error }, "LLM request failed");
+        return null;
+      }
+      const delay = LLM_BASE_DELAY_MS * Math.pow(2, attempt - 1);
+      parserLogger.warn({ documentId, attempt, status, delay }, "LLM rate limited; backing off");
+      await sleep(delay);
+    }
+  }
+  return null;
+}
+
 const EXTRACTION_PROMPT = `You are an expert at extracting poker freeroll information from unstructured text. 
 Analyze the provided text and extract any freeroll tournament information.
 
@@ -165,15 +202,10 @@ export async function extractFreerolls(
   try {
     const prompt = buildPrompt(rawText);
 
-    const response = await openai.chat.completions.create({
-      model: config.llm.model,
-      temperature: config.llm.temperature,
-      max_tokens: config.llm.maxTokens,
-      messages: [
-        { role: "system", content: "You are a precise data extraction assistant. Return only valid JSON." },
-        { role: "user", content: prompt },
-      ],
-    });
+    const response = await callLLMWithRetry(documentId, prompt);
+    if (!response) {
+      return;
+    }
 
     const content = response.choices[0]?.message?.content;
     if (!content) {

@@ -315,12 +315,6 @@ useEffect(() => {
   const withPasswordCount = roomTournaments.filter(
     (t) => t.passwordStatus === "available" && Boolean(t.password),
   ).length;
-  const awaitingPasswordCount = roomTournaments.filter(
-    (t) => t.passwordStatus === "pending" || t.passwordStatus === "unknown",
-  ).length;
-  const noPasswordCount = roomTournaments.filter(
-    (t) => t.passwordStatus === "none",
-  ).length;
 
   const visibleTournaments = useMemo(() => {
     return roomTournaments.filter((tournament) => {
@@ -338,12 +332,6 @@ useEffect(() => {
       }
       if (passwordFilter === "available") {
         return tournament.passwordStatus === "available" && Boolean(tournament.password);
-      }
-      if (passwordFilter === "pending") {
-        return tournament.passwordStatus === "pending" || tournament.passwordStatus === "unknown";
-      }
-      if (passwordFilter === "none") {
-        return tournament.passwordStatus === "none";
       }
       return true;
     });
@@ -448,18 +436,6 @@ useEffect(() => {
                 onClick={() => setPasswordFilter("available")}
               >
                 Com senha <span>{withPasswordCount}</span>
-              </button>
-              <button
-                className={passwordFilter === "pending" ? "status-filter active" : "status-filter"}
-                onClick={() => setPasswordFilter("pending")}
-              >
-                Aguardando <span>{awaitingPasswordCount}</span>
-              </button>
-              <button
-                className={passwordFilter === "none" ? "status-filter active" : "status-filter"}
-                onClick={() => setPasswordFilter("none")}
-              >
-                Sem senha <span>{noPasswordCount}</span>
               </button>
             </div>
           </div>
