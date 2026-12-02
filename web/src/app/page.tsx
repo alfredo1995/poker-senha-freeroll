@@ -24,6 +24,9 @@ type ApiResponse = {
 type StatusFilter = "late_registration" | "today" | "upcoming";
 type PasswordFilter = "all" | "available" | "pending" | "none";
 
+// TigerGaming removed from the public grid.
+const GRID_ROOMS = POKER_ROOMS.filter((room) => room !== "TigerGaming");
+
 const DONATION_AMOUNTS = [5, 10, 20, 50, 100] as const;
 
 const roomLabels: Record<GridPokerRoom, string> = {
@@ -58,6 +61,9 @@ const roomBanners: Partial<Record<GridPokerRoom, string>> = {
   PokerKing: "/rooms/banners/pokerking.png",
   BetOnline: "/rooms/banners/betonline.jpg",
   ChampionPoker: "/rooms/banners/championpoker.png",
+  RedStar: "/rooms/banners/redstar.png",
+  Suprema: "/rooms/banners/suprema.png",
+  YaPoker: "/rooms/banners/yapoker.webp",
 };
 
 const weekdayFormatter = new Intl.DateTimeFormat("pt-BR", {
@@ -273,7 +279,7 @@ useEffect(() => {
   const roomTournaments = useMemo(
     () =>
       tournaments.filter((tournament): tournament is GridTournament => {
-        if (!POKER_ROOMS.includes(tournament.room as GridPokerRoom)) return false;
+        if (!GRID_ROOMS.some((room) => room === tournament.room)) return false;
         if (!hasPasswordBeforeStart(tournament)) return false;
         if (!isTournamentActiveOrUpcoming(tournament.startAt, now)) return false;
         return selectedRooms.length === 0 || selectedRooms.includes(tournament.room);
@@ -281,11 +287,11 @@ useEffect(() => {
     [now, selectedRooms, tournaments],
   );
   const roomCounts = useMemo(
-    () => Object.fromEntries(POKER_ROOMS.map((room) => [room, tournaments.filter((tournament) => tournament.room === room).length])) as Record<(typeof POKER_ROOMS)[number], number>,
+    () => Object.fromEntries(GRID_ROOMS.map((room) => [room, tournaments.filter((tournament) => tournament.room === room).length])) as Record<GridPokerRoom, number>,
     [tournaments],
   );
   const sortedRooms = useMemo(
-    () => [...POKER_ROOMS].sort((a, b) => roomCounts[b] - roomCounts[a]),
+    () => [...GRID_ROOMS].sort((a, b) => roomCounts[b] - roomCounts[a]),
     [roomCounts],
   );
 
