@@ -1,5 +1,5 @@
 const ASAAS_API_URL = process.env.ASAAS_API_URL ?? "https://api.asaas.com/v3";
-const ASAAS_ACCESS_TOKEN = process.env.ASAAS_ACCESS_TOKEN ?? "$aact_prod_000MzkwODA2MWY2OGM3MWRlMDU2NWM3MzJlNzZmNGZhZGY6OjU1YjMwZmMxLThjZDktNDdjMC05NGMzLWFiYjQzY2Y5NWQwZjo6JGFhY2hfMTlmMzFkYzgtNDhjMy00YjY0LWIxZGYtODVjZjg3OWE0Y2Mw";
+const ASAAS_ACCESS_TOKEN = process.env.ASAAS_ACCESS_TOKEN ?? "$aact_prod_000MzkwODA2MWY2OGM3MWRlMDU2NWM3MzJlNzZmNGZhZGY6OmNkMzc4N2ZjLThkZTYtNDI5NS05MDhmLWM3YzVkYTA4ZDFhNDo6JGFhY2hfMmQwZmIwNDItZjdlMC00ZmViLWI0OTUtYTNlMzllYWFiOWVk";
 
 export interface AsaasCustomer {
   name: string;
@@ -99,47 +99,54 @@ export async function createPixCharge(charge: AsaasPixCharge): Promise<AsaasPixR
     body: JSON.stringify(charge),
   });
 
-  // Asaas may return pixTransaction as null on creation; fetch the PIX payload explicitly
+  // Asaas may return pixTransaction as null on creation; poll for PIX payload
   if (!payment.pixTransaction || !payment.pixTransaction.payload) {
-    // Try the dedicated PIX endpoint with visualizar=true to force generation
-    const pixResponse = await fetch(
-      `${ASAAS_API_URL}/payments/${payment.id}/pix?visualizar=true`,
-      {
-        headers: {
-          "Content-Type": "application/json",
-          "access_token": ASAAS_ACCESS_TOKEN ?? "",
-        },
-      }
-    );
+    const maxRetries = 5;
+    for (let i = 0; i < maxRetries; i++) {
+      await new Promise((r) => setTimeout(r, 2000));
 
-    if (pixResponse.ok) {
-      const pixText = await pixResponse.text();
-      if (pixText) {
-        try {
-          const pix = JSON.parse(pixText);
-          payment.pixTransaction = {
-            payload: pix.payload,
-            qrCode: pix.qrCode,
-            expiresAt: pix.expiresAt,
-          };
-        } catch {
-          // empty or invalid JSON, ignore
+      // Try getPixCharge which returns full payment including pixTransaction
+      const fullCharge = await getPixCharge(payment.id);
+      if (fullCharge.pixTransaction && fullCharge.pixTransaction.payload) {
+        payment.pixTransaction = fullCharge.pixTransaction;
+        payment.status = fullCharge.status;
+        break;
+      }
+
+      // Try the PIX endpoint
+      const pixResponse = await fetch(
+        `${ASAAS_API_URL}/payments/${payment.id}/pix`,
+        {
+          headers: {
+            "Content-Type": "application/json",
+            "access_token": ASAAS_ACCESS_TOKEN ?? "",
+          },
+        }
+      );
+
+      if (pixResponse.ok) {
+        const pixText = await pixResponse.text();
+        if (pixText) {
+          try {
+            const pix = JSON.parse(pixText);
+            if (pix.payload) {
+              payment.pixTransaction = {
+                payload: pix.payload,
+                qrCode: pix.qrCode,
+                expiresAt: pix.expiresAt,
+              };
+              break;
+            }
+          } catch {
+            // ignore
+          }
         }
       }
     }
 
-    // If still no pixTransaction, try getPixCharge which may include it
-    if (!payment.pixTransaction || !payment.pixTransaction.payload) {
-      const fullCharge = await getPixCharge(payment.id);
-      if (fullCharge.pixTransaction) {
-        payment.pixTransaction = fullCharge.pixTransaction;
-      }
-    }
-
-    // Last resort: if payment has no pixTransaction at all, throw a clear error
     if (!payment.pixTransaction || !payment.pixTransaction.payload) {
       throw new Error(
-        `Asaas não retornou payload PIX para a cobrança ${payment.id} (status: ${payment.status})`
+        `Asaas não retornou payload PIX para a cobrança ${payment.id} (status: ${payment.status}). Verifique se PIX está habilitado na conta.`
       );
     }
   }
