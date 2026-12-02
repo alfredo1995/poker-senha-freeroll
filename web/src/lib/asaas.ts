@@ -94,10 +94,57 @@ export async function findOrCreateCustomer(customer: AsaasCustomer): Promise<str
 }
 
 export async function createPixCharge(charge: AsaasPixCharge): Promise<AsaasPixResponse> {
-  return asaasRequest<AsaasPixResponse>("/payments", {
+  const payment = await asaasRequest<AsaasPixResponse>("/payments", {
     method: "POST",
     body: JSON.stringify(charge),
   });
+
+  // Asaas may return pixTransaction as null on creation; fetch the PIX payload explicitly
+  if (!payment.pixTransaction || !payment.pixTransaction.payload) {
+    // Try the dedicated PIX endpoint with visualizar=true to force generation
+    const pixResponse = await fetch(
+      `${ASAAS_API_URL}/payments/${payment.id}/pix?visualizar=true`,
+      {
+        headers: {
+          "Content-Type": "application/json",
+          "access_token": ASAAS_ACCESS_TOKEN ?? "",
+        },
+      }
+    );
+
+    if (pixResponse.ok) {
+      const pixText = await pixResponse.text();
+      if (pixText) {
+        try {
+          const pix = JSON.parse(pixText);
+          payment.pixTransaction = {
+            payload: pix.payload,
+            qrCode: pix.qrCode,
+            expiresAt: pix.expiresAt,
+          };
+        } catch {
+          // empty or invalid JSON, ignore
+        }
+      }
+    }
+
+    // If still no pixTransaction, try getPixCharge which may include it
+    if (!payment.pixTransaction || !payment.pixTransaction.payload) {
+      const fullCharge = await getPixCharge(payment.id);
+      if (fullCharge.pixTransaction) {
+        payment.pixTransaction = fullCharge.pixTransaction;
+      }
+    }
+
+    // Last resort: if payment has no pixTransaction at all, throw a clear error
+    if (!payment.pixTransaction || !payment.pixTransaction.payload) {
+      throw new Error(
+        `Asaas não retornou payload PIX para a cobrança ${payment.id} (status: ${payment.status})`
+      );
+    }
+  }
+
+  return payment;
 }
 
 export async function getPixCharge(id: string): Promise<AsaasPixResponse> {
