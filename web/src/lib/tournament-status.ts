@@ -25,7 +25,7 @@ export function hasPasswordBeforeStart(
   tournament: Pick<FreerollTournament, "startAt" | "password" | "passwordStatus" | "passwordAvailableAt">,
 ) {
   if (tournament.passwordStatus === "available") return Boolean(tournament.password?.trim());
-  if (tournament.passwordStatus === "none") return true;
+  if (tournament.passwordStatus === "none" || tournament.passwordStatus === "unknown") return true;
   if (tournament.passwordStatus !== "pending" || !tournament.passwordAvailableAt) return false;
   const availableAt = Date.parse(tournament.passwordAvailableAt);
   const startsAt = Date.parse(tournament.startAt);
@@ -116,9 +116,20 @@ export function getPasswordAvailabilityInfo(
   const startMs = Date.parse(tournament.startAt);
   const nowMs = now.getTime();
 
-  // Open freeroll: no password required.
+  // Open freeroll / no password published yet: show when it will be released.
   if (tournament.passwordStatus === "none") {
-    return { primary: "Sem senha", detail: "Freeroll aberto" };
+    const releaseAt = tournament.passwordAvailableAt
+      ? new Date(tournament.passwordAvailableAt)
+      : Number.isFinite(startMs)
+        ? new Date(startMs - 30 * 60_000)
+        : null;
+    if (releaseAt && Number.isFinite(releaseAt.getTime())) {
+      return {
+        primary: `Senha dispon\u00edvel \u00e0s ${formatBrTime(releaseAt)} BRT`,
+        detail: "",
+      };
+    }
+    return { primary: "Aguardando senha", detail: "Ser\u00e1 divulgada em breve" };
   }
 
   // Explicit release time provided by the source.

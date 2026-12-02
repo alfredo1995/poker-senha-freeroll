@@ -509,15 +509,17 @@ useEffect(() => {
                   className={`tournament-card tournament-${roomClass} tournament-status-${statusInfo.status}`}
                   key={tournament.id}
                 >
-                  <div className="card-banner">
-                    <Image
-                      className="card-banner-image"
-                      src={roomBanners[tournament.room]}
-                      alt={roomLabels[tournament.room]}
-                      width={900}
-                      height={340}
-                      priority={false}
-                    />
+                  <div
+                    className="card-header"
+                    style={
+                      roomBanners[tournament.room]
+                        ? { backgroundImage: `url(${roomBanners[tournament.room]})` }
+                        : undefined
+                    }
+                  >
+                    <div className="card-header-overlay">
+                      <h3>{tournament.name}</h3>
+                    </div>
                   </div>
 
                   <div className="card-body">
@@ -532,8 +534,6 @@ useEffect(() => {
                         )}
                       </div>
                     )}
-
-                    <h3>{tournament.name}</h3>
 
                     <div className="prize-panel">
                       <span className="prize-label">PRÊMIO</span>
