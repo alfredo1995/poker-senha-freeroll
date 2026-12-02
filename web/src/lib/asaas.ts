@@ -93,62 +93,26 @@ export async function findOrCreateCustomer(customer: AsaasCustomer): Promise<str
   return created.id;
 }
 
+export interface AsaasPixQrCode {
+  encodedImage: string;
+  payload: string;
+  expirationDate: string;
+}
+
 export async function createPixCharge(charge: AsaasPixCharge): Promise<AsaasPixResponse> {
   const payment = await asaasRequest<AsaasPixResponse>("/payments", {
     method: "POST",
     body: JSON.stringify(charge),
   });
 
-  // Asaas may return pixTransaction as null on creation; poll for PIX payload
+  // Asaas returns pixTransaction as null on creation; fetch the QR code separately
   if (!payment.pixTransaction || !payment.pixTransaction.payload) {
-    const maxRetries = 5;
-    for (let i = 0; i < maxRetries; i++) {
-      await new Promise((r) => setTimeout(r, 2000));
-
-      // Try getPixCharge which returns full payment including pixTransaction
-      const fullCharge = await getPixCharge(payment.id);
-      if (fullCharge.pixTransaction && fullCharge.pixTransaction.payload) {
-        payment.pixTransaction = fullCharge.pixTransaction;
-        payment.status = fullCharge.status;
-        break;
-      }
-
-      // Try the PIX endpoint
-      const pixResponse = await fetch(
-        `${ASAAS_API_URL}/payments/${payment.id}/pix`,
-        {
-          headers: {
-            "Content-Type": "application/json",
-            "access_token": ASAAS_ACCESS_TOKEN ?? "",
-          },
-        }
-      );
-
-      if (pixResponse.ok) {
-        const pixText = await pixResponse.text();
-        if (pixText) {
-          try {
-            const pix = JSON.parse(pixText);
-            if (pix.payload) {
-              payment.pixTransaction = {
-                payload: pix.payload,
-                qrCode: pix.qrCode,
-                expiresAt: pix.expiresAt,
-              };
-              break;
-            }
-          } catch {
-            // ignore
-          }
-        }
-      }
-    }
-
-    if (!payment.pixTransaction || !payment.pixTransaction.payload) {
-      throw new Error(
-        `Asaas não retornou payload PIX para a cobrança ${payment.id} (status: ${payment.status}). Verifique se PIX está habilitado na conta.`
-      );
-    }
+    const qr = await asaasRequest<AsaasPixQrCode>(`/payments/${payment.id}/pixQrCode`);
+    payment.pixTransaction = {
+      payload: qr.payload,
+      qrCode: qr.encodedImage,
+      expiresAt: qr.expirationDate,
+    };
   }
 
   return payment;
