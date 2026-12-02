@@ -55,6 +55,58 @@ async function callLLMWithRetry(
   return null;
 }
 
+/**
+ * A "valid" password is a plausible room code: 4-20 alphanumeric chars.
+ * This is the real, checkable signal we can trust without breaching ToS.
+ */
+export function sanitizePassword(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (trimmed.length < 4 || trimmed.length > 20) return null;
+  if (!/^[A-Za-z0-9]+$/.test(trimmed)) return null;
+  return trimmed;
+}
+
+/**
+ * Best-effort repair of truncated/LLM JSON: strips code fences, removes
+ * trailing commas and closes dangling braces/brackets so JSON.parse succeeds.
+ */
+export function repairJson(raw: string): string | null {
+  let text = raw.trim();
+  text = text.replace(/^```(?:json)?/i, "").replace(/```$/, "").trim();
+  try {
+    JSON.parse(text);
+    return text;
+  } catch {
+    // continue repairing
+  }
+  text = text.replace(/,\s*([}\]])/g, "$1");
+  const stack: string[] = [];
+  let inStr = false;
+  let esc = false;
+  for (const ch of text) {
+    if (inStr) {
+      if (esc) esc = false;
+      else if (ch === "\\") esc = true;
+      else if (ch === '"') inStr = false;
+      continue;
+    }
+    if (ch === '"') inStr = true;
+    else if (ch === "{" || ch === "[") stack.push(ch);
+    else if (ch === "}" || ch === "]") stack.pop();
+  }
+  while (stack.length) {
+    const open = stack.pop();
+    text += open === "{" ? "}" : "]";
+  }
+  try {
+    JSON.parse(text);
+    return text;
+  } catch {
+    return null;
+  }
+}
+
 const EXTRACTION_PROMPT = `You are an expert at extracting poker freeroll information from unstructured text. 
 Analyze the provided text and extract any freeroll tournament information.
 
@@ -215,13 +267,14 @@ export async function extractFreerolls(
 
     let extractions: FreerollExtraction[];
     try {
-      const parsed = JSON.parse(content);
+      const repaired = repairJson(content);
+      const parsed = JSON.parse(repaired ?? content);
       const rawExtractions = Array.isArray(parsed) ? parsed : parsed.extractions ?? [];
       // Convert snake_case from LLM to camelCase
       extractions = rawExtractions.map((ext: any) => ({
         room: ext.room ?? null,
         tournamentName: ext.tournament_name ?? ext.tournamentName ?? null,
-        password: ext.password ?? null,
+        password: sanitizePassword(ext.password),
         date: ext.date ?? null,
         time: ext.time ?? null,
         timezone: ext.timezone ?? null,

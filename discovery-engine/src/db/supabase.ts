@@ -114,13 +114,18 @@ export async function updateDiscoveryQueryRun(queryId: string, success: boolean)
 
   const nextRunAt = new Date(now.getTime() + (success ? 60 : 30) * 60 * 1000); // 1h or 30min
 
+  // Auto-prune: a query that keeps failing (no sources) is deactivated so the
+  // free-tier budget focuses on variants that actually convert.
+  const shouldPrune = newConsecutiveFailures >= 8;
+
   const { error } = await client
     .from("discovery_queries")
     .update({
       last_run_at: now.toISOString(),
-      next_run_at: nextRunAt.toISOString(),
+      next_run_at: shouldPrune ? new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString() : nextRunAt.toISOString(),
       success_rate: newSuccessRate,
       consecutive_failures: newConsecutiveFailures,
+      is_active: shouldPrune ? false : undefined,
       updated_at: now.toISOString(),
     })
     .eq("id", queryId);

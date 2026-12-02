@@ -15,6 +15,72 @@ const crawlerLogger = logger.child({ component: "crawler" });
 
 const rssParser = new Parser();
 
+// robots.txt cache per host (avoids refetching within a run).
+const robotsCache = new Map<string, string>();
+const userAgentToken = "freerolldiscoverybot";
+
+async function robotsAllowed(url: string): Promise<boolean> {
+  if (!config.crawler.respectRobotsTxt) return true;
+  try {
+    const parsed = new URL(url);
+    const origin = parsed.origin;
+    let robots = robotsCache.get(origin);
+    if (robots === undefined) {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 8000);
+      try {
+        const res = await fetch(`${origin}/robots.txt`, {
+          signal: controller.signal,
+          headers: { "User-Agent": config.crawler.userAgent },
+        });
+        robots = res.ok ? await res.text() : "";
+      } catch {
+        robots = "";
+      } finally {
+        clearTimeout(timeoutId);
+      }
+      robotsCache.set(origin, robots);
+    }
+    if (!robots) return true;
+
+    // Minimal RFC: find a matching User-agent group, then Disallow prefixes.
+    const groups = robots.split(/\n(?=[A-Za-z])/g);
+    let applies = false;
+    const disallow: string[] = [];
+    for (const raw of groups) {
+      const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      let match = false;
+      const localDisallow: string[] = [];
+      for (const line of lines) {
+        const m = line.match(/^User-agent:\s*(.+)$/i);
+        if (m) {
+          const agent = m[1].trim().toLowerCase();
+          if (agent === "*" || agent === userAgentToken) match = agent === userAgentToken ? true : match;
+        }
+        const d = line.match(/^Disallow:\s*(.*)$/i);
+        if (d) localDisallow.push(d[1].trim());
+      }
+      if (match) {
+        applies = true;
+        disallow.push(...localDisallow);
+      } else if (!applies && lines.some((l) => /^User-agent:\s*\*$/i.test(l))) {
+        applies = true;
+        disallow.push(...localDisallow);
+      }
+    }
+    if (!applies) return true;
+    const path = parsed.pathname + parsed.search;
+    for (const rule of disallow) {
+      if (!rule) continue;
+      const prefix = rule.replace(/\*$/, "");
+      if (path.startsWith(prefix)) return false;
+    }
+    return true;
+  } catch {
+    return true;
+  }
+}
+
 interface CrawlResult {
   url: string;
   title: string | null;
@@ -27,6 +93,9 @@ interface CrawlResult {
 
 // HTTP crawler for static pages
 export async function crawlStaticPage(url: string): Promise<CrawlResult> {
+  if (!(await robotsAllowed(url))) {
+    throw new Error("robots.txt disallows crawling this URL");
+  }
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), config.crawler.timeoutMs);
 
