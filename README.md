@@ -9,36 +9,39 @@ Agenda web para consultar freerolls e senhas públicas de **GGPoker, ACR, WPT Gl
 ```mermaid
 flowchart TD
     %% External triggers
-    GH[GitHub Actions<br/>cron-scan.yml • discovery-engine.yml]
+    GH((🔄 GitHub Actions<br/>cron-scan.yml • discovery-engine.yml))
     
     %% Main site on Vercel
     subgraph Vercel["☁️ Vercel — web/ (Next.js 16)"]
         direction TB
-        UI[🌐 Frontend<br/>Next.js App Router + React 19]
-        API[🔌 API Routes<br/>/api/tournaments • /api/cron/scan • /api/donations]
-        SCRAP[🕷️ Scrapers<br/>cheerio • curl_cffi]
-        TG[📬 Telegram Bot API<br/>alertas ~10 min antes]
+        UI["🌐 Frontend<br/>Next.js App Router + React 19"]
+        API["🔌 API Routes<br/>/api/tournaments • /api/cron/scan • /api/donations"]
+        SCRAP["🕷️ Scrapers<br/>cheerio • curl_cffi"]
+        TG["📬 Telegram Bot API<br/>alertas ~10 min antes"]
     end
     
     %% Discovery Engine
     subgraph Discovery["🔍 Discovery Engine<br/>discovery-engine/"]
         direction TB
-        BRAVE[🔎 Brave Search API<br/>novas fontes]
-        CRAWL[🕸️ Crawler<br/>Node.js + Playwright/Python]
-        LLM[🧠 Groq LLM<br/>qwen/qwen3.8-27b → JSON]
-        BULL[⚙️ BullMQ + Redis<br/>filas e workers]
-        PUB[📤 Publisher<br/>HTTP API → site]
+        BRAVE["🔎 Brave Search API<br/>novas fontes"]
+        CRAWL["🕸️ Crawler<br/>Node.js + Playwright/Python"]
+        LLM["🧠 Groq LLM<br/>qwen/qwen3.8-27b → JSON"]
+        BULL["⚙️ BullMQ + Redis<br/>filas e workers"]
+        PUB["📤 Publisher<br/>HTTP API → site"]
     end
     
     %% Data layer
     subgraph Data["🗄️ Dados"]
-        SUPABASE[(PostgreSQL<br/>Supabase<br/>tournaments • alert_deliveries)]
-        REDIS[(Upstash Redis<br/>cache • dedup • rate limit)]
+        SUPABASE[("PostgreSQL<br/>Supabase<br/>tournaments • alert_deliveries")]
+        REDIS[("Upstash Redis<br/>cache • dedup • rate limit")]
     end
     
-    %% Flows
-    GH -->|discovery cycle| Discovery
-    GH -->|cron scan| SCRAP
+    %% External web
+    WEB["🌐 Fontes públicas de poker"]
+    
+    %% Flows — Discovery cycle (orange highlight)
+    GH -.->|discovery cycle| Discovery
+    GH -.->|cron scan| SCRAP
     
     BRAVE --> CRAWL
     CRAWL --> LLM
@@ -46,29 +49,33 @@ flowchart TD
     BULL --> PUB
     PUB -->|POST /api/tournaments| API
     
+    %% Main site flows
     UI --> API
     API --> SUPABASE
     SCRAP -->|POST /api/cron/scan| API
-    SCRAP -->|fontes públicas| WEB[🌐 Fontes públicas de poker]
+    SCRAP -->|fetch| WEB
     API --> TG
     
+    %% Data connections
     SUPABASE <--> REDIS
     API <--> REDIS
     
-    %% Styling
-    classDef vercel fill:#e1f5fe,stroke:#01579b,stroke-width:2px
-    classDef discovery fill:#fff3e0,stroke:#e65100,stroke-width:2px
-    classDef data fill:#e8f5e9,stroke:#1b5e20,stroke-width:2px
-    classDef external fill:#f3e5f5,stroke:#4a148c,stroke-width:2px
+    %% Styling — clean professional palette
+    classDef vercel fill:#f0f7ff,stroke:#2563eb,stroke-width:2px,color:#1e3a8a
+    classDef discovery fill:#fffbeb,stroke:#d97706,stroke-width:2px,color:#78350f
+    classDef data fill:#f0fdf4,stroke:#059669,stroke-width:2px,color:#14532d
+    classDef external fill:#faf5ff,stroke:#7c3aed,stroke-width:2px,color:#5b21b6
+    classDef trigger fill:#f1f5f9,stroke:#475569,stroke-width:2px,color:#334155
     
     class UI,API,SCRAP,TG vercel
     class BRAVE,CRAWL,LLM,BULL,PUB discovery
     class SUPABASE,REDIS data
-    class GH,WEB external
+    class WEB external
+    class GH trigger
     
-    linkStyle default stroke-width:2px,fill:none,stroke:#666
-    linkStyle 7 stroke:#ff6f00,stroke-width:3px
-    linkStyle 8 stroke:#ff6f00,stroke-width:3px
+    linkStyle default stroke-width:2px,fill:none,stroke:#94a3b8
+    linkStyle 0,1 stroke:#d97706,stroke-width:3px,stroke-dasharray: 5 5
+    linkStyle 7 stroke:#2563eb,stroke-width:3px
 ```
 
 ### Como os dados fluem
