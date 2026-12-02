@@ -6,6 +6,13 @@ import sys
 import urllib.error
 import urllib.request
 
+try:
+    # curl_cffi impersonates a real Chrome TLS fingerprint, which bypasses
+    # Cloudflare bot detection that plain curl/urllib cannot (HTTP 403).
+    from curl_cffi import requests as cffi_requests
+except ImportError:
+    cffi_requests = None
+
 
 PAGES = [
     "https://freerollpass.com/pt",
@@ -45,6 +52,19 @@ REQUEST_HEADERS = [
 
 
 def fetch_page(url):
+    # Preferred path: curl_cffi with Chrome impersonation (defeats Cloudflare).
+    if cffi_requests is not None:
+        try:
+            response = cffi_requests.get(url, impersonate="chrome", timeout=20)
+            if response.status_code != 200:
+                return url, None, f"HTTP {response.status_code}"
+            html = response.text
+            if "security verification" in html.lower() or "just a moment" in html.lower():
+                return url, None, "site security verification blocked the request"
+            return url, html, None
+        except Exception as error:  # noqa: BLE001 - fall back to curl below
+            pass
+
     try:
         command = ["curl", "--silent", "--show-error", "--location", "--max-time", "15", "--max-filesize", "800000", "--user-agent", USER_AGENT]
         for header in REQUEST_HEADERS:
