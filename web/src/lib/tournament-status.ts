@@ -215,6 +215,6 @@ export function getPasswordAvailabilityInfo(
   const to = new Date(startMs - 30 * 60_000);
   return {
     primary: `Prevista \u00e0s ${formatBrTime(from)}\u2013${formatBrTime(to)} BRT`,
-    detail: "30 a 60 min antes",
+    detail: "",
   };
 }

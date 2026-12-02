@@ -46,7 +46,7 @@ describe("tournament-status", () => {
     );
 
     expect(info.primary).toBe("Prevista às 19:00–19:30 BRT");
-    expect(info.detail).toContain("30 a 60 min antes");
+    expect(info.detail).toBe("");
   });
 
   it("informs imminent release when within the 60-minute pre-start window", () => {
