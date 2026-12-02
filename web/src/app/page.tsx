@@ -6,6 +6,7 @@ import {
   getPasswordAvailabilityInfo,
   getTournamentStatus,
   hasPasswordBeforeStart,
+  isRegionRestricted,
   isTournamentActiveOrUpcoming,
 } from "@/lib/tournament-status";
 import type { FreerollTournament, PokerRoom } from "@/lib/types";
@@ -326,6 +327,7 @@ useEffect(() => {
 
   const visibleTournaments = useMemo(() => {
     return roomTournaments.filter((tournament) => {
+      if (isRegionRestricted(tournament)) return false;
       const { status } = getTournamentStatus(tournament.startAt, now);
       if (statusFilter === "late_registration" && status !== "late_registration") {
         return false;

@@ -3,6 +3,7 @@ import {
   getPasswordAvailabilityInfo,
   getTournamentStatus,
   hasPasswordBeforeStart,
+  isRegionRestricted,
   isTournamentActiveOrUpcoming,
 } from "./tournament-status";
 
@@ -113,5 +114,10 @@ describe("tournament-status", () => {
     expect(info.primary).toBe("Freeroll aberto");
     expect(info.detail).toContain("Sem senha necessária");
     expect(hasPasswordBeforeStart({ startAt, password: null, passwordStatus: "pending", room: "CoinPoker", name: "Level Up" })).toBe(true);
+  });
+
+  it("flags GGPoker Japan school freerolls as region-restricted", () => {
+    expect(isRegionRestricted({ room: "GGPoker", name: "Japan school Freerolls $300 GTD" })).toBe(true);
+    expect(isRegionRestricted({ room: "GGPoker", name: "Daily Freeroll" })).toBe(false);
   });
 });

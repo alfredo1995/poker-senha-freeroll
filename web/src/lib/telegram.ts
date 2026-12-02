@@ -1,5 +1,5 @@
 import type { FreerollTournament } from "./types";
-import { hasPasswordBeforeStart, isNoPasswordRequired } from "./tournament-status";
+import { hasPasswordBeforeStart, isNoPasswordRequired, isRegionRestricted } from "./tournament-status";
 
 const TZ = "America/Sao_Paulo";
 const TZ_LABEL = "BRT";
@@ -79,6 +79,7 @@ export function buildAlertText(tournament: FreerollTournament) {
 }
 
 export function shouldNotifyTournament(tournament: FreerollTournament) {
+  if (isRegionRestricted(tournament)) return false;
   return hasPasswordBeforeStart(tournament);
 }
 

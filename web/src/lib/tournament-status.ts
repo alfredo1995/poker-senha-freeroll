@@ -31,6 +31,20 @@ export function isNoPasswordRequired(
   return false;
 }
 
+/**
+ * Region-locked freerolls that are irrelevant for the Brazilian audience
+ * (e.g. GGPoker "Japan school" freerolls, Japanese-only). Hidden from the
+ * public grid and never pushed to Telegram.
+ */
+export function isRegionRestricted(
+  tournament: { room?: string | null; name?: string | null },
+): boolean {
+  const room = (tournament.room ?? "").toLowerCase();
+  const name = (tournament.name ?? "").toLowerCase();
+  if (room === "ggpoker" && name.includes("japan school")) return true;
+  return false;
+}
+
 export function hasPasswordBeforeStart(
   tournament: Pick<FreerollTournament, "startAt" | "password" | "passwordStatus" | "passwordAvailableAt"> & {
     room?: string | null;
