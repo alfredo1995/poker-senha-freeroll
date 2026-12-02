@@ -148,6 +148,7 @@ const [now, setNow] = useState(() => new Date());
   const [error, setError] = useState("");
   const [persistenceEnabled, setPersistenceEnabled] = useState(true);
   const [donationLoading, setDonationLoading] = useState(false);
+  const [donationError, setDonationError] = useState("");
   const [donationModal, setDonationModal] = useState<{ open: boolean; step: "form" | "pix"; data?: { pixCopiaECola: string; qrcodeBase64: string; value: number } }>({ open: false, step: "form" });
 
   const loadTournaments = useCallback(async (refresh = false) => {
@@ -221,24 +222,37 @@ useEffect(() => {
     }
   };
 
-  const openDonation = () => setDonationModal({ open: true, step: "form" });
-  const closeDonation = () => setDonationModal({ open: false, step: "form" });
+  const openDonation = () => {
+    setDonationError("");
+    setDonationModal({ open: true, step: "form" });
+  };
+  const closeDonation = () => {
+    setDonationError("");
+    setDonationModal({ open: false, step: "form" });
+  };
 
   const handleDonationSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    setDonationError("");
     const formData = new FormData(e.currentTarget);
     const email = formData.get("email") as string;
     const name = formData.get("name") as string;
     const amount = Number(formData.get("amount"));
+    const cpfDigits = String(formData.get("cpf") ?? "").replace(/\D/g, "");
 
     if (!email || !name || !amount) return;
+
+    if (cpfDigits.length !== 11) {
+      setDonationError("CPF é obrigatório e deve ter 11 dígitos.");
+      return;
+    }
 
     setDonationLoading(true);
     try {
       const response = await fetch("/api/donations", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ amount, email, name }),
+        body: JSON.stringify({ amount, email, name, cpf: cpfDigits }),
       });
 
       const data = await response.json();
@@ -249,7 +263,7 @@ useEffect(() => {
 
       setDonationModal({ open: true, step: "pix", data: { pixCopiaECola: data.pixCopiaECola, qrcodeBase64: data.qrcodeBase64, value: data.value } });
     } catch (error) {
-      alert(error instanceof Error ? error.message : "Erro ao processar doação");
+      setDonationError(error instanceof Error ? error.message : "Erro ao processar doação");
     } finally {
       setDonationLoading(false);
     }
@@ -577,6 +591,9 @@ useEffect(() => {
                 <label style={{display: 'block', marginBottom: '0.25rem', fontWeight: 500}}>CPF *</label>
                 <input name="cpf" type="text" required placeholder="000.000.000-00" maxLength={14} style={{width: '100%', padding: '0.75rem', border: '1px solid #ddd', borderRadius: '8px', boxSizing: 'border-box'}} />
               </div>
+              {donationError && (
+                <p style={{color: '#c0392b', fontSize: '0.875rem', margin: '0 0 1rem'}} role="alert">{donationError}</p>
+              )}
               <div style={{marginBottom: '1rem'}}>
                 <label style={{display: 'block', marginBottom: '0.25rem', fontWeight: 500}}>Valor (R$) *</label>
                 <select name="amount" required style={{width: '100%', padding: '0.75rem', border: '1px solid #ddd', borderRadius: '8px', boxSizing: 'border-box'}}>

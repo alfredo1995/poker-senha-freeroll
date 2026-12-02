@@ -1,27 +1,77 @@
 import type { FreerollTournament } from "./types";
 import { hasPasswordBeforeStart } from "./tournament-status";
 
-const formatter = new Intl.DateTimeFormat("pt-BR", {
-  timeZone: "America/Sao_Paulo",
-  dateStyle: "short",
-  timeStyle: "short",
+const TZ = "America/Sao_Paulo";
+const TZ_LABEL = "BRT";
+const SITE_URL =
+  process.env.NEXT_PUBLIC_SITE_URL ?? "https://senha-freeroll-poker.vercel.app";
+
+// Only .webp banners can be sent by Telegram (sendPhoto). SVG rooms are skipped.
+const ROOM_BANNERS: Record<string, string> = {
+  GGPoker: "ggpoker.webp",
+  ACR: "acr.webp",
+  WPT: "wpt.webp",
+  PokerStars: "pokerstars.webp",
+  "888poker": "888poker.webp",
+  PartyPoker: "partypoker.webp",
+};
+
+const timeFmt = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: TZ,
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
 });
 
-function clock(value: string) {
-  return new Intl.DateTimeFormat("pt-BR", {
-    timeZone: "America/Sao_Paulo",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(new Date(value));
+const dayKeyFmt = new Intl.DateTimeFormat("en-CA", {
+  timeZone: TZ,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+function time(value: string | Date) {
+  return timeFmt.format(value instanceof Date ? value : new Date(value));
 }
 
-function passwordDescription(tournament: FreerollTournament) {
-  if (tournament.passwordStatus === "available") return `Senha: ${tournament.password}`;
-  if (tournament.passwordStatus === "none") return "Sem senha";
-  if (tournament.passwordAvailableAt) {
-    return `Senha liberada às ${clock(tournament.passwordAvailableAt)}`;
+function date(value: string | Date) {
+  const key = dayKeyFmt.format(value instanceof Date ? value : new Date(value));
+  const [year, month, day] = key.split("-");
+  return `${day}.${month}.${year}`;
+}
+
+function roomHashtag(room: string) {
+  return `#${room.replace(/\s+/g, "")}`;
+}
+
+function prizeLine(tournament: FreerollTournament) {
+  if (tournament.guaranteedUsd === null) return "Freeroll";
+  return `$${tournament.guaranteedUsd.toLocaleString("pt-BR")}`;
+}
+
+function passwordLine(tournament: FreerollTournament) {
+  if (tournament.passwordStatus === "available" && tournament.password) {
+    return `Password: ${tournament.password}`;
   }
-  return "Aguardando senha";
+  if (tournament.passwordStatus === "none") return "Password: sem senha";
+  if (tournament.passwordAvailableAt) {
+    return `Password: liberada às ${time(tournament.passwordAvailableAt)} ${TZ_LABEL}`;
+  }
+  return "Password: aguardando";
+}
+
+export function buildAlertText(tournament: FreerollTournament) {
+  const start = new Date(tournament.startAt);
+  const name = tournament.name.replace(/\s+/g, " ").trim();
+  return [
+    `${time(start)} ${TZ_LABEL}`,
+    date(start),
+    prizeLine(tournament),
+    roomHashtag(tournament.room),
+    name,
+    passwordLine(tournament),
+    SITE_URL,
+  ].join("\n");
 }
 
 export function shouldNotifyTournament(tournament: FreerollTournament) {
@@ -31,21 +81,10 @@ export function shouldNotifyTournament(tournament: FreerollTournament) {
 export function buildDailyTournamentDigest(tournaments: FreerollTournament[]) {
   return tournaments
     .filter(shouldNotifyTournament)
-    .map((tournament) => {
-      const passwordLine = tournament.passwordStatus === "available"
-        ? `\u{1F511} Senha: ${tournament.password}`
-        : `\u{1F511} Senha liberada \u00e0s ${clock(tournament.passwordAvailableAt!)} (Bras\u00edlia)`;
-      const prizeLine = tournament.guaranteedUsd === null
-        ? undefined
-        : `\u{1F4B0} Pr\u00eamio: US$ ${tournament.guaranteedUsd.toLocaleString("pt-BR")}`;
-      const text = [
-        `\u2660\uFE0F ${tournament.room} | ${tournament.name.replace(/\s+/g, " ").trim()}`,
-        `\u{1F552} In\u00edcio: ${clock(tournament.startAt)} (Bras\u00edlia)`,
-        prizeLine,
-        passwordLine,
-      ].filter((line): line is string => Boolean(line)).join("\n");
-      return { text, tournamentIds: [tournament.id] };
-    });
+    .map((tournament) => ({
+      text: buildAlertText(tournament),
+      tournamentIds: [tournament.id],
+    }));
 }
 
 export async function sendTelegramMessage(text: string) {
@@ -72,40 +111,49 @@ export async function sendTelegramMessage(text: string) {
   return body.result.message_id;
 }
 
-export async function sendTournamentAlert(
-  tournament: FreerollTournament,
-  leadMinutes: number,
-) {
-  const localStart = formatter.format(new Date(tournament.startAt));
-  const text = [
-    `♠ Freeroll começa em aproximadamente ${leadMinutes} minutos`,
-    `${tournament.room} — ${tournament.name}`,
-    `Horário de Brasília: ${localStart}`,
-    tournament.guaranteedUsd === null
-      ? undefined
-      : `Premiação: US$ ${tournament.guaranteedUsd.toLocaleString("pt-BR")}`,
-    passwordDescription(tournament),
-  ]
-    .filter((line): line is string => Boolean(line))
-    .join("\n");
+async function sendTelegramPhoto(photo: string, caption: string) {
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  const chatId = process.env.TELEGRAM_CHAT_ID;
+  if (!token || !chatId) {
+    throw new Error("Configure TELEGRAM_BOT_TOKEN e TELEGRAM_CHAT_ID nas variáveis de ambiente.");
+  }
 
+  const response = await fetch(`https://api.telegram.org/bot${token}/sendPhoto`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ chat_id: chatId, photo, caption }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  const body = (await response.json()) as {
+    ok?: boolean;
+    description?: string;
+    result?: { message_id?: number };
+  };
+  if (!response.ok || !body.ok || !body.result?.message_id) {
+    throw new Error(`Telegram recusou a foto: ${body.description ?? `HTTP ${response.status}`}`);
+  }
+  return body.result.message_id;
+}
+
+async function sendAlert(tournament: FreerollTournament, text: string) {
+  const banner = ROOM_BANNERS[tournament.room];
+  if (banner) {
+    try {
+      return await sendTelegramPhoto(`${SITE_URL}/rooms/banners/${banner}`, text);
+    } catch (error) {
+      console.error("Falha ao enviar banner, enviando só texto:", error);
+    }
+  }
   return sendTelegramMessage(text);
 }
 
-export async function sendPasswordReleaseAlert(tournament: FreerollTournament) {
-  const localStart = formatter.format(new Date(tournament.startAt));
-  const passwordTime = clock(tournament.passwordAvailableAt!);
-  const text = [
-    `🔓 Senha liberada!`,
-    `${tournament.room} — ${tournament.name}`,
-    `Início: ${localStart} (Brasília)`,
-    tournament.guaranteedUsd === null
-      ? undefined
-      : `Premiação: US$ ${tournament.guaranteedUsd.toLocaleString("pt-BR")}`,
-    `Senha: ${tournament.password ?? "sem senha"}`,
-  ]
-    .filter((line): line is string => Boolean(line))
-    .join("\n");
+export async function sendTournamentAlert(
+  tournament: FreerollTournament,
+  _leadMinutes: number,
+) {
+  return sendAlert(tournament, buildAlertText(tournament));
+}
 
-  return sendTelegramMessage(text);
+export async function sendPasswordReleaseAlert(tournament: FreerollTournament) {
+  return sendAlert(tournament, buildAlertText(tournament));
 }
