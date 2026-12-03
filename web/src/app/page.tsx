@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   getPasswordAvailabilityInfo,
   getTournamentStatus,
@@ -14,6 +14,12 @@ import { POKER_ROOMS } from "@/lib/types";
 import { translate, type Lang } from "@/lib/i18n";
 
 const TELEGRAM_BOT_URL = "https://t.me/SenhaFreerollPokerBot";
+
+const LANG_LABELS: Record<Lang, string> = {
+  pt: "Português",
+  en: "English",
+  es: "Español",
+};
 type GridPokerRoom = (typeof POKER_ROOMS)[number];
 type GridTournament = Omit<FreerollTournament, "room"> & { room: GridPokerRoom };
 
@@ -152,6 +158,8 @@ const [passwordFilter, setPasswordFilter] = useState<PasswordFilter>(undefined);
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [favorites, setFavorites] = useState<string[]>([]);
   const [lang, setLang] = useState<Lang>("pt");
+  const [langOpen, setLangOpen] = useState(false);
+  const langRef = useRef<HTMLDivElement>(null);
 const [now, setNow] = useState(() => new Date());
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -235,6 +243,17 @@ useEffect(() => {
       navigator.serviceWorker.register("/sw.js").catch(() => {});
     }
   }, []);
+
+  useEffect(() => {
+    if (!langOpen) return;
+    const onClick = (event: MouseEvent) => {
+      if (langRef.current && !langRef.current.contains(event.target as Node)) {
+        setLangOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onClick);
+    return () => document.removeEventListener("mousedown", onClick);
+  }, [langOpen]);
 
   const toggleFavorite = (id: string) => {
     setFavorites((current) =>
@@ -442,22 +461,84 @@ useEffect(() => {
           }),
         }}
       />
-<header className="topbar">
+<header className="topbar" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "1rem" }}>
         <a className="brand" href="/" aria-label={`${t("brand")} - início`}>
           <span className="brand-mark">♠</span>
           <span>{t("brand")}</span>
         </a>
-        <div className="lang-switch" role="group" aria-label="Idioma">
-          {(["pt", "en", "es"] as Lang[]).map((code) => (
-            <button
-              key={code}
-              type="button"
-              className={lang === code ? "lang-btn active" : "lang-btn"}
-              onClick={() => changeLang(code)}
+        <div ref={langRef} style={{ position: "relative", marginLeft: "auto" }}>
+          <button
+            type="button"
+            onClick={() => setLangOpen((prev) => !prev)}
+            aria-haspopup="listbox"
+            aria-expanded={langOpen}
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "0.45rem",
+              padding: "0.45rem 0.7rem",
+              background: "rgba(255,255,255,0.06)",
+              border: "1px solid rgba(255,255,255,0.15)",
+              borderRadius: "999px",
+              color: "#e5e7eb",
+              cursor: "pointer",
+              fontSize: "0.85rem",
+              fontWeight: 500,
+            }}
+          >
+            <span aria-hidden="true">🌐</span>
+            <span>{LANG_LABELS[lang]}</span>
+            <span aria-hidden="true" style={{ fontSize: "0.7rem", opacity: 0.8 }}>▾</span>
+          </button>
+          {langOpen && (
+            <div
+              role="listbox"
+              aria-label="Idioma"
+              style={{
+                position: "absolute",
+                right: 0,
+                marginTop: "0.4rem",
+                background: "#111827",
+                border: "1px solid #374151",
+                borderRadius: "12px",
+                padding: "0.25rem",
+                minWidth: "170px",
+                zIndex: 1100,
+                boxShadow: "0 12px 32px rgba(0,0,0,0.45)",
+              }}
             >
-              {code.toUpperCase()}
-            </button>
-          ))}
+              {(["pt", "en", "es"] as Lang[]).map((code) => {
+                const active = lang === code;
+                return (
+                  <button
+                    key={code}
+                    type="button"
+                    role="option"
+                    aria-selected={active}
+                    onClick={() => {
+                      changeLang(code);
+                      setLangOpen(false);
+                    }}
+                    style={{
+                      display: "block",
+                      width: "100%",
+                      textAlign: "left",
+                      padding: "0.5rem 0.75rem",
+                      borderRadius: "8px",
+                      border: "none",
+                      background: active ? "rgba(34,197,94,0.16)" : "transparent",
+                      color: active ? "#4ade80" : "#e5e7eb",
+                      cursor: "pointer",
+                      fontWeight: active ? 600 : 400,
+                      fontSize: "0.9rem",
+                    }}
+                  >
+                    {LANG_LABELS[code]}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       </header>
 
