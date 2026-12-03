@@ -15,6 +15,9 @@ interface TelegramUpdate {
 
 const DONATION_URL = `${process.env.NEXT_PUBLIC_SITE_URL ?? "https://senha-freeroll-poker.vercel.app"}/#apoiar`;
 const VALID_ROOMS = new Set<string>(POKER_ROOMS);
+// Premium is configured but OFF by default: everything stays free until there is an audience.
+// Set TELEGRAM_PREMIUM_ENABLED=true (and wire billing) to turn it on.
+const PREMIUM_ENABLED = process.env.TELEGRAM_PREMIUM_ENABLED === "true";
 
 function helpText() {
   return [
@@ -59,6 +62,18 @@ export async function POST(request: Request) {
         await sendTelegramMessageTo(chat, buildDonationRequestText());
         break;
       case "/premium":
+        if (!PREMIUM_ENABLED) {
+          await sendTelegramMessageTo(
+            chat,
+            [
+              "💎 Premium em breve!",
+              "Por enquanto o projeto é 100% gratuito — todos os alertas e salas estão liberados.",
+              "Quando o Premium chegar, você poderá apoiar com PIX recorrente e receber alertas por sala.",
+              `👉 Apoiar agora (opcional): ${DONATION_URL}`,
+            ].join("\n"),
+          );
+          break;
+        }
         await sendTelegramMessageTo(
           chat,
           [
