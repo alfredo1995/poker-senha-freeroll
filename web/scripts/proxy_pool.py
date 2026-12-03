@@ -150,6 +150,7 @@ def _download_list(url: str, api_key: Optional[str] = None, timeout: int = 6) ->
 
 def get_proxies(force: bool = False) -> List[ProxyCandidate]:
     """Cached (~30 min) list of free proxies. Never raises."""
+    global _proxy_cache
     now = time.time()
     with _lock:
         ts, cached = _proxy_cache
