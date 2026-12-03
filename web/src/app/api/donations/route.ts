@@ -23,9 +23,14 @@ export async function POST(request: Request) {
     const body = await request.json();
     const { amount, email, name, cpf } = body;
 
-    if (!amount || !DONATION_AMOUNTS.includes(amount)) {
+    const numericAmount = Number(amount);
+    const isFixedAmount = DONATION_AMOUNTS.includes(numericAmount as (typeof DONATION_AMOUNTS)[number]);
+    const isValidCustomAmount =
+      Number.isFinite(numericAmount) && numericAmount >= 1 && numericAmount <= 10000;
+
+    if (!amount || (!isFixedAmount && !isValidCustomAmount)) {
       return NextResponse.json(
-        { error: "Valor inválido. Use: 5, 10, 20, 50 ou 100" },
+        { error: "Valor inválido. Use um valor entre R$ 1 e R$ 10.000." },
         { status: 400 }
       );
     }
@@ -56,9 +61,9 @@ export async function POST(request: Request) {
     const charge = await createPixCharge({
       customer: customerId,
       billingType: "PIX",
-      value: amount,
+      value: numericAmount,
       dueDate: tomorrowDateSaoPaulo(),
-      description: `Doação ao Freeroll Radar - R$ ${amount.toFixed(2)}`,
+      description: `Doação ao Freeroll Radar - R$ ${numericAmount.toFixed(2)}`,
       externalReference: `donation_${Date.now()}_${Math.random()
         .toString(36)
         .slice(2, 8)}`,
