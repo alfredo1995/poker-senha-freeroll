@@ -98,6 +98,14 @@ export async function sendTelegramMessage(text: string) {
   if (!token || !chatId) {
     throw new Error("Configure TELEGRAM_BOT_TOKEN e TELEGRAM_CHAT_ID nas variáveis de ambiente.");
   }
+  return sendTelegramMessageTo(chatId, text);
+}
+
+export async function sendTelegramMessageTo(chatId: string, text: string) {
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  if (!token) {
+    throw new Error("Configure TELEGRAM_BOT_TOKEN nas variáveis de ambiente.");
+  }
 
   const response = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
     method: "POST",
