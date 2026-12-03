@@ -11,6 +11,7 @@ import {
 } from "@/lib/tournament-status";
 import type { FreerollTournament, PokerRoom } from "@/lib/types";
 import { POKER_ROOMS } from "@/lib/types";
+import { translate, type Lang } from "@/lib/i18n";
 
 const TELEGRAM_BOT_URL = "https://t.me/SenhaFreerollPokerBot";
 type GridPokerRoom = (typeof POKER_ROOMS)[number];
@@ -145,7 +146,11 @@ export default function Home() {
   const [tournaments, setTournaments] = useState<FreerollTournament[]>([]);
   const [selectedRooms, setSelectedRooms] = useState<PokerRoom[]>([]);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("today");
-  const [passwordFilter, setPasswordFilter] = useState<PasswordFilter>(undefined);
+const [passwordFilter, setPasswordFilter] = useState<PasswordFilter>(undefined);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [favorites, setFavorites] = useState<string[]>([]);
+  const [lang, setLang] = useState<Lang>("pt");
 const [now, setNow] = useState(() => new Date());
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -154,6 +159,8 @@ const [now, setNow] = useState(() => new Date());
   const [donationLoading, setDonationLoading] = useState(false);
   const [donationError, setDonationError] = useState("");
   const [donationModal, setDonationModal] = useState<{ open: boolean; step: "form" | "pix"; data?: { pixCopiaECola: string; qrcodeBase64: string; value: number } }>({ open: false, step: "form" });
+  const [customAmount, setCustomAmount] = useState("");
+  const [showCustom, setShowCustom] = useState(false);
 
   const loadTournaments = useCallback(async (refresh = false) => {
     if (refresh) setRefreshing(true);
@@ -192,6 +199,47 @@ useEffect(() => {
       setDonationModal({ open: true, step: "form" });
     }
   }, []);
+
+  useEffect(() => {
+    try {
+      const stored = window.localStorage.getItem("freeroll:favorites");
+      if (stored) setFavorites(JSON.parse(stored) as string[]);
+      const storedLang = window.localStorage.getItem("freeroll:lang");
+      if (storedLang === "pt" || storedLang === "en" || storedLang === "es") setLang(storedLang);
+    } catch {
+      // ignore corrupt storage
+    }
+  }, []);
+
+  const changeLang = (next: Lang) => {
+    setLang(next);
+    try {
+      window.localStorage.setItem("freeroll:lang", next);
+    } catch {
+      // ignore
+    }
+  };
+  const t = (key: string) => translate(lang, key);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem("freeroll:favorites", JSON.stringify(favorites));
+    } catch {
+      // ignore quota errors
+    }
+  }, [favorites]);
+
+  useEffect(() => {
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+  }, []);
+
+  const toggleFavorite = (id: string) => {
+    setFavorites((current) =>
+      current.includes(id) ? current.filter((item) => item !== id) : [...current, id],
+    );
+  };
 
   const handleDonation = async () => {
     const email = prompt("Digite seu email:");
@@ -235,10 +283,14 @@ useEffect(() => {
 
   const openDonation = () => {
     setDonationError("");
+    setShowCustom(false);
+    setCustomAmount("");
     setDonationModal({ open: true, step: "form" });
   };
   const closeDonation = () => {
     setDonationError("");
+    setShowCustom(false);
+    setCustomAmount("");
     setDonationModal({ open: false, step: "form" });
   };
 
@@ -248,7 +300,17 @@ useEffect(() => {
     const formData = new FormData(e.currentTarget);
     const email = formData.get("email") as string;
     const name = formData.get("name") as string;
-    const amount = Number(formData.get("amount"));
+    const rawAmount = formData.get("amount");
+    let amount: number;
+    if (rawAmount === "custom") {
+      amount = Number(String(formData.get("customAmount") ?? "").replace(",", "."));
+      if (!Number.isFinite(amount) || amount <= 0 || amount > 10000) {
+        setDonationError("Informe um valor válido entre R$ 1 e R$ 10.000.");
+        return;
+      }
+    } else {
+      amount = Number(rawAmount);
+    }
     const cpfDigits = String(formData.get("cpf") ?? "").replace(/\D/g, "");
 
     if (!email || !name || !amount) return;
@@ -326,8 +388,14 @@ useEffect(() => {
   ).length;
 
   const visibleTournaments = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
     return roomTournaments.filter((tournament) => {
       if (isRegionRestricted(tournament)) return false;
+      if (favoritesOnly && !favorites.includes(tournament.id)) return false;
+      if (query) {
+        const haystack = `${tournament.name} ${tournament.room}`.toLowerCase();
+        if (!haystack.includes(query)) return false;
+      }
       const { status } = getTournamentStatus(tournament.startAt, now);
       if (statusFilter === "late_registration" && status !== "late_registration") {
         return false;
@@ -346,38 +414,88 @@ useEffect(() => {
       }
       return true;
     });
-  }, [now, roomTournaments, statusFilter, passwordFilter, today]);
+  }, [now, roomTournaments, statusFilter, passwordFilter, today, searchQuery, favoritesOnly, favorites]);
 
   return (
-    <main className="page-shell">
-      <header className="topbar">
-        <a className="brand" href="/" aria-label="SENHA FREEROLL POKER - início">
+<main className="page-shell">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify({
+            "@context": "https://schema.org",
+            "@type": "ItemList",
+            itemListElement: visibleTournaments.slice(0, 20).map((t, i) => ({
+              "@type": "ListItem",
+              position: i + 1,
+              item: {
+                "@type": "SportsEvent",
+                name: t.name,
+                startDate: t.startAt,
+                eventStatus: "https://schema.org/EventScheduled",
+                eventAttendanceMode: "https://schema.org/OnlineEventAttendanceMode",
+                location: { "@type": "VirtualLocation", url: t.sourceUrl },
+                organizer: { "@type": "Organization", name: t.room },
+                offers: { "@type": "Offer", price: 0, priceCurrency: "USD" },
+              },
+            })),
+          }),
+        }}
+      />
+<header className="topbar">
+        <a className="brand" href="/" aria-label={`${t("brand")} - início`}>
           <span className="brand-mark">♠</span>
-          <span>SENHA FREEROLL POKER</span>
+          <span>{t("brand")}</span>
         </a>
+        <div className="lang-switch" role="group" aria-label="Idioma">
+          {(["pt", "en", "es"] as Lang[]).map((code) => (
+            <button
+              key={code}
+              type="button"
+              className={lang === code ? "lang-btn active" : "lang-btn"}
+              onClick={() => changeLang(code)}
+            >
+              {code.toUpperCase()}
+            </button>
+          ))}
+        </div>
       </header>
 
       <section className="schedule" aria-labelledby="schedule-title">
         <div className="section-heading">
           <div>
-            <p className="eyebrow">ENCONTRE SEU JOGO</p>
-            <h1 id="schedule-title">Senhas no nosso cronograma diário de freerolls de poker</h1>
+            <p className="eyebrow">{t("eyebrow")}</p>
+            <h1 id="schedule-title">{t("title")}</h1>
           </div>
           <button
             className="refresh-button"
             onClick={() => void loadTournaments(true)}
             disabled={loading || refreshing}
           >
-            <span className={refreshing ? "refresh-icon spinning" : "refresh-icon"}>↻</span>
-            {refreshing ? "Buscando..." : "Atualizar agora"}
+<span className={refreshing ? "refresh-icon spinning" : "refresh-icon"}>↻</span>
+            {refreshing ? t("refreshing") : t("refresh")}
           </button>
         </div>
 
-        <div className="filters-toolbar">
+<div className="filters-toolbar">
           <div className="filter-controls">
+            <input
+              type="search"
+              className="filter search-input"
+              placeholder={t("search")}
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              aria-label={t("search")}
+            />
+            <button
+              className={favoritesOnly ? "filter active" : "filter"}
+              onClick={() => setFavoritesOnly((prev) => !prev)}
+              aria-pressed={favoritesOnly}
+            >
+              ★ {t("favorites")} <span>{favorites.length}</span>
+            </button>
             <details className="room-picker">
               <summary className={selectedRooms.length === 0 ? "filter active" : "filter"}>
-                {selectedRooms.length === 0 ? "Todas" : `${selectedRooms.length} salas`}
+{selectedRooms.length === 0 ? t("allRooms") : `${selectedRooms.length} ${t("rooms")}`}
                 <span>{tournaments.length}</span>
                 <span className="room-picker-chevron" aria-hidden="true">v</span>
               </summary>
@@ -388,7 +506,7 @@ useEffect(() => {
                     checked={selectedRooms.length === 0}
                     onChange={() => setSelectedRooms([])}
                   />
-                  <span>Todas</span><span className="room-option-count">{tournaments.length}</span>
+                  <span>{t("allRooms")}</span><span className="room-option-count">{tournaments.length}</span>
                 </label>
                 {sortedRooms.map((room) => (
                   <label className="room-option" key={room}>
@@ -409,12 +527,12 @@ useEffect(() => {
               </div>
             </details>
 
-            <div className="status-filters" role="group" aria-label="Filtrar por status">
+<div className="status-filters" role="group" aria-label="Filtrar por status">
               <button
                 className={statusFilter === "today" ? "status-filter active" : "status-filter"}
                 onClick={() => setStatusFilter((prev) => (prev === "today" ? undefined : "today"))}
               >
-                Hoje <span>{todayCount}</span>
+                {t("today")} <span>{todayCount}</span>
               </button>
               <button
                 className={
@@ -425,13 +543,13 @@ useEffect(() => {
                 onClick={() => setStatusFilter((prev) => (prev === "late_registration" ? undefined : "late_registration"))}
               >
                 <span className="live-dot" aria-hidden="true" />
-                Registro tardio <span>{lateRegCount}</span>
+                {t("lateRegistration")} <span>{lateRegCount}</span>
               </button>
               <button
                 className={statusFilter === "upcoming" ? "status-filter active" : "status-filter"}
                 onClick={() => setStatusFilter((prev) => (prev === "upcoming" ? undefined : "upcoming"))}
               >
-                Próximos <span>{upcomingCount}</span>
+                {t("upcoming")} <span>{upcomingCount}</span>
               </button>
             </div>
 
@@ -440,7 +558,7 @@ useEffect(() => {
                 className={passwordFilter === "available" ? "status-filter active" : "status-filter"}
                 onClick={() => setPasswordFilter((prev) => (prev === "available" ? undefined : "available"))}
               >
-                Com senha <span>{withPasswordCount}</span>
+                {t("withPassword")} <span>{withPasswordCount}</span>
               </button>
             </div>
           </div>
@@ -506,6 +624,16 @@ useEffect(() => {
                   </div>
 
                   <div className="card-body">
+                    <button
+                      type="button"
+                      className="card-favorite"
+                      onClick={() => toggleFavorite(tournament.id)}
+                      aria-pressed={favorites.includes(tournament.id)}
+                      aria-label={favorites.includes(tournament.id) ? "Remover dos favoritos" : "Adicionar aos favoritos"}
+                      style={{ float: "right", background: "transparent", border: "none", cursor: "pointer", fontSize: "1.1rem", lineHeight: 1, padding: 0, color: favorites.includes(tournament.id) ? "#f5a623" : "#999" }}
+                    >
+                      {favorites.includes(tournament.id) ? "★" : "☆"}
+                    </button>
                     {statusInfo.status !== "upcoming" && (
                       <div className="card-status-row">
                         <span className={`status-badge status-${statusInfo.status}`}>
@@ -613,36 +741,52 @@ useEffect(() => {
             background: '#fff', borderRadius: '12px', padding: '1.5rem', width: '100%', maxWidth: '400px',
             boxShadow: '0 20px 40px rgba(0,0,0,0.2)'
           }} onClick={(e) => e.stopPropagation()}>
-            <h3 style={{margin: '0 0 1rem', fontSize: '1.25rem'}}>Apoiar via PIX</h3>
+            <h3 style={{margin: '0 0 1rem', fontSize: '1.25rem', color: '#111827'}}>Apoiar via PIX</h3>
             <form onSubmit={handleDonationSubmit}>
               <div style={{marginBottom: '1rem'}}>
-                <label style={{display: 'block', marginBottom: '0.25rem', fontWeight: 500}}>Email *</label>
-                <input name="email" type="email" required placeholder="seu@email.com" style={{width: '100%', padding: '0.75rem', border: '1px solid #ddd', borderRadius: '8px', boxSizing: 'border-box'}} />
+                <label style={{display: 'block', marginBottom: '0.35rem', fontWeight: 600, color: '#1F2937'}}>Email *</label>
+                <input name="email" type="email" required placeholder="seu@email.com" style={{width: '100%', padding: '0.7rem 0.75rem', border: '1px solid #d1d5db', borderRadius: '8px', boxSizing: 'border-box', color: '#111827', background: '#fff', fontSize: '0.95rem'}} />
               </div>
               <div style={{marginBottom: '1rem'}}>
-                <label style={{display: 'block', marginBottom: '0.25rem', fontWeight: 500}}>Nome completo *</label>
-                <input name="name" type="text" required placeholder="Seu nome" style={{width: '100%', padding: '0.75rem', border: '1px solid #ddd', borderRadius: '8px', boxSizing: 'border-box'}} />
+                <label style={{display: 'block', marginBottom: '0.35rem', fontWeight: 600, color: '#1F2937'}}>Nome completo *</label>
+                <input name="name" type="text" required placeholder="Seu nome" style={{width: '100%', padding: '0.7rem 0.75rem', border: '1px solid #d1d5db', borderRadius: '8px', boxSizing: 'border-box', color: '#111827', background: '#fff', fontSize: '0.95rem'}} />
               </div>
               <div style={{marginBottom: '1rem'}}>
-                <label style={{display: 'block', marginBottom: '0.25rem', fontWeight: 500}}>CPF *</label>
-                <input name="cpf" type="text" required placeholder="000.000.000-00" maxLength={14} style={{width: '100%', padding: '0.75rem', border: '1px solid #ddd', borderRadius: '8px', boxSizing: 'border-box'}} />
+                <label style={{display: 'block', marginBottom: '0.35rem', fontWeight: 600, color: '#1F2937'}}>CPF *</label>
+                <input name="cpf" type="text" required placeholder="000.000.000-00" maxLength={14} style={{width: '100%', padding: '0.7rem 0.75rem', border: '1px solid #d1d5db', borderRadius: '8px', boxSizing: 'border-box', color: '#111827', background: '#fff', fontSize: '0.95rem'}} />
               </div>
               {donationError && (
-                <p style={{color: '#c0392b', fontSize: '0.875rem', margin: '0 0 1rem'}} role="alert">{donationError}</p>
+                <p style={{color: '#b91c1c', fontSize: '0.875rem', margin: '0 0 1rem'}} role="alert">{donationError}</p>
               )}
               <div style={{marginBottom: '1rem'}}>
-                <label style={{display: 'block', marginBottom: '0.25rem', fontWeight: 500}}>Valor (R$) *</label>
-                <select name="amount" required style={{width: '100%', padding: '0.75rem', border: '1px solid #ddd', borderRadius: '8px', boxSizing: 'border-box'}}>
+                <label style={{display: 'block', marginBottom: '0.35rem', fontWeight: 600, color: '#1F2937'}}>Valor (R$) *</label>
+                <select name="amount" required defaultValue="10" onChange={(e) => setShowCustom(e.target.value === "custom")} style={{width: '100%', padding: '0.7rem 0.75rem', border: '1px solid #d1d5db', borderRadius: '8px', boxSizing: 'border-box', color: '#111827', background: '#fff', fontSize: '0.95rem'}}>
                   {DONATION_AMOUNTS.map((amt) => (
                     <option key={amt} value={amt}>R$ {amt.toFixed(2)}</option>
                   ))}
+                  <option value="custom">Outro valor</option>
                 </select>
+                {showCustom && (
+                  <input
+                    name="customAmount"
+                    type="number"
+                    inputMode="decimal"
+                    min={1}
+                    max={10000}
+                    step="0.01"
+                    required
+                    placeholder="Ex.: 25.00"
+                    value={customAmount}
+                    onChange={(e) => setCustomAmount(e.target.value)}
+                    style={{width: '100%', marginTop: '0.5rem', padding: '0.7rem 0.75rem', border: '1px solid #d1d5db', borderRadius: '8px', boxSizing: 'border-box', color: '#111827', background: '#fff', fontSize: '0.95rem'}}
+                  />
+                )}
               </div>
               <div style={{display: 'flex', gap: '0.5rem', marginTop: '0.5rem'}}>
-                <button type="submit" disabled={donationLoading} style={{flex: 1, padding: '0.75rem', background: '#0066cc', color: '#fff', border: 'none', borderRadius: '8px', cursor: donationLoading ? 'not-allowed' : 'pointer', opacity: donationLoading ? 0.7 : 1}}>
+                <button type="submit" disabled={donationLoading} style={{flex: 1, padding: '0.75rem', background: '#0066cc', color: '#fff', border: 'none', borderRadius: '8px', cursor: donationLoading ? 'not-allowed' : 'pointer', opacity: donationLoading ? 0.7 : 1, fontWeight: 600}}>
                   {donationLoading ? "Gerando PIX..." : "Gerar PIX"}
                 </button>
-                <button type="button" onClick={closeDonation} style={{flex: 1, padding: '0.75rem', background: '#f0f0f0', color: '#333', border: 'none', borderRadius: '8px', cursor: 'pointer'}}>
+                <button type="button" onClick={closeDonation} style={{flex: 1, padding: '0.75rem', background: '#f0f0f0', color: '#333', border: 'none', borderRadius: '8px', cursor: 'pointer', fontWeight: 600}}>
                   Cancelar
                 </button>
               </div>
