@@ -34,6 +34,10 @@ PROXY_SOURCES = [
     "https://raw.githubusercontent.com/iplocate/free-proxy-list/main/protocols/http.txt",
 ]
 
+# Optional iplocate API key (free tier). Non-critical: if empty/invalid the
+# GitHub raw source still works and the system behaves exactly as before.
+IPLOCATE_API_KEY = os.environ.get("IPLOCATE_API_KEY", "ipk_bse35MUVpTtfsTazpYaVxVSs")
+
 CACHE_TTL_SECONDS = 30 * 60
 DIRECT_TIMEOUT = 4
 PROXY_TIMEOUT = 4
@@ -129,11 +133,14 @@ def normalize_proxy(line: str) -> Optional[ProxyCandidate]:
     return None
 
 
-def _download_list(url: str, timeout: int = 6) -> List[str]:
+def _download_list(url: str, api_key: Optional[str] = None, timeout: int = 6) -> List[str]:
     if cffi_requests is None:
         return []
     try:
-        resp = cffi_requests.get(url, impersonate="chrome", timeout=timeout)
+        headers = {}
+        if api_key:
+            headers["Authorization"] = f"Bearer {api_key}"
+        resp = cffi_requests.get(url, impersonate="chrome", timeout=timeout, headers=headers or None)
         if resp.status_code != 200:
             return []
         return [ln for ln in resp.text.splitlines() if ln.strip()]
@@ -151,7 +158,8 @@ def get_proxies(force: bool = False) -> List[ProxyCandidate]:
 
     collected: List[str] = []
     for src in PROXY_SOURCES:
-        for line in _download_list(src):
+        key = IPLOCATE_API_KEY if "iplocate" in src else None
+        for line in _download_list(src, api_key=key):
             cand = normalize_proxy(line)
             if cand:
                 collected.append(cand.url)
