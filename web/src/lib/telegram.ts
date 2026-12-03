@@ -8,7 +8,7 @@ const SITE_URL =
 // Deep link that auto-opens the PIX donation generator on the site.
 const DONATION_URL = `${SITE_URL}/#apoiar`;
 
-// Only .webp banners can be sent by Telegram (sendPhoto). SVG rooms are skipped.
+// Room banners (must be .webp/.jpg/.png for Telegram sendPhoto)
 const ROOM_BANNERS: Record<string, string> = {
   GGPoker: "ggpoker.webp",
   ACR: "acr.webp",
@@ -16,6 +16,17 @@ const ROOM_BANNERS: Record<string, string> = {
   PokerStars: "pokerstars.webp",
   "888poker": "888poker.webp",
   PartyPoker: "partypoker.webp",
+  CoinPoker: "coinpoker.webp",
+  RedStar: "redstar.webp",
+  Suprema: "suprema.webp",
+  "7K Poker": "7kpoker.webp",
+  ChampionPoker: "championpoker.webp",
+  KKPoker: "kkpoker.webp",
+  PokerKing: "pokerking.webp",
+  Ignition: "ignition.webp",
+  YaPoker: "yapoker.webp",
+  BetOnline: "betonline.webp",
+  JackPoker: "jackpoker.webp",
 };
 
 const timeFmt = new Intl.DateTimeFormat("pt-BR", {
@@ -42,16 +53,96 @@ function date(value: string | Date) {
   return `${day}.${month}.${year}`;
 }
 
-function roomHashtag(room: string) {
-  return `#${room.replace(/\s+/g, "")}`;
-}
-
 function prizeLine(tournament: FreerollTournament) {
   if (tournament.guaranteedUsd === null) return "Freeroll";
   return `$${tournament.guaranteedUsd.toLocaleString("pt-BR")}`;
 }
 
-function passwordLine(tournament: FreerollTournament) {
+/**
+ * Build a clean, icon-based caption for Telegram sendPhoto.
+ * Uses HTML parse_mode for inline code blocks (<code>).
+ * Keeps under 1024 characters.
+ */
+function buildTelegramCaption(tournament: FreerollTournament): string {
+  const start = new Date(tournament.startAt);
+  const name = tournament.name.replace(/\s+/g, " ").trim();
+  const prize = prizeLine(tournament);
+
+  // Password handling with inline code block for easy copy
+  let passwordLine: string;
+  if (tournament.passwordStatus === "available" && tournament.password) {
+    passwordLine = `<b>🔑 Senha:</b> <code>${tournament.password.trim()}</code>`;
+  } else if (isNoPasswordRequired(tournament)) {
+    passwordLine = "<b>🔑 Senha:</b> <i>Freeroll aberto</i>";
+  } else if (tournament.passwordStatus === "none") {
+    passwordLine = "<b>🔑 Senha:</b> <i>Sem senha</i>";
+  } else if (tournament.passwordAvailableAt) {
+    passwordLine = `<b>🔑 Senha:</b> <i>Liberada às ${time(tournament.passwordAvailableAt)} ${TZ_LABEL}</i>`;
+  } else {
+    passwordLine = "<b>🔑 Senha:</b> <i>Aguardando</i>";
+  }
+
+  // Build caption with icons
+  const lines = [
+    `<b>🏷 ${tournament.room}</b> | ${time(start)} ${TZ_LABEL}`,
+    `<b>📅</b> ${date(start)}`,
+    `<b>🏆</b> ${name}`,
+    `<b>💰 Premiação:</b> ${prize}`,
+    passwordLine,
+    "", // separator
+    `<b>🌐</b> <a href="${tournament.sourceUrl || SITE_URL}">Ver no site</a> | <b>💚</b> <a href="${DONATION_URL}">Apoie via PIX</a>`,
+  ];
+
+  const caption = lines.join("\n");
+
+  // Telegram caption limit is 1024 chars; truncate if needed (keep footer)
+  if (caption.length <= 1024) return caption;
+
+  // Truncate tournament name if too long
+  const footer = "\n\n<b>🌐</b> <a href=\"${SITE_URL}\">Ver no site</a> | <b>💚</b> <a href=\"${DONATION_URL}\">Apoie via PIX</a>";
+  const maxNameLen = 1024 - (caption.length - name.length) - footer.length;
+  if (maxNameLen > 20) {
+    const shortName = name.slice(0, maxNameLen) + "…";
+    const shortLines = [
+      `<b>🏷 ${tournament.room}</b> | ${time(start)} ${TZ_LABEL}`,
+      `<b>📅</b> ${date(start)}`,
+      `<b>🏆</b> ${shortName}`,
+      `<b>💰 Premiação:</b> ${prize}`,
+      passwordLine,
+      "",
+      `<b>🌐</b> <a href="${tournament.sourceUrl || SITE_URL}">Ver no site</a> | <b>💚</b> <a href="${DONATION_URL}">Apoie via PIX</a>`,
+    ];
+    return shortLines.join("\n");
+  }
+
+  // Fallback: minimal caption
+  return [
+    `<b>${tournament.room}</b> | ${time(start)} ${TZ_LABEL}`,
+    name,
+    prize,
+    passwordLine,
+    `<a href="${DONATION_URL}">💚 PIX</a>`,
+  ].join("\n");
+}
+
+/**
+ * Legacy plain-text alert (used as fallback when sendPhoto fails).
+ */
+export function buildAlertText(tournament: FreerollTournament) {
+  const start = new Date(tournament.startAt);
+  const name = tournament.name.replace(/\s+/g, " ").trim();
+  return [
+    `${time(start)} ${TZ_LABEL}`,
+    date(start),
+    prizeLine(tournament),
+    name,
+    passwordLineLegacy(tournament),
+    SITE_URL,
+    `💚 Apoie o projeto via PIX: ${DONATION_URL}`,
+  ].join("\n");
+}
+
+function passwordLineLegacy(tournament: FreerollTournament) {
   if (tournament.passwordStatus === "available" && tournament.password) {
     return `Password: ${tournament.password}`;
   }
@@ -61,21 +152,6 @@ function passwordLine(tournament: FreerollTournament) {
     return `Password: liberada às ${time(tournament.passwordAvailableAt)} ${TZ_LABEL}`;
   }
   return "Password: aguardando";
-}
-
-export function buildAlertText(tournament: FreerollTournament) {
-  const start = new Date(tournament.startAt);
-  const name = tournament.name.replace(/\s+/g, " ").trim();
-  return [
-    `${time(start)} ${TZ_LABEL}`,
-    date(start),
-    prizeLine(tournament),
-    roomHashtag(tournament.room),
-    name,
-    passwordLine(tournament),
-    SITE_URL,
-    `💚 Apoie o projeto via PIX: ${DONATION_URL}`,
-  ].join("\n");
 }
 
 export function shouldNotifyTournament(tournament: FreerollTournament) {
@@ -134,7 +210,12 @@ async function sendTelegramPhoto(photo: string, caption: string) {
   const response = await fetch(`https://api.telegram.org/bot${token}/sendPhoto`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ chat_id: chatId, photo, caption }),
+    body: JSON.stringify({
+      chat_id: chatId,
+      photo,
+      caption,
+      parse_mode: "HTML",
+    }),
     signal: AbortSignal.timeout(15_000),
   });
   const body = (await response.json()) as {
@@ -148,16 +229,18 @@ async function sendTelegramPhoto(photo: string, caption: string) {
   return body.result.message_id;
 }
 
-async function sendAlert(tournament: FreerollTournament, text: string) {
+async function sendAlert(tournament: FreerollTournament, _legacyText: string) {
   const banner = ROOM_BANNERS[tournament.room];
   if (banner) {
     try {
-      return await sendTelegramPhoto(`${SITE_URL}/rooms/banners/${banner}`, text);
+      const caption = buildTelegramCaption(tournament);
+      return await sendTelegramPhoto(`${SITE_URL}/rooms/banners/${banner}`, caption);
     } catch (error) {
       console.error("Falha ao enviar banner, enviando só texto:", error);
     }
   }
-  return sendTelegramMessage(text);
+  // Fallback to plain text message
+  return sendTelegramMessage(buildAlertText(tournament));
 }
 
 export async function sendTournamentAlert(

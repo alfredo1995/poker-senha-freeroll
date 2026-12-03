@@ -29,7 +29,7 @@ export function getSupabase() {
     global: {
       fetch: async (input, init) => {
         try {
-          return await fetch(input, init);
+          return await fetch(input, { ...init, cache: "no-store" });
         } catch (error) {
           const cause =
             error && typeof error === "object" && "cause" in error

@@ -43,7 +43,7 @@ describe("tournament-status", () => {
     const startAt = "2026-11-29T23:00:00.000Z"; // 20:00 BRT
 
     const info = getPasswordAvailabilityInfo(
-      { startAt, passwordStatus: "unknown" },
+      { startAt, passwordStatus: "unknown", entryType: "password" },
       now,
     );
 
@@ -56,7 +56,7 @@ describe("tournament-status", () => {
     const startAt = "2026-11-29T23:00:00.000Z"; // 20:00 BRT
 
     const info = getPasswordAvailabilityInfo(
-      { startAt, passwordStatus: "pending" },
+      { startAt, passwordStatus: "pending", entryType: "password" },
       now,
     );
 
@@ -68,7 +68,7 @@ describe("tournament-status", () => {
     const startAt = "2026-11-29T23:00:00.000Z"; // 20:00 BRT
 
     const info = getPasswordAvailabilityInfo(
-      { startAt, passwordStatus: "unknown" },
+      { startAt, passwordStatus: "unknown", entryType: "password" },
       now,
     );
 
@@ -82,7 +82,7 @@ describe("tournament-status", () => {
     const passwordAvailableAt = "2026-11-29T22:30:00.000Z"; // 19:30 BRT (past)
 
     const info = getPasswordAvailabilityInfo(
-      { startAt, passwordStatus: "pending", passwordAvailableAt },
+      { startAt, passwordStatus: "pending", passwordAvailableAt, entryType: "password" },
       now,
     );
 
@@ -95,7 +95,7 @@ describe("tournament-status", () => {
     const startAt = "2026-11-29T23:00:00.000Z"; // 20:00 BRT
 
     const info = getPasswordAvailabilityInfo(
-      { startAt, passwordStatus: "available", password: "ABC123" },
+      { startAt, passwordStatus: "available", password: "ABC123", entryType: "password" },
       now,
     );
 
@@ -107,7 +107,7 @@ describe("tournament-status", () => {
     const startAt = "2026-11-29T23:00:00.000Z"; // 20:00 BRT
 
     const info = getPasswordAvailabilityInfo(
-      { startAt, passwordStatus: "pending", room: "CoinPoker", name: "Level Up Freeroll" },
+      { startAt, passwordStatus: "pending", room: "CoinPoker", name: "Level Up Freeroll", entryType: "password" },
       now,
     );
 
@@ -119,5 +119,49 @@ describe("tournament-status", () => {
   it("flags GGPoker Japan school freerolls as region-restricted", () => {
     expect(isRegionRestricted({ room: "GGPoker", name: "Japan school Freerolls $300 GTD" })).toBe(true);
     expect(isRegionRestricted({ room: "GGPoker", name: "Daily Freeroll" })).toBe(false);
+  });
+
+  it("shows 'Entrada via Bilhete' for ticket tournaments", () => {
+    const now = new Date("2026-11-29T23:15:00.000Z");
+    const startAt = "2026-11-29T23:00:00.000Z";
+
+    const info = getPasswordAvailabilityInfo(
+      { startAt, passwordStatus: "none", entryType: "ticket" },
+      now,
+    );
+
+    expect(info.primary).toBe("Entrada via Bilhete");
+    expect(info.detail).toBe("");
+  });
+
+  it("shows 'Entrada via Convite' for invite tournaments", () => {
+    const now = new Date("2026-11-29T23:15:00.000Z");
+    const startAt = "2026-11-29T23:00:00.000Z";
+
+    const info = getPasswordAvailabilityInfo(
+      { startAt, passwordStatus: "none", entryType: "invite" },
+      now,
+    );
+
+    expect(info.primary).toBe("Entrada via Convite");
+    expect(info.detail).toBe("");
+  });
+
+  it("excludes ticket/invite tournaments from password filter", () => {
+    const now = new Date("2026-11-29T23:15:00.000Z");
+    const startAt = "2026-11-29T23:00:00.000Z";
+
+    const ticketInfo = getPasswordAvailabilityInfo(
+      { startAt, passwordStatus: "none", entryType: "ticket", password: null },
+      now,
+    );
+    const inviteInfo = getPasswordAvailabilityInfo(
+      { startAt, passwordStatus: "none", entryType: "invite", password: null },
+      now,
+    );
+
+    // These should not show as having a password available
+    expect(ticketInfo.primary).not.toBe("Senha disponível");
+    expect(inviteInfo.primary).not.toBe("Senha disponível");
   });
 });

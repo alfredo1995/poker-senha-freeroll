@@ -85,7 +85,7 @@ export async function GET(request: Request) {
     const { data: todayRows, error: todayError } = await supabase
       .from("tournaments")
       .select(
-        "id, room, name, start_at, guaranteed_usd, password, password_status, password_available_at, source_name, source_url, updated_at",
+        "id, room, name, start_at, guaranteed_usd, password, password_status, password_available_at, entry_type, source_name, source_url, updated_at",
       )
       .gte("start_at", new Date(now).toISOString())
       .gte("start_at", dayStart)
@@ -147,7 +147,7 @@ export async function GET(request: Request) {
     const { data: passwordReleaseRows, error: passwordReleaseError } = await supabase
       .from("tournaments")
       .select(
-        "id, room, name, start_at, guaranteed_usd, password, password_status, password_available_at, source_name, source_url, updated_at",
+        "id, room, name, start_at, guaranteed_usd, password, password_status, password_available_at, entry_type, source_name, source_url, updated_at",
       )
       .gte("password_available_at", passwordReleaseFrom)
       .lte("password_available_at", passwordReleaseUntil)
@@ -271,18 +271,6 @@ export async function GET(request: Request) {
     const sourceFailures = outcomes.filter((outcome) => outcome.error);
     if (sourceFailures.length > 0) {
       console.warn("Algumas fontes de freeroll falharam:", sourceFailures);
-    }
-
-    // Observability: alert the channel when too many sources fail in one run.
-    if (sourceFailures.length >= 3) {
-      try {
-        await sendTelegramMessage(
-          `⚠️ ${sourceFailures.length} fontes de freeroll falharam nesta coleta.\n` +
-            sourceFailures.slice(0, 5).map((f) => `• ${f.source ?? "fonte"}`).join("\n"),
-        );
-      } catch (error) {
-        console.error("Falha ao enviar alerta de observabilidade:", error);
-      }
     }
 
     // Daily donation request to the Telegram channel (once per day, best-effort).

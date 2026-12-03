@@ -24,6 +24,8 @@ export const POKER_ROOMS = [
 export type PokerRoom = (typeof POKER_ROOMS)[number] | "PPPoker";
 export type PasswordStatus = "available" | "pending" | "none" | "unknown";
 
+export type EntryType = "password" | "ticket" | "invite" | "none";
+
 export type FreerollTournament = {
   id: string;
   room: PokerRoom;
@@ -33,6 +35,7 @@ export type FreerollTournament = {
   password: string | null;
   passwordStatus: PasswordStatus;
   passwordAvailableAt?: string | null;
+  entryType: EntryType;
   sourceName: string;
   sourceUrl: string;
   updatedAt: string;
@@ -47,6 +50,7 @@ export type TournamentRow = {
   password: string | null;
   password_status: PasswordStatus;
   password_available_at: string | null;
+  entry_type: EntryType;
   source_name: string;
   source_url: string;
   updated_at: string;
@@ -62,6 +66,7 @@ export function toTournament(row: TournamentRow): FreerollTournament {
     password: row.password,
     passwordStatus: row.password_status,
     passwordAvailableAt: row.password_available_at,
+    entryType: row.entry_type,
     sourceName: row.source_name,
     sourceUrl: row.source_url,
     updatedAt: row.updated_at,

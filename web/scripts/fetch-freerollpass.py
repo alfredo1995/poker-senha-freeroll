@@ -61,21 +61,13 @@ REQUEST_HEADERS = [
 ]
 
 
-def _proxies():
-    # Optional residential/datacenter proxy to bypass Cloudflare 403.
-    # Set PROXY_URL in GitHub Actions secrets, e.g. http://user:pass@host:port
-    proxy = os.environ.get("PROXY_URL")
-    if not proxy:
-        return None
-    return {"http": proxy, "https": proxy}
-
-
 def fetch_page(url):
-    proxies = _proxies()
     # Preferred path: proxy_pool.fetch (direct first, free-proxy fallback on 403/429).
     if proxy_fetch is not None:
         try:
-            response = proxy_fetch(url, timeout=4)
+            # Extract selector from URL for metrics
+            selector = "freerollpass" if "freerollpass.com" in url else "other"
+            response = proxy_fetch(url, timeout=4, selector=selector)
             if response is None:
                 return url, None, "direct and proxy fetch failed"
             if response.status_code != 200:
@@ -87,10 +79,9 @@ def fetch_page(url):
         except Exception as error:  # noqa: BLE001 - fall back to curl below
             print(f"proxy_pool failed for {url}: {type(error).__name__}: {error}", file=sys.stderr)
 
+    # Fallback: plain curl (no proxy, no Cloudflare bypass)
     try:
         command = ["curl", "--silent", "--show-error", "--location", "--max-time", "15", "--max-filesize", "800000", "--user-agent", USER_AGENT]
-        if proxies and proxies.get("https"):
-            command.extend(["--proxy", proxies["https"]])
         for header in REQUEST_HEADERS:
             command.extend(["--header", header])
         command.extend(["--write-out", "\n__STATUS__%{http_code}", url])

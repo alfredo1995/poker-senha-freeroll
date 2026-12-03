@@ -1,4 +1,5 @@
 import OpenAI from "openai";
+import { z } from "zod";
 import { config } from "../shared/config.js";
 import { logger } from "../shared/logger.js";
 import { normalizeRoomName, PokerRoom } from "../shared/poker-rooms.js";
@@ -20,6 +21,30 @@ const openai = new OpenAI({
 
 const LLM_MAX_ATTEMPTS = 4;
 const LLM_BASE_DELAY_MS = 2000;
+
+// --- Zod Schema for Strict LLM Output Validation ---
+
+const FreerollExtractionSchema = z.object({
+  room: z.string().nullable(),
+  tournament_name: z.string().nullable(),
+  password: z.string().nullable(),
+  date: z.string().nullable(),
+  time: z.string().nullable(),
+  timezone: z.string().nullable(),
+  prize_pool: z.number().nullable(),
+  currency: z.string().nullable(),
+  buy_in: z.number().nullable(),
+  registration_url: z.string().nullable(),
+  confidence: z.number().min(0).max(1),
+  evidence: z.string().max(500),
+  raw_fields: z.record(z.unknown()).optional(),
+});
+
+const ExtractionResponseSchema = z.object({
+  extractions: z.array(FreerollExtractionSchema),
+});
+
+type ValidatedExtraction = z.infer<typeof FreerollExtractionSchema>;
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -125,7 +150,7 @@ Return a JSON object with this exact schema:
       "buy_in": "number|null",          // Buy-in amount (0 for freerolls)
       "registration_url": "string|null", // Registration/tournament URL
       "confidence": "number",           // 0.0 to 1.0 confidence score
-      "evidence": "string"              // Exact text snippet supporting the extraction
+      "evidence": "string"              // Exact text snippet supporting the extraction (max 200 chars)
     }
   ]
 }
@@ -242,6 +267,210 @@ function generateFingerprint(room: string | null, name: string | null, date: Dat
   return require("node:crypto").createHash("sha256").update(parts.join("|")).digest("hex").slice(0, 24);
 }
 
+// --- Deterministic Parser (Enhanced) ---
+
+interface DeterministicExtraction {
+  room: string | null;
+  tournamentName: string | null;
+  password: string | null;
+  date: string | null;
+  time: string | null;
+  timezone: string | null;
+  prizePool: number | null;
+  currency: string;
+  buyIn: number;
+  registrationUrl: string | null;
+  confidence: number;
+  evidence: string;
+  rawFields: Record<string, unknown>;
+}
+
+const ROOM_PATTERNS = [
+  { pattern: /\b(GGPoker|GG\s*Poker)\b/gi, name: "GGPoker" },
+  { pattern: /\b(ACR|Americas\s*Cardroom)\b/gi, name: "ACR" },
+  { pattern: /\b(PokerStars|Poker\s*Stars)\b/gi, name: "PokerStars" },
+  { pattern: /\b(PartyPoker|Party\s*Poker)\b/gi, name: "PartyPoker" },
+  { pattern: /\b(WPT|WPT\s*Global)\b/gi, name: "WPT" },
+  { pattern: /\b(CoinPoker|Coin\s*Poker)\b/gi, name: "CoinPoker" },
+  { pattern: /\b(888poker|888\s*Poker)\b/gi, name: "888poker" },
+  { pattern: /\b(RedStar|Red\s*Star\s*Poker)\b/gi, name: "RedStar" },
+  { pattern: /\b(PPPoker|PP\s*Poker)\b/gi, name: "PPPoker" },
+  { pattern: /\b(Suprema|Suprema\s*Poker)\b/gi, name: "Suprema" },
+  { pattern: /\b(7K\s*Poker|7K)\b/gi, name: "7K Poker" },
+  { pattern: /\b(ChampionPoker|Champion\s*Poker)\b/gi, name: "ChampionPoker" },
+  { pattern: /\b(KKPoker|KK\s*Poker)\b/gi, name: "KKPoker" },
+  { pattern: /\b(PokerKing|Poker\s*King)\b/gi, name: "PokerKing" },
+  { pattern: /\b(Ignition|Ignition\s*Poker)\b/gi, name: "Ignition" },
+  { pattern: /\b(YaPoker|Ya\s*Poker)\b/gi, name: "YaPoker" },
+  { pattern: /\b(BetOnline|Bet\s*Online)\b/gi, name: "BetOnline" },
+  { pattern: /\b(TigerGaming|Tiger\s*Gaming)\b/gi, name: "TigerGaming" },
+];
+
+const PASSWORD_PATTERNS = [
+  /(?:password|senha|pass|codigo|código)[:\s]+([A-Za-z0-9]{4,20})/gi,
+  /(?:password|senha|pass)\s+(?:is|é|:)\s+([A-Za-z0-9]{4,20})/gi,
+  /["']([A-Za-z0-9]{6,20})["']/g,
+  /\b([A-Za-z0-9]{8,20})\b(?=\s*(?:é a senha|is the password|password is))/gi,
+];
+
+const PRIZE_PATTERNS = [
+  /\$?(\d+(?:,\d{3})*(?:\.\d{2})?)\s*(?:USD|EUR|BRL|\$)/gi,
+  /(?:prize|premiação|premio|gtd|garantido)[:\s]*\$?(\d+(?:,\d{3})*(?:\.\d{2})?)/gi,
+  /\$(\d+(?:,\d{3})*(?:\.\d{2})?)/g,
+];
+
+const DATE_PATTERNS = [
+  /\b(\d{4}-\d{2}-\d{2})\b/g,
+  /\b(\d{2}\/\d{2}\/\d{4})\b/g,
+  /\b(today|tomorrow|tonight|hoje|amanhã|esta noite)\b/gi,
+  /\b(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{1,2}),?\s*(\d{4})?\b/gi,
+  /\b(Janeiro|Fevereiro|Março|Abril|Maio|Junho|Julho|Agosto|Setembro|Outubro|Novembro|Dezembro)\s+(\d{1,2}),?\s*(\d{4})?\b/gi,
+];
+
+const TIME_PATTERNS = [
+  /\b(\d{1,2}:\d{2})\b/g,
+  /\b(\d{1,2})h(\d{2})\b/g,
+];
+
+function detectRoom(text: string): string | null {
+  for (const { pattern, name } of ROOM_PATTERNS) {
+    if (pattern.test(text)) return name;
+  }
+  return null;
+}
+
+function extractPasswords(text: string): string[] {
+  const passwords: string[] = [];
+  for (const pattern of PASSWORD_PATTERNS) {
+    const matches = [...text.matchAll(pattern)];
+    for (const m of matches) {
+      const pwd = sanitizePassword(m[1] ?? m[0]);
+      if (pwd) passwords.push(pwd);
+    }
+  }
+  return [...new Set(passwords)]; // deduplicate
+}
+
+function extractPrizes(text: string): number[] {
+  const prizes: number[] = [];
+  for (const pattern of PRIZE_PATTERNS) {
+    const matches = [...text.matchAll(pattern)];
+    for (const m of matches) {
+      const val = parseFloat(m[1].replace(/,/g, ""));
+      if (!isNaN(val) && val > 0) prizes.push(val);
+    }
+  }
+  return prizes;
+}
+
+function extractDates(text: string): string[] {
+  const dates: string[] = [];
+  for (const pattern of DATE_PATTERNS) {
+    const matches = [...text.matchAll(pattern)];
+    for (const m of matches) {
+      dates.push(m[1] ?? m[0]);
+    }
+  }
+  return dates;
+}
+
+function extractTimes(text: string): string[] {
+  const times: string[] = [];
+  for (const pattern of TIME_PATTERNS) {
+    const matches = [...text.matchAll(pattern)];
+    for (const m of matches) {
+      times.push(m[1] ?? m[0].replace("h", ":"));
+    }
+  }
+  return times;
+}
+
+function extractTournamentName(text: string): string | null {
+  // Try to find tournament name patterns
+  const patterns = [
+    /(?:tournament|torneio|freeroll)[:\s]+([^.\n]{5,80})/gi,
+    /(?:name|nome)[:\s]+([^.\n]{5,80})/gi,
+    /["']([^"']{5,80}freeroll[^"']*)["']/gi,
+  ];
+  for (const pattern of patterns) {
+    const match = text.match(pattern);
+    if (match) return match[1].trim();
+  }
+  return null;
+}
+
+export function deterministicParse(text: string): DeterministicExtraction[] {
+  const results: DeterministicExtraction[] = [];
+  const now = new Date();
+
+  const room = detectRoom(text);
+  const passwords = extractPasswords(text);
+  const prizes = extractPrizes(text);
+  const dates = extractDates(text);
+  const times = extractTimes(text);
+  const tournamentName = extractTournamentName(text);
+
+  if (passwords.length > 0 || room || tournamentName) {
+    // Calculate confidence based on available signals
+    let confidence = 0.3;
+    if (room) confidence += 0.2;
+    if (passwords.length > 0) confidence += 0.3;
+    if (tournamentName) confidence += 0.1;
+    if (prizes.length > 0) confidence += 0.1;
+    confidence = Math.min(confidence, 0.75);
+
+    results.push({
+      room,
+      tournamentName,
+      password: passwords[0] ?? null,
+      date: dates[0] ?? null,
+      time: times[0] ?? null,
+      timezone: null,
+      prizePool: prizes[0] ?? null,
+      currency: "USD",
+      buyIn: 0,
+      registrationUrl: null,
+      confidence,
+      evidence: text.slice(0, 200),
+      rawFields: { passwords, prizes, dates, times },
+    });
+  }
+
+  return results;
+}
+
+function validateAndConvertExtraction(ext: ValidatedExtraction, sourceUrl: string, sourceType: string): FreerollExtraction | null {
+  // Validate required fields
+  if (!ext.tournament_name && !ext.password) {
+    return null;
+  }
+
+  if (ext.confidence < 0.3) {
+    return null;
+  }
+
+  // Sanitize password
+  const password = sanitizePassword(ext.password);
+
+  return {
+    room: ext.room,
+    tournamentName: ext.tournament_name,
+    password,
+    date: ext.date,
+    time: ext.time,
+    timezone: ext.timezone,
+    prizePool: ext.prize_pool,
+    currency: ext.currency ?? "USD",
+    buyIn: ext.buy_in ?? 0,
+    registrationUrl: ext.registration_url,
+    sourceUrl,
+    sourceType: sourceType as SourceType,
+    confidence: ext.confidence,
+    evidence: ext.evidence,
+    rawFields: ext.raw_fields ? Object.fromEntries(Object.entries(ext.raw_fields).map(([k, v]) => [k, String(v)])) : {},
+  };
+}
+
 export async function extractFreerolls(
   documentId: string,
   sourceId: string,
@@ -256,41 +485,50 @@ export async function extractFreerolls(
 
     const response = await callLLMWithRetry(documentId, prompt);
     if (!response) {
-      return { extractions: 0, validPasswords: 0 };
+      // Fallback to deterministic parser
+      parserLogger.info({ documentId }, "LLM unavailable, using deterministic parser");
+      return await extractWithDeterministicParser(documentId, sourceId, url, rawText, sourceType);
     }
 
     const content = response.choices[0]?.message?.content;
     if (!content) {
       parserLogger.warn({ documentId }, "Empty response from LLM");
-      return { extractions: 0, validPasswords: 0 };
+      return await extractWithDeterministicParser(documentId, sourceId, url, rawText, sourceType);
     }
 
-    let extractions: FreerollExtraction[];
+    let extractions: FreerollExtraction[] = [];
+    let usedDeterministic = false;
+
     try {
       const repaired = repairJson(content);
       const parsed = JSON.parse(repaired ?? content);
       const rawExtractions = Array.isArray(parsed) ? parsed : parsed.extractions ?? [];
-      // Convert snake_case from LLM to camelCase
-      extractions = rawExtractions.map((ext: any) => ({
-        room: ext.room ?? null,
-        tournamentName: ext.tournament_name ?? ext.tournamentName ?? null,
-        password: sanitizePassword(ext.password),
-        date: ext.date ?? null,
-        time: ext.time ?? null,
-        timezone: ext.timezone ?? null,
-        prizePool: ext.prize_pool ?? ext.prizePool ?? null,
-        currency: ext.currency ?? null,
-        buyIn: ext.buy_in ?? ext.buyIn ?? null,
-        registrationUrl: ext.registration_url ?? ext.registrationUrl ?? null,
-        sourceUrl: url,
-        sourceType: sourceType as SourceType,
-        confidence: ext.confidence ?? 0.5,
-        evidence: ext.evidence ?? "",
-        rawFields: ext.raw_fields ?? ext.rawFields ?? {},
-      }));
+      
+      // Validate each extraction with Zod
+      const validatedExtractions: ValidatedExtraction[] = [];
+      for (const ext of rawExtractions) {
+        const result = FreerollExtractionSchema.safeParse(ext);
+        if (result.success) {
+          validatedExtractions.push(result.data);
+        } else {
+          parserLogger.debug({ error: result.error.format(), extraction: ext }, "Extraction validation failed");
+        }
+      }
+
+      // Convert validated extractions
+      for (const ext of validatedExtractions) {
+        const converted = validateAndConvertExtraction(ext, url, sourceType);
+        if (converted) extractions.push(converted);
+      }
+
+      if (extractions.length === 0 && validatedExtractions.length === 0) {
+        // No valid extractions from LLM, try deterministic
+        parserLogger.info({ documentId }, "LLM returned no valid extractions, trying deterministic parser");
+        return await extractWithDeterministicParser(documentId, sourceId, url, rawText, sourceType);
+      }
     } catch (parseError) {
-      parserLogger.error({ error: parseError, content: content.slice(0, 500) }, "Failed to parse LLM response");
-      return { extractions: 0, validPasswords: 0 };
+      parserLogger.warn({ error: parseError, content: content.slice(0, 500) }, "Failed to parse LLM response, falling back to deterministic");
+      return await extractWithDeterministicParser(documentId, sourceId, url, rawText, sourceType);
     }
 
     parserLogger.info({ documentId, count: extractions.length }, "Extractions received");
@@ -301,17 +539,6 @@ export async function extractFreerolls(
 
     for (const ext of extractions) {
       try {
-        // Validate minimum required fields
-        if (!ext.tournamentName && !ext.password) {
-          parserLogger.debug({ extraction: ext }, "Skipping extraction with no name or password");
-          continue;
-        }
-
-        if (ext.confidence < 0.3) {
-          parserLogger.debug({ extraction: ext, confidence: ext.confidence }, "Skipping low confidence extraction");
-          continue;
-        }
-
         // Resolve room
         let roomId: string | null = null;
         if (ext.room) {
@@ -381,60 +608,85 @@ export async function extractFreerolls(
 
     return { extractions: processed, validPasswords };
   } catch (error) {
-    parserLogger.error({ error, documentId }, "AI extraction failed");
-    throw error;
+    parserLogger.error({ error, documentId }, "AI extraction failed, falling back to deterministic");
+    return await extractWithDeterministicParser(documentId, sourceId, url, rawText, sourceType);
   }
 }
 
-// Deterministic parser as fallback/backup
-export function deterministicParse(text: string): FreerollExtraction[] {
-  const results: FreerollExtraction[] = [];
+async function extractWithDeterministicParser(
+  documentId: string,
+  sourceId: string,
+  url: string,
+  rawText: string,
+  sourceType: string
+): Promise<{ extractions: number; validPasswords: number }> {
+  parserLogger.debug({ documentId, url }, "Running deterministic parser");
 
-  // Password patterns
-  const passwordPatterns = [
-    /(?:password|senha|pass)[:\s]+([A-Za-z0-9]{4,20})/gi,
-    /(?:password|senha|pass)\s+(?:is|é)\s+([A-Za-z0-9]{4,20})/gi,
-    /"([A-Za-z0-9]{6,20})"/g, // Quoted codes
-  ];
+  const detExtractions = deterministicParse(rawText);
+  let processed = 0;
+  let validPasswords = 0;
+  const now = new Date();
 
-  // Room patterns
-  const roomPattern = /\b(GGPoker|ACR|PokerStars|PartyPoker|WPT|CoinPoker|888poker|RedStar|PPPoker|Suprema|7K Poker|ChampionPoker|KKPoker|PokerKing|Ignition|YaPoker|BetOnline|TigerGaming)\b/gi;
+  for (const ext of detExtractions) {
+    try {
+      if (!ext.tournamentName && !ext.password) continue;
+      if (ext.confidence < 0.3) continue;
 
-  // Prize patterns
-  const prizePattern = /\$?(\d+(?:,\d{3})*(?:\.\d{2})?)\s*(?:USD|EUR|BRL|\$)/gi;
+      let roomId: string | null = null;
+      if (ext.room) {
+        const normalized = normalizeRoomName(ext.room);
+        if (normalized) {
+          const room = await getRoomByAlias(normalized);
+          if (room) roomId = room.id;
+          else roomId = await upsertRoom({ name: normalized, aliases: [ext.room.toLowerCase()] });
+        }
+      }
 
-  // Date patterns
-  const datePattern = /\b(\d{4}-\d{2}-\d{2}|\d{2}\/\d{2}\/\d{4}|today|tomorrow|tonight)\b/gi;
+      const parsedDate = parseDate(ext.date, now);
+      const parsedTime = parseTime(ext.time);
+      const startsAt = combineDateTime(parsedDate, parsedTime, ext.timezone);
 
-  // Time patterns
-  const timePattern = /\b(\d{1,2}:\d{2})\b/g;
+      const fingerprint = generateFingerprint(
+        ext.room,
+        ext.tournamentName,
+        startsAt,
+        ext.prizePool
+      );
 
-  // Simple single-pass extraction for obvious cases
-  const passwords = [...text.matchAll(/password[:\s]+([A-Za-z0-9]{4,20})/gi)].map(m => m[1]);
-  const rooms = [...text.matchAll(roomPattern)].map(m => m[1]);
-  const prizes = [...text.matchAll(prizePattern)].map(m => parseFloat(m[1].replace(/,/g, "")));
-  const dates = [...text.matchAll(datePattern)].map(m => m[1]);
-  const times = [...text.matchAll(timePattern)].map(m => m[1]);
+      const { id, isNew } = await upsertFreeroll({
+        roomId,
+        tournamentName: ext.tournamentName,
+        password: ext.password,
+        startsAt,
+        timezone: ext.timezone,
+        prizePool: ext.prizePool,
+        currency: ext.currency,
+        buyIn: ext.buyIn,
+        registrationUrl: ext.registrationUrl,
+        sourceDocumentId: documentId,
+        confidence: ext.confidence,
+        fingerprint,
+      });
 
-  if (passwords.length > 0 || rooms.length > 0) {
-    results.push({
-      room: rooms[0] ?? null,
-      tournamentName: null,
-      password: passwords[0] ?? null,
-      date: dates[0] ?? null,
-      time: times[0] ?? null,
-      timezone: null,
-      prizePool: prizes[0] ?? null,
-      currency: "USD",
-      buyIn: 0,
-      registrationUrl: null,
-      sourceUrl: "",
-      sourceType: SourceType.Web,
-      confidence: passwords.length > 0 && rooms.length > 0 ? 0.7 : 0.4,
-      evidence: text.slice(0, 200),
-      rawFields: {},
-    });
+      parserLogger.debug({ freerollId: id, isNew, confidence: ext.confidence }, "Deterministic freeroll processed");
+
+      if (ext.password && ext.password.trim()) {
+        validPasswords++;
+        await insertTournamentPassword({
+          freerollId: id,
+          password: ext.password.trim(),
+          sourceId,
+          confidence: ext.confidence,
+        });
+      }
+
+      processed++;
+      await addDeduplicateJob({ freerollId: id });
+
+    } catch (extError) {
+      parserLogger.error({ error: extError, extraction: ext }, "Failed to process deterministic extraction");
+    }
   }
 
-  return results;
+  return { extractions: processed, validPasswords };
 }

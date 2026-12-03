@@ -6,6 +6,240 @@ import {
 } from "./tournament-status";
 import type { PasswordStatus, PokerRoom } from "./types";
 
+// --- Validation & Normalization Utilities ---
+
+/**
+ * Valid password: 4-20 alphanumeric characters
+ */
+export function validatePassword(password: string | null | undefined): string | null {
+  if (!password) return null;
+  const trimmed = password.trim();
+  if (trimmed.length < 4 || trimmed.length > 20) return null;
+  if (!/^[A-Za-z0-9]+$/.test(trimmed)) return null;
+  return trimmed;
+}
+
+/**
+ * Check if password value indicates "pending" (not yet available)
+ */
+export function isPasswordPending(value: string | null | undefined): boolean {
+  if (!value) return false;
+  const normalized = value.trim().toLowerCase();
+  const pendingPatterns = [
+    /^(em breve|a definir|aguardando|coming soon|password soon)$/i,
+    /(will be posted|password soon|ser[aá] divulgad[oa]|ser[aá] publicad[oa]|sai\s+[àa]s)/i,
+    /(telegram|grupo|canal)/i,
+  ];
+  return pendingPatterns.some(p => p.test(normalized));
+}
+
+/**
+ * Check if password value indicates "none" (no password required)
+ */
+export function isPasswordNone(value: string | null | undefined): boolean {
+  if (!value) return false;
+  const normalized = value.trim().toLowerCase();
+  const nonePatterns = [
+    /^(no|none|open|sem senha|aberto|not required|sem|-)$/i,
+    /^[-–—]$/,
+  ];
+  return nonePatterns.some(p => p.test(normalized));
+}
+
+/**
+ * Normalize room name to standard PokerRoom
+ */
+const ROOM_ALIASES: Record<string, PokerRoom> = {
+  acr: "ACR",
+  "acr poker": "ACR",
+  americascardroom: "ACR",
+  "americas cardroom": "ACR",
+  ggpoker: "GGPoker",
+  wpt: "WPT",
+  "wpt global": "WPT",
+  pokerstars: "PokerStars",
+  "888poker": "888poker",
+  "888 poker": "888poker",
+  partypoker: "PartyPoker",
+  "party poker": "PartyPoker",
+  coinpoker: "CoinPoker",
+  "coin poker": "CoinPoker",
+  "redstar poker": "RedStar",
+  redstar: "RedStar",
+  pppoker: "PPPoker",
+  suprema: "Suprema",
+  "suprema poker": "Suprema",
+  "7k poker": "7K Poker",
+  "7k": "7K Poker",
+  championpoker: "ChampionPoker",
+  "champion poker": "ChampionPoker",
+  kkpoker: "KKPoker",
+  "kk poker": "KKPoker",
+  pokerking: "PokerKing",
+  "poker king": "PokerKing",
+  ignition: "Ignition",
+  "ignition poker": "Ignition",
+  "ignition usa&australia": "Ignition",
+  yapoker: "YaPoker",
+  "ya poker": "YaPoker",
+  betonline: "BetOnline",
+  "betonline poker": "BetOnline",
+  tigergaming: "TigerGaming",
+  "tiger gaming": "TigerGaming",
+  "tiger poker": "TigerGaming",
+};
+
+export function normalizeRoom(value: string, allowedRooms: readonly PokerRoom[]): PokerRoom | null {
+  const normalized = value.trim().toLowerCase();
+  const room = ROOM_ALIASES[normalized];
+  return room && allowedRooms.includes(room) ? room : null;
+}
+
+/**
+ * Parse money value to USD
+ */
+export function parseMoney(value: string | undefined): number | null {
+  if (!value) return null;
+  const tickets = value.match(/(\d+)\s*x\s*\$\s*(\d+(?:\.\d{1,2})?)\s*tickets?/i);
+  if (tickets) return Number(tickets[1]) * Number(tickets[2]);
+  const match = value.replace(/,/g, "").match(/\d+(?:\.\d{1,2})?/);
+  if (!match) return null;
+  const amount = Number(match[0]);
+  if (!Number.isFinite(amount)) return null;
+  return /\bR\s*\$/i.test(value) ? amount * 0.2 : amount;
+}
+
+/**
+ * Parse clock time with optional GMT offset
+ */
+export function parseClock(value: string): { hour: number; minute: number; offsetMinutes?: number } | null {
+  const match = value.match(
+    /(\d{1,2})[:.-](\d{2})(?:\s*(?:GMT|UTC)\s*([+-])\s*(\d{1,2})(?::?(\d{2}))?)?/i,
+  );
+  if (!match) return null;
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  if (hour > 23 || minute > 59) return null;
+
+  const offset = match[3]
+    ? (match[3] === "+" ? 1 : -1) *
+      (Number(match[4]) * 60 + Number(match[5] ?? 0))
+    : undefined;
+  return { hour, minute, offsetMinutes: offset };
+}
+
+/**
+ * Convert Brazil local time to UTC
+ */
+function brazilLocalToUtc(year: number, month: number, day: number, hour: number, minute: number): Date {
+  return zonedLocalToUtc("America/Sao_Paulo", year, month, day, hour, minute);
+}
+
+/**
+ * Convert local time in any timezone to UTC
+ */
+function zonedLocalToUtc(
+  timeZone: string,
+  year: number,
+  month: number,
+  day: number,
+  hour: number,
+  minute: number,
+): Date {
+  const wallTime = Date.UTC(year, month - 1, day, hour, minute);
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date(wallTime));
+  const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+  const representedAsUtc = Date.UTC(
+    Number(values.year),
+    Number(values.month) - 1,
+    Number(values.day),
+    Number(values.hour),
+    Number(values.minute),
+  );
+  return new Date(wallTime - (representedAsUtc - wallTime));
+}
+
+/**
+ * Get Brazil date parts
+ */
+function brazilParts(date: Date): Record<string, string> {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  return Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+}
+
+/**
+ * Parse start time from date and time text
+ */
+export function parseStartAt(dateText: string, timeText: string, now: Date): Date | undefined {
+  const clock = parseClock(timeText);
+  if (!clock) return undefined;
+
+  // Try English date format: "November 27, 2026"
+  const englishDate = dateText.match(
+    /\b(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{1,2}),?\s*(\d{4})?\b/i,
+  );
+  if (englishDate) {
+    const month = new Date(`${englishDate[1]} 1, 2000`).getMonth() + 1;
+    const currentYear = Number(brazilParts(now).year);
+    const year = englishDate[3] ? Number(englishDate[3]) : currentYear;
+    if (clock.offsetMinutes !== undefined) {
+      return new Date(
+        Date.UTC(year, month - 1, Number(englishDate[2]), clock.hour, clock.minute) -
+          clock.offsetMinutes * 60_000,
+      );
+    }
+    return brazilLocalToUtc(year, month, Number(englishDate[2]), clock.hour, clock.minute);
+  }
+
+  // Try Brazil date format: "27/11" or "27/11/2026"
+  const brazilDate = dateText.match(/\b(\d{1,2})[./](\d{1,2})(?:[./](\d{4}))?\b/);
+  if (!brazilDate) return undefined;
+  let year = Number(brazilDate[3] ?? brazilParts(now).year);
+  let date = brazilLocalToUtc(year, Number(brazilDate[2]), Number(brazilDate[1]), clock.hour, clock.minute);
+  if (!brazilDate[3] && date.getTime() < now.getTime() - 7 * 86_400_000) {
+    year += 1;
+    date = brazilLocalToUtc(year, Number(brazilDate[2]), Number(brazilDate[1]), clock.hour, clock.minute);
+  }
+  return date;
+}
+
+/**
+ * Extract clean text from HTML
+ */
+export function extractText(html: string): string {
+  const $ = load(html);
+  $("script, style, noscript, svg").remove();
+  const bodyHtml = $("body").html() ?? html;
+  const withBreaks = bodyHtml
+    .replace(/<br\b[^>]*>/gi, "\n")
+    .replace(/<\/(?:p|div|li|h[1-6]|article|section|tr)>/gi, "\n");
+  return load(withBreaks)
+    .text()
+    .replace(/\u00a0/g, " ")
+    .replace(/\r/g, "\n")
+    .replace(/[ \t]+/g, " ")
+    .replace(/\s+(Poker Room|Date|Time|Prize Pool|Name|ID|Buy-in|Password|Sala|Senha):/gi, "\n$1:")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join("\n");
+}
+
+// --- Type Definitions ---
+
 type ScraperSource = {
   name: string;
   url: string;
@@ -29,6 +263,7 @@ type ScraperSource = {
     | "freerollpass-room"
     | "ipoker-network"
     | "partypoker-hourly"
+    | "partypoker-free-to-play"
     | "gipsyteam"
     | "freerollpasswords-com"
     | "pokerfreerollpasswords"
@@ -42,6 +277,8 @@ type ScraperSource = {
   allowNoPassword?: boolean;
 };
 
+export type EntryType = "password" | "ticket" | "invite" | "none";
+
 export type ScrapedTournament = {
   id: string;
   room: PokerRoom;
@@ -51,6 +288,7 @@ export type ScrapedTournament = {
   password: string | null;
   password_status: PasswordStatus;
   password_available_at: string | null;
+  entry_type: EntryType;
   source_name: string;
   source_url: string;
   updated_at: string;
@@ -306,6 +544,141 @@ const sources: ScraperSource[] = [
     format: "freerollpass" as const,
     allowNoPassword: true,
   })),
+  // Recurring WPT Global freerolls with known passwords
+  {
+    name: "WPT Global - PokerWired.com Freeroll",
+    url: "https://pokerwired.com/freerolls/wpt-global/",
+    rooms: ["WPT"],
+    format: "labeled-posts",
+  },
+  {
+    name: "WPT Global - CanadianPoker.com Freeroll",
+    url: "https://canadianpoker.com/freerolls/wpt-global/",
+    rooms: ["WPT"],
+    format: "labeled-posts",
+  },
+  {
+    name: "WPT Global - CardsChat $100 Freeroll",
+    url: "https://www.cardschat.com/freerolls/wpt-global/",
+    rooms: ["WPT"],
+    format: "labeled-posts",
+  },
+  {
+    name: "WPT Global - Worldpokerdeals Exclusive Freeroll",
+    url: "https://br.worldpokerdeals.com/promotions/freerolls/wpt-global/",
+    rooms: ["WPT"],
+    format: "worldpokerdeals",
+    allowNoPassword: true,
+  },
+  {
+    name: "WPT Global - PokerChain Weekly Freeroll",
+    url: "https://pokerchain.com/freerolls/wpt-global/",
+    rooms: ["WPT"],
+    format: "labeled-posts",
+  },
+  // Recurring ACR Poker freerolls with known passwords
+  {
+    name: "ACR Poker - BLASNAIR WEEKLY $200 GTD",
+    url: "https://www.acrpoker.eu/promotions/freerolls/blasnair-weekly/",
+    rooms: ["ACR"],
+    format: "labeled-posts",
+  },
+  {
+    name: "ACR Poker - RakeTheRake Freeroll",
+    url: "https://www.raketherake.com/poker/freerolls/acr/",
+    rooms: ["ACR"],
+    format: "raketherake",
+    allowNoPassword: true,
+  },
+  {
+    name: "ACR Poker - Worldpokerdeals Exclusive Freeroll",
+    url: "https://br.worldpokerdeals.com/promotions/freerolls/acr/",
+    rooms: ["ACR"],
+    format: "worldpokerdeals",
+    allowNoPassword: true,
+  },
+  {
+    name: "ACR Poker - Freeroll PokerDicas ACR",
+    url: "https://pokerdicas.com/freerolls/acr/",
+    rooms: ["ACR"],
+    format: "pokerdicas",
+    allowNoPassword: true,
+  },
+  {
+    name: "ACR Poker - TheNuts.com Bankroll Builder",
+    url: "https://thenuts.com/freerolls/acr/",
+    rooms: ["ACR"],
+    format: "labeled-posts",
+  },
+  // Recurring GGPoker freerolls with known passwords
+  {
+    name: "GGPoker - RakeTheRake Freeroll",
+    url: "https://www.raketherake.com/poker/freerolls/ggpoker/",
+    rooms: ["GGPoker"],
+    format: "raketherake",
+    allowNoPassword: true,
+  },
+  {
+    name: "GGPoker - Worldpokerdeals Exclusive Freeroll",
+    url: "https://br.worldpokerdeals.com/promotions/freerolls/ggpoker/",
+    rooms: ["GGPoker"],
+    format: "worldpokerdeals",
+    allowNoPassword: true,
+  },
+  {
+    name: "GGPoker - Telegram Community Freeroll",
+    url: "https://t.me/ggpoker_freerolls",
+    rooms: ["GGPoker"],
+    format: "labeled-posts",
+  },
+  {
+    name: "GGPoker - Reddit Community Freeroll",
+    url: "https://www.reddit.com/r/GGPoker/freerolls",
+    rooms: ["GGPoker"],
+    format: "labeled-posts",
+  },
+  {
+    name: "GGPoker - CChat Freebuy",
+    url: "https://www.cardschat.com/freerolls/ggpoker/",
+    rooms: ["GGPoker"],
+    format: "labeled-posts",
+  },
+  {
+    name: "GGPoker - PokerDicas 6-Max Hyper Freeroll",
+    url: "https://pokerdicas.com/freerolls/ggpoker/",
+    rooms: ["GGPoker"],
+    format: "pokerdicas",
+    allowNoPassword: true,
+  },
+  // Ticket/Invite tournaments
+  {
+    name: "GGPoker - microFestival Daily Freeroll $3K GTD",
+    url: "https://www.ggpoker.com/promotions/microfestival/",
+    rooms: ["GGPoker"],
+    format: "labeled-posts",
+    allowNoPassword: true,
+  },
+  {
+    name: "GGPoker - $100K Weekly Freeroll",
+    url: "https://www.ggpoker.com/promotions/100k-weekly-freeroll/",
+    rooms: ["GGPoker"],
+    format: "labeled-posts",
+    allowNoPassword: true,
+  },
+  {
+    name: "GGPoker - #ThanksGG Flipout",
+    url: "https://www.ggpoker.com/promotions/thanksgg-flipout/",
+    rooms: ["GGPoker"],
+    format: "labeled-posts",
+    allowNoPassword: true,
+  },
+  {
+    name: "WPT Global - Exclusive Freeroll $10K GTD",
+    url: "https://www.wptglobal.com/promotions/exclusive-freeroll-10k/",
+    rooms: ["WPT"],
+    format: "labeled-posts",
+    allowNoPassword: true,
+  },
   {
     name: "Torneos.Poker Suprema",
     url: "https://torneos.poker/sala/suprema-poker/",
@@ -383,6 +756,13 @@ const sources: ScraperSource[] = [
     format: "partypoker-hourly",
     allowNoPassword: true,
   },
+  {
+    name: "PartyPoker Free To Play Freerolls",
+    url: "https://www.partypoker.com/en/poker/offers/free-to-play",
+    rooms: ["PartyPoker"],
+    format: "partypoker-free-to-play",
+    allowNoPassword: true,
+  },
 ];
 
 const roomAliases: Record<string, PokerRoom> = {
@@ -456,171 +836,6 @@ function getRoom(value: string, allowedRooms: readonly PokerRoom[]) {
   return room && allowedRooms.includes(room) ? room : undefined;
 }
 
-function extractText(html: string): string {
-  const $ = load(html);
-  $("script, style, noscript, svg").remove();
-  const bodyHtml = $("body").html() ?? html;
-  const withBreaks = bodyHtml
-    .replace(/<br\b[^>]*>/gi, "\n")
-    .replace(/<\/(?:p|div|li|h[1-6]|article|section|tr)>/gi, "\n");
-  return load(withBreaks)
-    .text()
-    .replace(/\u00a0/g, " ")
-    .replace(/\r/g, "\n")
-    .replace(/[ \t]+/g, " ")
-    .replace(/\s+(Poker Room|Date|Time|Prize Pool|Name|ID|Buy-in|Password|Sala|Senha):/gi, "\n$1:")
-    .split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .join("\n");
-}
-
-function parsePassword(value: string | undefined): {
-  password: string | null;
-  status: PasswordStatus;
-} {
-  if (!value) return { password: null, status: "unknown" };
-  const normalized = value.trim();
-  if (
-    /^(em breve|a definir|aguardando(?:\s+.*)?|coming soon|password soon(?:\b.*)?)$/i.test(normalized) ||
-    /\b(?:will be posted|password soon)\b/i.test(normalized) ||
-    /\b(?:telegram|grupo|canal|ser[aá] divulgad[oa]|ser[aá] publicad[oa]|sai\s+[àa]s)\b/i.test(
-      normalized,
-    )
-  ) {
-    return { password: null, status: "pending" };
-  }
-  if (/^(?:no|none|open|sem senha|aberto|not required)(?:\b|[,.])|^[-–—]$/i.test(normalized)) {
-    return { password: null, status: "none" };
-  }
-  return { password: normalized, status: "available" };
-}
-
-function parseClock(value: string) {
-  const match = value.match(
-    /(\d{1,2})[:.-](\d{2})(?:\s*(?:GMT|UTC)\s*([+-])\s*(\d{1,2})(?::?(\d{2}))?)?/i,
-  );
-  if (!match) return undefined;
-  const hour = Number(match[1]);
-  const minute = Number(match[2]);
-  if (hour > 23 || minute > 59) return undefined;
-
-  const offset = match[3]
-    ? (match[3] === "+" ? 1 : -1) *
-      (Number(match[4]) * 60 + Number(match[5] ?? 0))
-    : undefined;
-  return { hour, minute, offsetMinutes: offset };
-}
-
-function brazilParts(date: Date) {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Sao_Paulo",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(date);
-  return Object.fromEntries(parts.map(({ type, value }) => [type, value]));
-}
-
-function zonedLocalToUtc(
-  timeZone: string,
-  year: number,
-  month: number,
-  day: number,
-  hour: number,
-  minute: number,
-) {
-  const wallTime = Date.UTC(year, month - 1, day, hour, minute);
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(new Date(wallTime));
-  const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
-  const representedAsUtc = Date.UTC(
-    Number(values.year),
-    Number(values.month) - 1,
-    Number(values.day),
-    Number(values.hour),
-    Number(values.minute),
-  );
-  return new Date(wallTime - (representedAsUtc - wallTime));
-}
-
-function brazilLocalToUtc(
-  year: number,
-  month: number,
-  day: number,
-  hour: number,
-  minute: number,
-) {
-  return zonedLocalToUtc("America/Sao_Paulo", year, month, day, hour, minute);
-}
-
-function parseEnglishDate(value: string) {
-  const match = value.match(
-    /\b(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{1,2}),?\s*(\d{4})?\b/i,
-  );
-  if (!match) return undefined;
-  const month = new Date(`${match[1]} 1, 2000`).getMonth() + 1;
-  return { month, day: Number(match[2]), year: Number(match[3]) || undefined };
-}
-
-function parseStartAt(dateText: string, timeText: string, now: Date) {
-  const clock = parseClock(timeText);
-  if (!clock) return undefined;
-
-  const englishDate = parseEnglishDate(dateText);
-  if (englishDate) {
-    const currentYear = brazilParts(now).year;
-    const year = englishDate.year ?? Number(currentYear);
-    if (clock.offsetMinutes !== undefined) {
-      return new Date(
-        Date.UTC(year, englishDate.month - 1, englishDate.day, clock.hour, clock.minute) -
-          clock.offsetMinutes * 60_000,
-      );
-    }
-    return brazilLocalToUtc(year, englishDate.month, englishDate.day, clock.hour, clock.minute);
-  }
-
-  const brazilDate = dateText.match(/\b(\d{1,2})[./](\d{1,2})(?:[./](\d{4}))?\b/);
-  if (!brazilDate) return undefined;
-  let year = Number(brazilDate[3] ?? brazilParts(now).year);
-  let date = brazilLocalToUtc(
-    year,
-    Number(brazilDate[2]),
-    Number(brazilDate[1]),
-    clock.hour,
-    clock.minute,
-  );
-  if (!brazilDate[3] && date.getTime() < now.getTime() - 7 * 86_400_000) {
-    year += 1;
-    date = brazilLocalToUtc(
-      year,
-      Number(brazilDate[2]),
-      Number(brazilDate[1]),
-      clock.hour,
-      clock.minute,
-    );
-  }
-  return date;
-}
-
-function parseMoney(value: string | undefined) {
-  if (!value) return null;
-  const tickets = value.match(/(\d+)\s*x\s*\$\s*(\d+(?:\.\d{1,2})?)\s*tickets?/i);
-  if (tickets) return Number(tickets[1]) * Number(tickets[2]);
-  const match = value.replace(/,/g, "").match(/\d+(?:\.\d{1,2})?/);
-  if (!match) return null;
-  const amount = Number(match[0]);
-  if (!Number.isFinite(amount)) return null;
-  return /\bR\s*\$/i.test(value) ? amount * 0.2 : amount;
-}
-
 function makeTournament(
   source: ScraperSource,
   room: PokerRoom,
@@ -646,19 +861,40 @@ function makeTournament(
   if (!isTournamentActiveOrUpcoming(startAt, now)) return undefined;
   if (startAt.getTime() > now.getTime() + 14 * 86_400_000) return undefined;
 
-  const parsedPassword = parsePassword(passwordText);
+  // Detect entry type from name and source
+  const nameLower = cleanName.toLowerCase();
+  const isTicketOrInvite =
+    /\b(bilhete|ticket|convite|invite|entrada via)\b/i.test(nameLower) ||
+    /\b(microfestival|#thanksgg|flipout|exclusive freeroll)\b/i.test(nameLower);
+
+  // Use new validation utilities
+  const password = validatePassword(passwordText);
+  let status: PasswordStatus = "unknown";
+  let entryType: EntryType = "password";
+
+  if (isTicketOrInvite) {
+    entryType = /bilhete|ticket/i.test(nameLower) ? "ticket" : "invite";
+    status = "none";
+  } else if (isPasswordPending(passwordText)) {
+    status = "pending";
+  } else if (isPasswordNone(passwordText) || (source.allowNoPassword && password === null)) {
+    status = "none";
+    entryType = "none";
+  } else if (password) {
+    status = "available";
+    entryType = "password";
+  } else {
+    status = "unknown";
+    entryType = "password";
+  }
+
   const passwordProvidedLater =
     /available|dispon[ií]vel|will be available/i.test(passwordText ?? "") &&
     ["freerollpass", "freerollsdb", "freeroll-today"].includes(source.format);
-  const passwordNotRequired =
-    source.allowNoPassword &&
-    /n[aã]o requerida|not required|no password(?: needed)?|sem senha/i.test(passwordText ?? "");
-const { password, status } =
-    passwordProvidedLater
-      ? { password: null, status: "pending" as const }
-      : passwordNotRequired
-        ? { password: null, status: "none" as const }
-        : parsedPassword;
+  if (passwordProvidedLater) {
+    status = "pending";
+  }
+
   const prize = parseMoney(prizeText);
   // Allow any prize amount (including null/unknown).
   // Allow "none" password status (open freerolls) for all sources.
@@ -693,6 +929,7 @@ const { password, status } =
     password,
     password_status: status,
     password_available_at: passwordAvailableAt,
+    entry_type: entryType,
     source_name: source.name,
     source_url: source.url,
     updated_at: now.toISOString(),
@@ -1659,6 +1896,42 @@ function parsePartyPokerHourly(
   return results;
 }
 
+function parsePartyPokerFreeToPlay(
+  html: string,
+  source: ScraperSource,
+  now: Date,
+): ScrapedTournament[] {
+  const $ = load(html);
+  const results: ScrapedTournament[] = [];
+
+  const text = extractText(html);
+  const lines = text.split("\n");
+
+  for (const line of lines) {
+    if (/free to play|free-to-play|free to play/i.test(line) && /round the clock/i.test(line)) {
+      const room = getRoom("PartyPoker", source.rooms);
+      if (!room) continue;
+
+      const prizeMatch = line.match(/(\$\d+(?:\.\d+)?)/);
+      const prize = prizeMatch ? prizeMatch[1] : "$20.13";
+
+      const tournament = makeTournament(
+        source,
+        room,
+        "Free To Play - Round The Clock: $20 Gtd",
+        "",
+        "Hourly (on the hour)",
+        prize,
+        "sem senha",
+        now,
+      );
+      if (tournament) results.push(tournament);
+    }
+  }
+
+  return results;
+}
+
 function parseGipsyTeam(
   html: string,
   source: ScraperSource,
@@ -2126,6 +2399,8 @@ export function parseSourceHtml(
       return parseIpokerNetwork(html, source, now);
     case "partypoker-hourly":
       return parsePartyPokerHourly(html, source, now);
+    case "partypoker-free-to-play":
+      return parsePartyPokerFreeToPlay(html, source, now);
     case "gipsyteam":
       return parseGipsyTeam(html, source, now);
     case "freerollpasswords-com":

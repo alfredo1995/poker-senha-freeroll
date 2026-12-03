@@ -6,6 +6,7 @@ import {
   getPasswordAvailabilityInfo,
   getTournamentStatus,
   hasPasswordBeforeStart,
+  isNoPasswordRequired,
   isRegionRestricted,
   isTournamentActiveOrUpcoming,
 } from "@/lib/tournament-status";
@@ -114,9 +115,11 @@ function getBrazilDay(value: string | Date) {
 function Password({
   tournament,
   now,
+  t,
 }: {
   tournament: FreerollTournament;
   now: Date;
+  t: (key: string) => string;
 }) {
   const [copied, setCopied] = useState(false);
   const password = tournament.password?.trim();
@@ -133,9 +136,9 @@ function Password({
     }
 
     return (
-      <button className="password-value" onClick={copyPassword} title="Copiar senha">
+      <button className="password-value" onClick={copyPassword} title={t("copyPassword")}>
         <code>{password}</code>
-        <span>{copied ? "Copiada" : "Copiar"}</span>
+        <span>{copied ? t("copied") : t("copy")}</span>
       </button>
     );
   }
@@ -288,14 +291,14 @@ useEffect(() => {
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.error ?? "Erro ao criar cobrança PIX");
+        throw new Error(data.error ?? t("donationErrorCreate"));
       }
 
       navigator.clipboard.writeText(data.pixCopiaECola);
-      alert(`PIX copiado para a área de transferência!\n\nUse o código "PIX Copia e Cola" no seu app do banco.\n\nValor: R$ ${data.value.toFixed(2)}`);
+      alert(`${t("pixCopiedDetail")} ${data.value.toFixed(2)}`);
     } catch (error) {
       setDonationLoading(false);
-      alert(error instanceof Error ? error.message : "Erro ao processar doação");
+      alert(error instanceof Error ? error.message : t("donationErrorProcess"));
     } finally {
       setDonationLoading(false);
     }
@@ -325,7 +328,7 @@ useEffect(() => {
     if (rawAmount === "custom") {
       amount = Number(String(formData.get("customAmount") ?? "").replace(",", "."));
       if (!Number.isFinite(amount) || amount <= 0 || amount > 10000) {
-        setDonationError("Informe um valor válido entre R$ 1 e R$ 10.000.");
+        setDonationError(t("invalidAmount"));
         return;
       }
     } else {
@@ -336,23 +339,23 @@ useEffect(() => {
     if (!email || !name || !amount) return;
 
     if (cpfDigits.length !== 11) {
-      setDonationError("CPF é obrigatório e deve ter 11 dígitos.");
+      setDonationError(t("cpfRequired"));
       return;
     }
 
     setDonationLoading(true);
-    try {
-      const response = await fetch("/api/donations", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ amount, email, name, cpf: cpfDigits }),
-      });
+      try {
+        const response = await fetch("/api/donations", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ amount, email, name, cpf: cpfDigits }),
+        });
 
-      const data = await response.json();
+        const data = await response.json();
 
-      if (!response.ok) {
-        throw new Error(data.error ?? "Erro ao criar cobrança PIX");
-      }
+        if (!response.ok) {
+          throw new Error(data.error ?? t("donationErrorCreate"));
+        }
 
       setDonationModal({ open: true, step: "pix", data: { pixCopiaECola: data.pixCopiaECola, qrcodeBase64: data.qrcodeBase64, value: data.value } });
     } catch (error) {
@@ -364,7 +367,7 @@ useEffect(() => {
 
   const copyPix = (pix: string) => {
     navigator.clipboard.writeText(pix);
-    alert("PIX Copia e Cola copiado!");
+    alert(t("pixCopied"));
   };
 
   const roomTournaments = useMemo(
@@ -404,7 +407,7 @@ useEffect(() => {
     (tournament) => getBrazilDay(tournament.startAt) > today,
   ).length;
   const withPasswordCount = roomTournaments.filter(
-    (t) => Boolean(t.password?.trim()),
+    (t) => Boolean(t.password?.trim()) || isNoPasswordRequired(t),
   ).length;
 
   const visibleTournaments = useMemo(() => {
@@ -430,7 +433,7 @@ useEffect(() => {
         }
       }
       if (passwordFilter === "available") {
-        return Boolean(tournament.password?.trim());
+        return Boolean(tournament.password?.trim()) || isNoPasswordRequired(tournament);
       }
       return true;
     });
@@ -648,34 +651,33 @@ useEffect(() => {
 
         {error && (
           <div className="notice error-notice" role="alert">
-            <strong>Não foi possível carregar a agenda.</strong>
+            <strong>{t("loadError")}</strong>
             <span>{error}</span>
-            <span>Confira as variáveis de ambiente e o schema do Supabase.</span>
+            <span>{t("checkEnv")}</span>
           </div>
         )}
         {!persistenceEnabled && (
           <div className="notice warning-notice" role="status">
-            Exibição temporária direto das fontes públicas. Configure o Supabase para salvar
-            a agenda; os alertas do Telegram ainda precisam ser ativados.
+            {t("fallbackNotice")}
           </div>
         )}
 
         {loading ? (
-          <div className="empty-state"><span className="loader" />Carregando agenda...</div>
+          <div className="empty-state"><span className="loader" />{t("loadingSchedule")}</div>
         ) : visibleTournaments.length === 0 ? (
           <div className="empty-state">
             <span className="empty-icon">♠</span>
             <strong>
               {statusFilter === "late_registration"
-                ? "Nenhum torneio em registro tardio no momento"
+                ? t("noLateReg")
                 : statusFilter === "today"
-                  ? "Nenhum torneio para hoje"
-                  : "Nenhum torneio para os próximos dias"}
+                ? t("noToday")
+                : t("noUpcoming")}
             </strong>
             <span>
               {statusFilter === "late_registration"
-                ? "Confira Hoje ou Próximos para ver outros torneios."
-                : "Tente atualizar ou escolha outra sala."}
+                ? t("checkTodayOrUpcoming")
+                : t("tryRefreshOrRoom")}
             </span>
           </div>
         ) : (
@@ -731,11 +733,11 @@ useEffect(() => {
                     <h3>{tournament.name}</h3>
 
                     <div className="prize-panel">
-                      <span className="prize-label">PRÊMIO</span>
+                      <span className="prize-label">{t("prizeLabel")}</span>
                       <strong>
                         {tournament.guaranteedUsd !== null
                           ? `US$ ${tournament.guaranteedUsd.toLocaleString("pt-BR")}`
-                          : "Freeroll"}
+                          : t("freerollLabel")}
                       </strong>
                     </div>
 
@@ -755,12 +757,12 @@ useEffect(() => {
                       </span>
                     </time>
 
-                    <div className="password-row">
-                      <div className="password-content">
-                        <span className="password-label">SENHA</span>
-                        <Password tournament={tournament} now={now} />
+                      <div className="password-row">
+                        <div className="password-content">
+                          <span className="password-label">{t("passwordLabel")}</span>
+                          <Password tournament={tournament} now={now} t={t} />
+                        </div>
                       </div>
-                    </div>
                   </div>
                 </article>
               );
@@ -771,12 +773,9 @@ useEffect(() => {
 
       <section className="support-section" aria-labelledby="support-title">
         <div className="support-copy">
-          <p className="eyebrow">APOIE O PROJETO</p>
-<h2 id="support-title">Ajude o radar a continuar no ar</h2>
-          <p>
-            Se a agenda de freerolls é útil para você, contribua via PIX ou conheça
-            o bot do projeto no Telegram.
-          </p>
+          <p className="eyebrow">{t("supportProject")}</p>
+          <h2 id="support-title">{t("helpRadar")}</h2>
+          <p>{t("supportDescription")}</p>
         </div>
         <div className="support-actions">
           <button
@@ -784,7 +783,7 @@ useEffect(() => {
             onClick={openDonation}
             disabled={donationLoading}
           >
-            <span>{donationLoading ? "Abrindo..." : "Apoiar via PIX"}</span>
+            <span>{donationLoading ? t("generatingPix") : t("donate")}</span>
             <span aria-hidden="true">💙</span>
           </button>
           <a
@@ -793,25 +792,25 @@ useEffect(() => {
             target="_blank"
             rel="noopener noreferrer"
           >
-            <span>Abrir bot no Telegram</span>
+            <span>{t("openTelegramBot")}</span>
             <span aria-hidden="true">↗</span>
           </a>
         </div>
       </section>
 
       <footer className="page-footer">
-        Senhas e horários podem mudar. Confirme as informações diretamente na sala de poker.
+        {t("footerDisclaimer")}
         <span className="developer-credit">
-          Desenvolvido por <strong>Alfredo Gomes Pereira de Oliveira</strong> — 📧 alfredogpdo@gmail.com
+          {t("developedBy")} <strong>Alfredo Gomes Pereira de Oliveira</strong> — 📧 alfredogpdo@gmail.com
           <a
             href="https://wa.me/5531975038835"
             target="_blank"
             rel="noopener noreferrer"
           >
-            WhatsApp: +55 (31) 97503-8835
+            {t("whatsapp")} +55 (31) 97503-8835
           </a>
         </span>
-</footer>
+      </footer>
 
       {donationModal.open && donationModal.step === "form" && (
         <div style={{
@@ -823,30 +822,30 @@ useEffect(() => {
             background: '#fff', borderRadius: '12px', padding: '1.5rem', width: '100%', maxWidth: '400px',
             boxShadow: '0 20px 40px rgba(0,0,0,0.2)'
           }} onClick={(e) => e.stopPropagation()}>
-            <h3 style={{margin: '0 0 1rem', fontSize: '1.25rem', color: '#111827'}}>Apoiar via PIX</h3>
+            <h3 style={{margin: '0 0 1rem', fontSize: '1.25rem', color: '#111827'}}>{t("donate")}</h3>
             <form onSubmit={handleDonationSubmit}>
               <div style={{marginBottom: '1rem'}}>
-                <label style={{display: 'block', marginBottom: '0.35rem', fontWeight: 600, color: '#1F2937'}}>Email *</label>
+                <label style={{display: 'block', marginBottom: '0.35rem', fontWeight: 600, color: '#1F2937'}}>{t("emailLabel")}</label>
                 <input name="email" type="email" required placeholder="seu@email.com" style={{width: '100%', padding: '0.7rem 0.75rem', border: '1px solid #d1d5db', borderRadius: '8px', boxSizing: 'border-box', color: '#111827', background: '#fff', fontSize: '0.95rem'}} />
               </div>
               <div style={{marginBottom: '1rem'}}>
-                <label style={{display: 'block', marginBottom: '0.35rem', fontWeight: 600, color: '#1F2937'}}>Nome completo *</label>
+                <label style={{display: 'block', marginBottom: '0.35rem', fontWeight: 600, color: '#1F2937'}}>{t("nameLabel")}</label>
                 <input name="name" type="text" required placeholder="Seu nome" style={{width: '100%', padding: '0.7rem 0.75rem', border: '1px solid #d1d5db', borderRadius: '8px', boxSizing: 'border-box', color: '#111827', background: '#fff', fontSize: '0.95rem'}} />
               </div>
               <div style={{marginBottom: '1rem'}}>
-                <label style={{display: 'block', marginBottom: '0.35rem', fontWeight: 600, color: '#1F2937'}}>CPF *</label>
+                <label style={{display: 'block', marginBottom: '0.35rem', fontWeight: 600, color: '#1F2937'}}>{t("cpfLabel")}</label>
                 <input name="cpf" type="text" required placeholder="000.000.000-00" maxLength={14} style={{width: '100%', padding: '0.7rem 0.75rem', border: '1px solid #d1d5db', borderRadius: '8px', boxSizing: 'border-box', color: '#111827', background: '#fff', fontSize: '0.95rem'}} />
               </div>
               {donationError && (
                 <p style={{color: '#b91c1c', fontSize: '0.875rem', margin: '0 0 1rem'}} role="alert">{donationError}</p>
               )}
               <div style={{marginBottom: '1rem'}}>
-                <label style={{display: 'block', marginBottom: '0.35rem', fontWeight: 600, color: '#1F2937'}}>Valor (R$) *</label>
+                <label style={{display: 'block', marginBottom: '0.35rem', fontWeight: 600, color: '#1F2937'}}>{t("amountLabel")}</label>
                 <select name="amount" required defaultValue="10" onChange={(e) => setShowCustom(e.target.value === "custom")} style={{width: '100%', padding: '0.7rem 0.75rem', border: '1px solid #d1d5db', borderRadius: '8px', boxSizing: 'border-box', color: '#111827', background: '#fff', fontSize: '0.95rem'}}>
                   {DONATION_AMOUNTS.map((amt) => (
-                    <option key={amt} value={amt}>R$ {amt.toFixed(2)}</option>
+                    <option key={amt} value={amt}>{t("currencyPrefix")} {amt.toFixed(2)}</option>
                   ))}
-                  <option value="custom">Outro valor</option>
+                  <option value="custom">{t("customAmount")}</option>
                 </select>
                 {showCustom && (
                   <input
@@ -866,10 +865,10 @@ useEffect(() => {
               </div>
               <div style={{display: 'flex', gap: '0.5rem', marginTop: '0.5rem'}}>
                 <button type="submit" disabled={donationLoading} style={{flex: 1, padding: '0.75rem', background: '#0066cc', color: '#fff', border: 'none', borderRadius: '8px', cursor: donationLoading ? 'not-allowed' : 'pointer', opacity: donationLoading ? 0.7 : 1, fontWeight: 600}}>
-                  {donationLoading ? "Gerando PIX..." : "Gerar PIX"}
+                  {donationLoading ? t("generatingPix") : t("generatePix")}
                 </button>
                 <button type="button" onClick={closeDonation} style={{flex: 1, padding: '0.75rem', background: '#f0f0f0', color: '#333', border: 'none', borderRadius: '8px', cursor: 'pointer', fontWeight: 600}}>
-                  Cancelar
+                  {t("cancel")}
                 </button>
               </div>
             </form>
@@ -887,17 +886,17 @@ useEffect(() => {
             background: '#fff', borderRadius: '12px', padding: '1.5rem', width: '100%', maxWidth: '400px',
             boxShadow: '0 20px 40px rgba(0,0,0,0.2)'
           }} onClick={(e) => e.stopPropagation()}>
-            <h3 style={{margin: '0 0 1rem', fontSize: '1.25rem'}}>PIX Gerado</h3>
-            <p style={{marginBottom: '1rem'}}>Valor: <strong>R$ {donationModal.data.value.toFixed(2)}</strong></p>
+            <h3 style={{margin: '0 0 1rem', fontSize: '1.25rem'}}>{t("pixGenerated")}</h3>
+            <p style={{marginBottom: '1rem'}}>{t("valueLabel")} <strong>{t("currencyPrefix")} {donationModal.data.value.toFixed(2)}</strong></p>
             <div style={{textAlign: 'center', marginBottom: '1rem'}}>
               <img src={`data:image/png;base64,${donationModal.data.qrcodeBase64}`} alt="QR Code PIX" style={{maxWidth: '200px', width: '100%', borderRadius: '8px'}} />
             </div>
             <div style={{marginBottom: '1rem'}}>
               <textarea readOnly value={donationModal.data.pixCopiaECola} rows={4} style={{width: '100%', padding: '0.75rem', border: '1px solid #ddd', borderRadius: '8px', boxSizing: 'border-box', fontFamily: 'monospace', fontSize: '0.75rem', resize: 'none'}} />
-              <button onClick={() => copyPix(donationModal.data!.pixCopiaECola)} style={{width: '100%', marginTop: '0.5rem', padding: '0.75rem', background: '#0066cc', color: '#fff', border: 'none', borderRadius: '8px', cursor: 'pointer'}}>Copiar PIX</button>
+              <button onClick={() => copyPix(donationModal.data!.pixCopiaECola)} style={{width: '100%', marginTop: '0.5rem', padding: '0.75rem', background: '#0066cc', color: '#fff', border: 'none', borderRadius: '8px', cursor: 'pointer'}}>{t("copyPix")}</button>
             </div>
-            <p style={{fontSize: '0.875rem', color: '#666', marginBottom: '1rem', textAlign: 'center'}}>Abra o app do banco, escolha "PIX Copia e Cola" e cole o código acima.</p>
-            <button onClick={closeDonation} style={{width: '100%', padding: '0.75rem', background: '#f0f0f0', color: '#333', border: 'none', borderRadius: '8px', cursor: 'pointer'}}>Fechar</button>
+            <p style={{fontSize: '0.875rem', color: '#666', marginBottom: '1rem', textAlign: 'center'}}>{t("pixInstruction")}</p>
+            <button onClick={closeDonation} style={{width: '100%', padding: '0.75rem', background: '#f0f0f0', color: '#333', border: 'none', borderRadius: '8px', cursor: 'pointer'}}>{t("close")}</button>
           </div>
         </div>
       )}

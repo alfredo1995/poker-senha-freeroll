@@ -10,6 +10,7 @@ import {
   updateSourceCheck,
 } from "../db/supabase.js";
 import { SourceType } from "../shared/types.js";
+import { recordSourceFeedback } from "../db/feedback.js";
 
 const crawlerLogger = logger.child({ component: "crawler" });
 
@@ -18,6 +19,151 @@ const rssParser = new Parser();
 // robots.txt cache per host (avoids refetching within a run).
 const robotsCache = new Map<string, string>();
 const userAgentToken = "freerolldiscoverybot";
+
+// Circuit breaker for domains that return 403/429
+// Uses Upstash Redis when available, in-memory fallback otherwise.
+const DOMAIN_COOLDOWN_TTL_SECONDS = 300; // 5 minutes
+const _breakerLocal = new Map<string, number>(); // key -> expiry epoch
+
+function _redisAvailable(): boolean {
+  return !!(process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN);
+}
+
+async function _redisCmd(command: string, ...args: string[]): Promise<unknown> {
+  if (!_redisAvailable()) return null;
+  try {
+    const base = process.env.UPSTASH_REDIS_REST_URL!.replace(/\/$/, "");
+    const token = process.env.UPSTASH_REDIS_REST_TOKEN!;
+    const payload = JSON.stringify([command, ...args]);
+    const resp = await fetch(`${base}/pipeline`, {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: payload,
+      signal: AbortSignal.timeout(3000),
+    });
+    return await resp.json();
+  } catch {
+    return null;
+  }
+}
+
+async function _breakerGetAsync(key: string): Promise<boolean> {
+  if (_redisAvailable()) {
+    try {
+      const val = await _redisCmd("get", `dc:brk:${key}`);
+      return !!(val && Array.isArray(val) && val[0] && val[0].result);
+    } catch {
+      return false;
+    }
+  }
+  return (_breakerLocal.get(key) ?? 0) > Date.now();
+}
+
+async function _breakerOpenAsync(key: string, ttl: number = DOMAIN_COOLDOWN_TTL_SECONDS): Promise<void> {
+  if (_redisAvailable()) {
+    await _redisCmd("set", `dc:brk:${key}`, "1", "ex", String(ttl));
+    return;
+  }
+  _breakerLocal.set(key, Date.now() + ttl * 1000);
+}
+
+async function _breakerCloseAsync(key: string): Promise<void> {
+  if (_redisAvailable()) {
+    await _redisCmd("del", `dc:brk:${key}`);
+    return;
+  }
+  _breakerLocal.delete(key);
+}
+
+// --- Crawler Metrics ---
+
+interface CrawlMetrics {
+  domain: string;
+  selector: string;
+  httpStatus: number;
+  success: boolean;
+  latencyMs: number;
+  contentLength: number;
+  timestamp: number;
+  isBlocked: boolean;
+  extractionCount: number;
+  validPasswordCount: number;
+}
+
+const _metricsLocal = new Map<string, CrawlMetrics[]>();
+
+async function _recordCrawlMetric(metric: CrawlMetrics): Promise<void> {
+  const key = `crawl:${metric.domain}:${metric.selector}`;
+  
+  if (_redisAvailable()) {
+    try {
+      await _redisCmd("zadd", key, String(metric.timestamp), JSON.stringify(metric));
+      // Keep last 1000 entries per domain/selector
+      await _redisCmd("zremrangebyrank", key, "0", "-1001");
+      // Aggregate counters
+      const aggKey = `${key}:agg`;
+      await _redisCmd("hincrby", aggKey, "total", "1");
+      if (metric.success) {
+        await _redisCmd("hincrby", aggKey, "success", "1");
+        await _redisCmd("hincrby", aggKey, "extractions", String(metric.extractionCount));
+        await _redisCmd("hincrby", aggKey, "valid_passwords", String(metric.validPasswordCount));
+      } else {
+        await _redisCmd("hincrby", aggKey, "failures", "1");
+        if (metric.isBlocked) {
+          await _redisCmd("hincrby", aggKey, "blocked", "1");
+        }
+      }
+      await _redisCmd("hincrbyfloat", aggKey, "total_latency_ms", String(metric.latencyMs));
+    } catch {
+      // Fallback to in-memory
+    }
+  }
+  
+  // In-memory fallback
+  const existing = _metricsLocal.get(key) ?? [];
+  existing.push(metric);
+  if (existing.length > 1000) existing.shift();
+  _metricsLocal.set(key, existing);
+}
+
+export function getCrawlMetrics(domain: string, selector: string = "default"): CrawlMetrics[] {
+  const key = `crawl:${domain}:${selector}`;
+  return _metricsLocal.get(key) ?? [];
+}
+
+export function getCrawlAggregates(domain: string, selector: string = "default"): Record<string, number> {
+  const metrics = getCrawlMetrics(domain, selector);
+  const agg: Record<string, number> = {
+    total: 0,
+    success: 0,
+    failures: 0,
+    blocked: 0,
+    extractions: 0,
+    valid_passwords: 0,
+    total_latency_ms: 0,
+  };
+  for (const m of metrics) {
+    agg.total++;
+    if (m.success) {
+      agg.success++;
+      agg.extractions += m.extractionCount;
+      agg.valid_passwords += m.validPasswordCount;
+    } else {
+      agg.failures++;
+      if (m.isBlocked) agg.blocked++;
+    }
+    agg.total_latency_ms += m.latencyMs;
+  }
+  return agg;
+}
+
+export function getCrawlSuccessRate(domain: string, selector: string = "default"): number {
+  const agg = getCrawlAggregates(domain, selector);
+  return agg.total > 0 ? agg.success / agg.total : 1.0;
+}
 
 async function robotsAllowed(url: string): Promise<boolean> {
   if (!config.crawler.respectRobotsTxt) return true;
@@ -91,11 +237,34 @@ interface CrawlResult {
   metadata: Record<string, unknown>;
 }
 
-// HTTP crawler for static pages
-export async function crawlStaticPage(url: string): Promise<CrawlResult> {
-  if (!(await robotsAllowed(url))) {
-    throw new Error("robots.txt disallows crawling this URL");
+interface CrawlOutcome {
+  success: boolean;
+  result?: CrawlResult;
+  error?: string;
+  httpStatus?: number;
+  isBlocked?: boolean; // 403/429
+}
+
+// HTTP crawler for static pages with 403/429 handling
+export async function crawlStaticPage(
+  url: string,
+  selector: string = "default",
+  sourceId?: string
+): Promise<CrawlOutcome> {
+  const parsed = new URL(url);
+  const domain = parsed.hostname;
+  const startTime = Date.now();
+
+  // Check domain cooldown before attempting
+  if (await _breakerGetAsync(`dom:${domain}`)) {
+    crawlerLogger.debug({ sourceId: "crawler", url, domain }, "Domain in cooldown, skipping");
+    return { success: false, error: "domain cooldown", httpStatus: 429, isBlocked: true };
   }
+
+  if (!(await robotsAllowed(url))) {
+    return { success: false, error: "robots.txt disallows crawling this URL", httpStatus: 403 };
+  }
+
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), config.crawler.timeoutMs);
 
@@ -112,7 +281,48 @@ export async function crawlStaticPage(url: string): Promise<CrawlResult> {
 
     clearTimeout(timeoutId);
 
+    const latencyMs = Date.now() - startTime;
+    const contentLength = parseInt(response.headers.get("content-length") ?? "0", 10);
+
+    // Handle 403/429 as non-fatal: put domain in cooldown and return gracefully
+    if (response.status === 403 || response.status === 429) {
+      await _breakerOpenAsync(`dom:${domain}`, DOMAIN_COOLDOWN_TTL_SECONDS);
+      crawlerLogger.info({ url, domain, status: response.status }, "Domain blocked, entering cooldown");
+      
+      await _recordCrawlMetric({
+        domain,
+        selector,
+        httpStatus: response.status,
+        success: false,
+        latencyMs,
+        contentLength,
+        timestamp: Date.now(),
+        isBlocked: true,
+        extractionCount: 0,
+        validPasswordCount: 0,
+      });
+      
+      return {
+        success: false,
+        error: `HTTP ${response.status}: ${response.statusText}`,
+        httpStatus: response.status,
+        isBlocked: true,
+      };
+    }
+
     if (!response.ok) {
+      await _recordCrawlMetric({
+        domain,
+        selector,
+        httpStatus: response.status,
+        success: false,
+        latencyMs,
+        contentLength,
+        timestamp: Date.now(),
+        isBlocked: false,
+        extractionCount: 0,
+        validPasswordCount: 0,
+      });
       throw new Error(`HTTP ${response.status}: ${response.statusText}`);
     }
 
@@ -130,8 +340,8 @@ export async function crawlStaticPage(url: string): Promise<CrawlResult> {
     // Extract main text content
     let rawText = "";
     const mainSelectors = ["main", "article", ".content", ".post", ".entry", "#content", ".main"];
-    for (const selector of mainSelectors) {
-      const element = $(selector).first();
+    for (const sel of mainSelectors) {
+      const element = $(sel).first();
       if (element.length) {
         rawText = element.text().replace(/\s+/g, " ").trim();
         break;
@@ -177,8 +387,8 @@ export async function crawlStaticPage(url: string): Promise<CrawlResult> {
       ".date",
       ".post-date",
     ];
-    for (const selector of dateSelectors) {
-      const element = $(selector).first();
+    for (const sel of dateSelectors) {
+      const element = $(sel).first();
       if (element.length) {
         const datetime = element.attr("datetime") || element.attr("content") || element.text();
         if (datetime) {
@@ -193,17 +403,49 @@ export async function crawlStaticPage(url: string): Promise<CrawlResult> {
 
     const contentHash = createHash("sha256").update(rawText).digest("hex").slice(0, 32);
 
+    await _recordCrawlMetric({
+      domain,
+      selector,
+      httpStatus: 200,
+      success: true,
+      latencyMs,
+      contentLength,
+      timestamp: Date.now(),
+      isBlocked: false,
+      extractionCount: 0, // Will be updated after parsing
+      validPasswordCount: 0,
+    });
+
     return {
-      url,
-      title,
-      contentHash,
-      rawText,
-      publishedAt,
-      links,
-      metadata: { contentType },
+      success: true,
+      result: {
+        url,
+        title,
+        contentHash,
+        rawText,
+        publishedAt,
+        links,
+        metadata: { contentType },
+      },
     };
   } catch (error) {
     clearTimeout(timeoutId);
+    const latencyMs = Date.now() - startTime;
+    
+    await _recordCrawlMetric({
+      domain,
+      selector,
+      httpStatus: 0,
+      success: false,
+      latencyMs,
+      contentLength: 0,
+      timestamp: Date.now(),
+      isBlocked: false,
+      extractionCount: 0,
+      validPasswordCount: 0,
+    });
+    
+    // Network errors, timeouts, etc. - don't put domain in cooldown
     throw error;
   }
 }
@@ -291,11 +533,17 @@ export async function crawlSitemap(url: string): Promise<string[]> {
 }
 
 // Main crawl function - routes to appropriate crawler
-export async function crawlSource(sourceId: string, url: string, sourceType: SourceType): Promise<void> {
+export async function crawlSource(
+  sourceId: string,
+  url: string,
+  sourceType: SourceType,
+  selector: string = "default"
+): Promise<void> {
   crawlerLogger.debug({ sourceId, url, sourceType }, "Starting crawl");
 
   try {
     let results: CrawlResult[] = [];
+    let newDocuments = 0;
 
     switch (sourceType) {
       case SourceType.RSS:
@@ -307,7 +555,7 @@ export async function crawlSource(sourceId: string, url: string, sourceType: Sou
         // Add discovered URLs as source links
         for (const su of sitemapUrls) {
           await insertSourceLink({
-            sourceDocumentId: sourceId, // Using sourceId as placeholder
+            sourceDocumentId: sourceId,
             discoveredUrl: su,
             classification: "poker",
           });
@@ -315,11 +563,19 @@ export async function crawlSource(sourceId: string, url: string, sourceType: Sou
         await updateSourceCheck(sourceId, true, 5);
         return;
       default:
-        const result = await crawlStaticPage(url);
-        results = [result];
+        const outcome = await crawlStaticPage(url, selector, sourceId);
+        if (!outcome.success) {
+          if (outcome.isBlocked) {
+            // 403/429 - domain is in cooldown, record feedback and exit gracefully
+            await updateSourceCheck(sourceId, false, -5); // mild penalty
+            // Don't throw - let the orchestrator continue
+            return;
+          }
+          throw new Error(outcome.error ?? "Unknown crawl error");
+        }
+        results = [outcome.result!];
     }
 
-    let newDocuments = 0;
     for (const result of results) {
       const { id, isNew } = await upsertSourceDocument({
         sourceId,

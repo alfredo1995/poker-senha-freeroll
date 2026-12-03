@@ -1,4 +1,4 @@
-import type { FreerollTournament } from "./types";
+import type { FreerollTournament, EntryType } from "./types";
 
 export const LATE_REG_WINDOW_MINUTES = 60;
 export const LATE_REG_WINDOW_MS = LATE_REG_WINDOW_MINUTES * 60_000;
@@ -140,7 +140,7 @@ export function getTournamentStatus(
 export function getPasswordAvailabilityInfo(
   tournament: Pick<
     FreerollTournament,
-    "startAt" | "passwordStatus" | "passwordAvailableAt"
+    "startAt" | "passwordStatus" | "passwordAvailableAt" | "entryType"
   > & { password?: string | null; room?: string | null; name?: string | null },
   now = new Date(),
 ): PasswordAvailabilityInfo {
@@ -153,7 +153,13 @@ export function getPasswordAvailabilityInfo(
     return { primary: "Senha dispon\u00edvel", detail: "" };
   }
 
-// Open freerolls (CoinPoker, JackPoker, partypoker free) never require a password.
+  // Ticket/Invite tournaments: show "Entrada via Bilhete/Convite"
+  if (tournament.entryType === "ticket" || tournament.entryType === "invite") {
+    const label = tournament.entryType === "ticket" ? "Bilhete" : "Convite";
+    return { primary: `Entrada via ${label}`, detail: "" };
+  }
+
+  // Open freerolls (CoinPoker, JackPoker, partypoker free) never require a password.
   if (isNoPasswordRequired(tournament)) {
     return { primary: "Freeroll aberto", detail: "" };
   }

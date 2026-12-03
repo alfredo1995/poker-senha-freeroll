@@ -7,6 +7,7 @@ import { randomUUID } from "crypto";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
 export async function GET(request: Request) {
   try {
@@ -62,7 +63,7 @@ export async function GET(request: Request) {
       supabase
         .from("tournaments")
         .select(
-          "id, room, name, start_at, guaranteed_usd, password, password_status, password_available_at, source_name, source_url, updated_at",
+          "id, room, name, start_at, guaranteed_usd, password, password_status, password_available_at, entry_type, source_name, source_url, updated_at",
         )
         .gte("start_at", new Date(now.getTime() - LATE_REG_WINDOW_MS).toISOString())
         .lte("start_at", new Date(now.getTime() + 30 * 86_400_000).toISOString())
@@ -70,22 +71,31 @@ export async function GET(request: Request) {
         .order("start_at", { ascending: true });
 
     let { data, error } = await loadSavedTournaments();
-    if (error) throw new Error(`Falha ao consultar torneios: ${error.message}`);
+    if (error) {
+      console.error("Supabase query error:", { message: error.message, code: error.code, details: error.details, hint: error.hint });
+      throw new Error(`Falha ao consultar torneios: ${error.message}`);
+    }
 
     // Seed an empty database from public sources on the first page visit.
     if (!refresh && (!data || data.length === 0)) {
+      console.warn("Supabase returned empty data, falling back to public sources");
       const result = await collectTournaments();
       sourceOutcomes = result.outcomes;
       if (result.tournaments.length > 0) {
         await upsertTournamentsResilient(result.tournaments);
       }
       ({ data, error } = await loadSavedTournaments());
+      if (error) {
+        console.error("Supabase query error after seed:", { message: error.message, code: error.code, details: error.details, hint: error.hint });
+        throw new Error(`Falha ao consultar torneios após seed: ${error.message}`);
+      }
     }
 
-    if (error) throw new Error(`Falha ao consultar torneios: ${error.message}`);
     const tournaments = (data as TournamentRow[])
       .map(toTournament)
       .filter(hasPasswordBeforeStart);
+
+    console.info("Tournaments loaded from Supabase", { count: tournaments.length, refresh });
 
     return NextResponse.json(
       { tournaments, sourceOutcomes, persistenceEnabled: true },
@@ -133,6 +143,7 @@ export async function POST(request: Request) {
       password: password || null,
       password_status: password_status || (password ? "available" : "none"),
       password_available_at: password_available_at || null,
+      entry_type: "password",
       source_name: source_name || "Auto Discovery",
       source_url: source_url || "",
       updated_at: new Date().toISOString(),

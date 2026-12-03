@@ -8,6 +8,12 @@ only used when the direct request returns 403/429 or fails on a relevant
 domain, respecting a per-proxy and per-domain Circuit Breaker (Upstash Redis
 when configured, in-memory otherwise). The proxy list is cached ~30 min.
 
+Enhanced with:
+- Per-domain/selector metrics (success rate, latency, 403/429 frequency)
+- Structured JSON logging for observability
+- Persistent metrics in Upstash Redis for cross-run learning
+- Adaptive cooldown based on historical performance
+
 Import and use:
     from proxy_pool import fetch
     resp = fetch("https://freerollpass.com/pt")  # curl_cffi Response or None
@@ -15,11 +21,12 @@ Import and use:
 
 from __future__ import annotations
 
+import json
 import os
 import time
 import threading
-from dataclasses import dataclass
-from typing import Dict, List, Optional, Tuple
+from dataclasses import dataclass, asdict
+from typing import Dict, List, Optional, Tuple, Any
 from urllib.parse import urlparse
 
 try:
@@ -44,9 +51,14 @@ PROXY_TIMEOUT = 4
 MAX_PROXY_CANDIDATES = 3
 RELEVANT_STATUS = (403, 429)
 
+# Metrics configuration
+METRICS_TTL_SECONDS = 24 * 60 * 60  # 24 hours
+METRICS_KEY_PREFIX = "pp:metrics:"
+
 _lock = threading.Lock()
 _proxy_cache: Tuple[float, List[str]] = (0.0, [])
 _breaker_local: Dict[str, float] = {}  # key -> expiry epoch
+_metrics_local: Dict[str, Dict[str, Any]] = {}  # in-memory metrics fallback
 
 
 @dataclass
@@ -59,8 +71,14 @@ class ProxyCandidate:
 
 def _log(event: str, **fields: object) -> None:
     # Silent, non-blocking logging (never raises).
+    # Structured JSON for observability pipeline
     try:
-        print(f"[proxy_pool] {event} " + " ".join(f"{k}={v}" for k, v in fields.items()))
+        log_entry = {
+            "timestamp": time.time(),
+            "event": event,
+            **fields,
+        }
+        print(json.dumps(log_entry, ensure_ascii=False))
     except Exception:
         pass
 
@@ -73,9 +91,6 @@ def _redis_cmd(command: str, *args: str) -> Optional[object]:
     if not _redis_available():
         return None
     try:
-        import json
-        from urllib.request import Request, urlopen
-
         base = os.environ["UPSTASH_REDIS_REST_URL"].rstrip("/")
         token = os.environ["UPSTASH_REDIS_REST_TOKEN"]
         payload = json.dumps([command, *args]).encode()
@@ -113,6 +128,104 @@ def _breaker_close(key: str) -> None:
         return
     with _lock:
         _breaker_local.pop(key, None)
+
+
+# --- Metrics Functions ---
+
+def _metrics_key(domain: str, selector: str = "default") -> str:
+    """Generate metrics key for domain+selector."""
+    return f"{METRICS_KEY_PREFIX}{domain}:{selector}"
+
+
+def _record_metric(domain: str, selector: str, metric_type: str, value: float, success: bool) -> None:
+    """Record a metric for domain+selector combination."""
+    key = _metrics_key(domain, selector)
+    now = time.time()
+    
+    metric_entry = {
+        "domain": domain,
+        "selector": selector,
+        "type": metric_type,
+        "value": value,
+        "success": success,
+        "timestamp": now,
+    }
+    
+    if _redis_available():
+        try:
+            # Use Redis sorted set with timestamp as score for time-series
+            _redis_cmd("zadd", key, str(now), json.dumps(metric_entry))
+            # Trim old entries (keep last 24h)
+            cutoff = now - METRICS_TTL_SECONDS
+            _redis_cmd("zremrangebyscore", key, "-inf", str(cutoff))
+            # Also maintain aggregate counters
+            _redis_cmd("hincrby", f"{key}:agg", f"{metric_type}_total", 1)
+            if success:
+                _redis_cmd("hincrby", f"{key}:agg", f"{metric_type}_success", 1)
+            else:
+                _redis_cmd("hincrby", f"{key}:agg", f"{metric_type}_failure", 1)
+        except Exception:
+            pass
+    else:
+        # In-memory fallback
+        with _lock:
+            if key not in _metrics_local:
+                _metrics_local[key] = {"entries": [], "aggregates": {}}
+            _metrics_local[key]["entries"].append(metric_entry)
+            # Trim old entries
+            cutoff = now - METRICS_TTL_SECONDS
+            _metrics_local[key]["entries"] = [e for e in _metrics_local[key]["entries"] if e["timestamp"] > cutoff]
+            agg = _metrics_local[key]["aggregates"]
+            agg[f"{metric_type}_total"] = agg.get(f"{metric_type}_total", 0) + 1
+            if success:
+                agg[f"{metric_type}_success"] = agg.get(f"{metric_type}_success", 0) + 1
+            else:
+                agg[f"{metric_type}_failure"] = agg.get(f"{metric_type}_failure", 0) + 1
+
+
+def get_domain_metrics(domain: str, selector: str = "default") -> Dict[str, Any]:
+    """Get aggregated metrics for a domain+selector."""
+    key = _metrics_key(domain, selector)
+    
+    if _redis_available():
+        try:
+            agg = _redis_cmd("hgetall", f"{key}:agg")
+            if agg and agg[0] and agg[0].get("result"):
+                data = agg[0]["result"]
+                # Parse hash result
+                metrics = {}
+                for i in range(0, len(data), 2):
+                    metrics[data[i]] = int(data[i+1])
+                return metrics
+        except Exception:
+            pass
+    
+    # In-memory fallback
+    with _lock:
+        return _metrics_local.get(key, {}).get("aggregates", {})
+
+
+def get_domain_success_rate(domain: str, selector: str = "default") -> float:
+    """Calculate success rate for a domain+selector."""
+    metrics = get_domain_metrics(domain, selector)
+    total = metrics.get("request_total", 0)
+    if total == 0:
+        return 1.0  # No data, assume OK
+    success = metrics.get("request_success", 0)
+    return success / total
+
+
+def _adaptive_cooldown(domain: str, base_ttl: int = 120) -> int:
+    """Calculate adaptive cooldown based on historical success rate."""
+    success_rate = get_domain_success_rate(domain)
+    if success_rate >= 0.8:
+        return base_ttl
+    elif success_rate >= 0.5:
+        return base_ttl * 2
+    elif success_rate >= 0.2:
+        return base_ttl * 4
+    else:
+        return base_ttl * 8  # Max 16 minutes for very poor domains
 
 
 def normalize_proxy(line: str) -> Optional[ProxyCandidate]:
@@ -169,7 +282,7 @@ def get_proxies(force: bool = False) -> List[ProxyCandidate]:
 
     with _lock:
         _proxy_cache = (now, collected)
-    _log("list", count=len(collected))
+    _log("proxy_list_refreshed", count=len(collected))
     return [ProxyCandidate(p) for p in collected]
 
 
@@ -178,50 +291,83 @@ def _try(url: str, proxy: Optional[ProxyCandidate], timeout: int) -> Tuple[bool,
         return False, None
     try:
         proxies = proxy.as_dict() if proxy else None
+        start = time.time()
         resp = cffi_requests.get(url, impersonate="chrome", timeout=timeout, proxies=proxies)
-        return resp.status_code not in RELEVANT_STATUS, resp
+        latency = time.time() - start
+        success = resp.status_code not in RELEVANT_STATUS
+        return success, (resp, latency)
     except Exception:
         return False, None
 
 
-def fetch(url: str, timeout: int = DIRECT_TIMEOUT, impersonate: str = "chrome"):
+def fetch(url: str, timeout: int = DIRECT_TIMEOUT, impersonate: str = "chrome", selector: str = "default"):
     """
     Direct request first; free-proxy fallback only on 403/429/failure.
     Returns a curl_cffi Response, or None on total failure (silent fallback).
+    
+    Args:
+        url: Target URL
+        timeout: Request timeout in seconds
+        impersonate: Browser to impersonate
+        selector: Selector/pattern identifier for metrics (e.g., "freerollpass", "cardmates")
     """
     if cffi_requests is None:
         return None
 
     domain = urlparse(url).hostname or url
+
+    # Domain-level cooldown: if this domain is in cooldown, don't even try
     if _breaker_get(f"dom:{domain}"):
-        _log("domain_open", domain=domain)
+        _log("domain_cooldown", domain=domain, selector=selector)
         return None
 
     # 1) Direct first (short timeout).
-    ok, resp = _try(url, None, min(timeout, DIRECT_TIMEOUT))
+    start = time.time()
+    ok, result = _try(url, None, min(timeout, DIRECT_TIMEOUT))
+    latency = time.time() - start
+    
     if ok:
+        resp = result[0]
+        _record_metric(domain, selector, "request", latency, True)
+        _log("direct_ok", domain=domain, selector=selector, latency=round(latency, 3), status=resp.status_code)
         return resp
+    
+    # Direct failed - record metric
+    status = result[0].status_code if result and hasattr(result[0], 'status_code') else 0
+    _record_metric(domain, selector, "request", latency, False)
+    _log("direct_failed", domain=domain, selector=selector, latency=round(latency, 3), status=status)
 
     # 2) Only now consider free proxies.
-    if _breaker_get(f"proxy:pool"):
+    if _breaker_get("proxy:pool"):
+        _log("proxy_pool_cooldown", domain=domain, selector=selector)
         return None
 
     for cand in get_proxies()[:MAX_PROXY_CANDIDATES]:
         if _breaker_get(f"px:{cand.url}"):
             continue
-        ok, resp = _try(url, cand, min(timeout, PROXY_TIMEOUT))
+        start = time.time()
+        ok, result = _try(url, cand, min(timeout, PROXY_TIMEOUT))
+        latency = time.time() - start
+        
         if ok:
+            resp = result[0]
             _breaker_close(f"px:{cand.url}")
-            _log("proxy_ok", proxy=cand.url, domain=domain)
+            _record_metric(domain, selector, "proxy_request", latency, True)
+            _log("proxy_ok", proxy=cand.url, domain=domain, selector=selector, latency=round(latency, 3), status=resp.status_code)
             return resp
         _breaker_open(f"px:{cand.url}", ttl=300)
-        _log("proxy_fail", proxy=cand.url)
+        _record_metric(domain, selector, "proxy_request", latency, False)
+        _log("proxy_fail", proxy=cand.url, domain=domain, selector=selector, latency=round(latency, 3))
 
-    # All candidates failed: open domain breaker briefly to avoid hammering.
-    _breaker_open(f"dom:{domain}", ttl=120)
+    # All candidates failed: open domain breaker with adaptive cooldown
+    cooldown = _adaptive_cooldown(domain)
+    _breaker_open(f"dom:{domain}", ttl=cooldown)
+    _log("domain_blocked", domain=domain, selector=selector, cooldown=cooldown, success_rate=round(get_domain_success_rate(domain, selector), 2))
     return None
 
 
 if __name__ == "__main__":  # manual smoke test
-    r = fetch("https://freerollpass.com/pt")
+    r = fetch("https://freerollpass.com/pt", selector="freerollpass")
     print("status:", getattr(r, "status_code", None))
+    # Print metrics
+    print("metrics:", get_domain_metrics("freerollpass.com", "freerollpass"))
