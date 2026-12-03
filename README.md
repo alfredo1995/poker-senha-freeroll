@@ -4,26 +4,6 @@ Agenda web para consultar freerolls e senhas públicas de **GGPoker, ACR, WPT Gl
 
 Desenvolvido por **Alfredo Gomes Pereira de Oliveira** — 📧 alfredogpdo@gmail.com — [WhatsApp: +55 (31) 97503-8835](https://wa.me/5531975038835)
 
----
-
-## 📋 Sumário
-
-- [🎯 O que o projeto faz](#-o-que-o-projeto-faz)
-- [🏗️ Arquitetura](#️-arquitetura)
-- [🧰 Stack & Tecnologias](#-stack--tecnologias)
-- [📂 Estrutura do repositório](#-estrutura-do-repositório)
-- [🗄️ Banco de dados (Supabase)](#️-banco-de-dados-supabase)
-- [🚀 Como rodar localmente](#-como-rodar-localmente)
-- [🔐 Variáveis de ambiente](#-variáveis-de-ambiente)
-- [💳 Formas de pagamento](#-formas-de-pagamento)
-- [🕷️ Fontes de freerolls implementadas](#️-fontes-de-freerolls-implementadas)
-- [⚙️ GitHub Actions & CI](#️-github-actions--ci)
-- [🚢 Deploy na Vercel](#-deploy-na-vercel)
-- [✅ Testes & validação](#-testes--validação)
-- [🤖 IA no projeto](#-ia-no-projeto)
-- [📄 Licença](#-licença)
-
----
 
 ## 🏗️ Arquitetura
 
@@ -35,8 +15,7 @@ GitHub Actions (cron: 20 min / 35 min)
 │  web/  (Next.js na Vercel)                              │
 │  ├── /api/tournaments   lista e publica torneios        │
 │  ├── /api/cron/scan     varredura + alertas Telegram    │
-│  ├── /api/donations     cobrança PIX via Asaas          │
-│  └── /api/webhooks/livepix webhook LivePix (legado)     │
+│  ├── /api/donations     cobrança PIX via Asaas          │  
 └─────────────────────────────────────────────────────────┘
         │               ▲              ▲
         ▼               │              │
