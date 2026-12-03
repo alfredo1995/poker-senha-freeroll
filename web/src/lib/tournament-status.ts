@@ -25,9 +25,12 @@ export function isNoPasswordRequired(
   tournament: { room?: string | null; name?: string | null },
 ): boolean {
   const room = (tournament.room ?? "").toLowerCase();
-  const name = (tournament.name ?? "").toLowerCase();
-  // CoinPoker "Level Up" freerolls are open — no password is ever required.
-  if (room === "coinpoker" && name.includes("level up")) return true;
+  // CoinPoker freerolls (incl. "Level Up") are open — no password is required.
+  if (room === "coinpoker") return true;
+  // JackPoker freerolls are open (no password).
+  if (room === "jackpoker") return true;
+  // partypoker "Round the Clock" / free ($0) freerolls are open.
+  if (room === "partypoker") return true;
   return false;
 }
 
@@ -150,7 +153,7 @@ export function getPasswordAvailabilityInfo(
     return { primary: "Senha dispon\u00edvel", detail: "" };
   }
 
-  // Open freerolls (e.g. CoinPoker Level Up) never require a password.
+// Open freerolls (CoinPoker, JackPoker, partypoker free) never require a password.
   if (isNoPasswordRequired(tournament)) {
     return { primary: "Freeroll aberto", detail: "" };
   }

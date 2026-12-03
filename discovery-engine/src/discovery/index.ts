@@ -246,6 +246,19 @@ const COMMUNITY_QUERIES = {
   ],
 };
 
+// Extra open sources to widen the graph (forums, aggregators, communities).
+const EXTRA_SOURCE_QUERIES: Array<{ query: string; language: string }> = [
+  { query: "freeroll password site:canadianpoker.com", language: "en" },
+  { query: "freeroll password site:pokerwired.com", language: "en" },
+  { query: "freeroll password site:cardschat.com", language: "en" },
+  { query: "freeroll password site:worldpokertour.com", language: "en" },
+  { query: "freeroll password site:worldpokerdeals.com", language: "en" },
+  { query: "freeroll password site:pokerdicas.com", language: "pt" },
+  { query: "senha freeroll site:pokerdicas.com", language: "pt" },
+  { query: "GGPoker freeroll password telegram channel", language: "en" },
+  { query: "freeroll password reddit GGPoker", language: "en" },
+];
+
 // Query evolution: bounded variants that test new terms/places/formats. The
 // cycle measures each query's success_rate and prioritizes winners, so only
 // variants that actually return sources keep running (saves free-tier budget).
@@ -319,6 +332,15 @@ export function generateDiscoveryQueries(): Array<{
     queries.push({
       query: variant.query,
       language: variant.language,
+      category: DiscoveryQueryCategory.Password,
+    });
+  }
+
+  // Add extra open-source queries (forums/aggregators/communities).
+  for (const source of EXTRA_SOURCE_QUERIES) {
+    queries.push({
+      query: source.query,
+      language: source.language,
       category: DiscoveryQueryCategory.Password,
     });
   }

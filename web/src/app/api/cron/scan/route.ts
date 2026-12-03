@@ -273,6 +273,18 @@ export async function GET(request: Request) {
       console.warn("Algumas fontes de freeroll falharam:", sourceFailures);
     }
 
+    // Observability: alert the channel when too many sources fail in one run.
+    if (sourceFailures.length >= 3) {
+      try {
+        await sendTelegramMessage(
+          `⚠️ ${sourceFailures.length} fontes de freeroll falharam nesta coleta.\n` +
+            sourceFailures.slice(0, 5).map((f) => `• ${f.source ?? "fonte"}`).join("\n"),
+        );
+      } catch (error) {
+        console.error("Falha ao enviar alerta de observabilidade:", error);
+      }
+    }
+
     // Daily donation request to the Telegram channel (once per day, best-effort).
     let donationRequested = false;
     try {

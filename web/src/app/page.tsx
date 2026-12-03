@@ -49,6 +49,7 @@ const roomLabels: Record<GridPokerRoom, string> = {
   YaPoker: "YaPoker",
   BetOnline: "BetOnline",
   TigerGaming: "Tiger Poker",
+  JackPoker: "JackPoker",
 };
 
 const roomBanners: Partial<Record<GridPokerRoom, string>> = {
@@ -720,7 +721,7 @@ useEffect(() => {
       <footer className="page-footer">
         Senhas e horários podem mudar. Confirme as informações diretamente na sala de poker.
         <span className="developer-credit">
-          Desenvolvido por <strong>Alfredo Gomes Pereira de Oliveira</strong>
+          Desenvolvido por <strong>Alfredo Gomes Pereira de Oliveira</strong> — 📧 alfredogpdo@gmail.com
           <a
             href="https://wa.me/5531975038835"
             target="_blank"
