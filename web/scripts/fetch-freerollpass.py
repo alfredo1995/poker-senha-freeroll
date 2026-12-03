@@ -6,6 +6,7 @@ import sys
 import urllib.error
 import urllib.request
 
+
 try:
     # curl_cffi impersonates a real Chrome TLS fingerprint, which bypasses
     # Cloudflare bot detection that plain curl/urllib cannot (HTTP 403).
@@ -14,6 +15,13 @@ try:
 except ImportError:
     cffi_requests = None
     print("curl_cffi not available; falling back to curl", file=sys.stderr)
+
+# Optional zero-cost proxy fallback (direct first, free proxies only on 403/429).
+sys.path.insert(0, os.path.dirname(__file__))
+try:
+    from proxy_pool import fetch as proxy_fetch
+except Exception:  # noqa: BLE001 - proxy_pool is optional
+    proxy_fetch = None
 
 
 PAGES = [
@@ -64,12 +72,12 @@ def _proxies():
 
 def fetch_page(url):
     proxies = _proxies()
-    # Preferred path: curl_cffi with Chrome impersonation (defeats Cloudflare).
-    if cffi_requests is not None:
+    # Preferred path: proxy_pool.fetch (direct first, free-proxy fallback on 403/429).
+    if proxy_fetch is not None:
         try:
-            response = cffi_requests.get(
-                url, impersonate="chrome", timeout=20, proxies=proxies
-            )
+            response = proxy_fetch(url, timeout=4)
+            if response is None:
+                return url, None, "direct and proxy fetch failed"
             if response.status_code != 200:
                 return url, None, f"HTTP {response.status_code}"
             html = response.text
@@ -77,7 +85,7 @@ def fetch_page(url):
                 return url, None, "site security verification blocked the request"
             return url, html, None
         except Exception as error:  # noqa: BLE001 - fall back to curl below
-            print(f"curl_cffi failed for {url}: {type(error).__name__}: {error}", file=sys.stderr)
+            print(f"proxy_pool failed for {url}: {type(error).__name__}: {error}", file=sys.stderr)
 
     try:
         command = ["curl", "--silent", "--show-error", "--location", "--max-time", "15", "--max-filesize", "800000", "--user-agent", USER_AGENT]
