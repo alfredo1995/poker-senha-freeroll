@@ -1,31 +1,22 @@
-FROM mcr.microsoft.com/dotnet/sdk:8.0-alpine AS build
-WORKDIR /src
+FROM node:22-alpine AS build
+WORKDIR /app/web
 
-COPY ["PokerFreerollAlert.sln", "./"]
-COPY ["src/PokerFreerollAlert.Worker/PokerFreerollAlert.Worker.csproj", "src/PokerFreerollAlert.Worker/"]
-RUN dotnet restore "src/PokerFreerollAlert.Worker/PokerFreerollAlert.Worker.csproj"
+COPY web/package.json web/package-lock.json ./
+RUN npm ci
 
-COPY . .
-RUN dotnet publish "src/PokerFreerollAlert.Worker/PokerFreerollAlert.Worker.csproj" \
-    -c Release \
-    -o /app/publish \
-    --no-restore
+COPY web/ ./
+RUN npm run build
 
-FROM mcr.microsoft.com/dotnet/runtime:8.0-alpine AS final
-WORKDIR /app
+FROM node:22-alpine AS final
+WORKDIR /app/web
 
-# Suporte a TimeZoneInfo (America/Sao_Paulo) e globalização no Alpine
-RUN apk add --no-cache tzdata icu-libs
+ENV NODE_ENV=production \
+    TZ=America/Sao_Paulo
 
-RUN addgroup -S poker && adduser -S poker -G poker \
-    && mkdir -p /app/data \
-    && chown -R poker:poker /app
+# proxy_pool.py / fetch scripts remain runnable inside the image.
+RUN apk add --no-cache python3 tzdata
 
-USER poker
-COPY --from=build /app/publish .
+COPY --from=build /app/web ./
 
-ENV DOTNET_EnableDiagnostics=0 \
-    DOTNET_GCHeapHardLimit=0x8000000
-
-VOLUME ["/app/data"]
-ENTRYPOINT ["dotnet", "PokerFreerollAlert.Worker.dll"]
+EXPOSE 3000
+ENTRYPOINT ["npm", "run", "start"]
