@@ -7,6 +7,7 @@ import {
   getPasswordAvailabilityInfo,
   getTournamentStatus,
   hasPasswordBeforeStart,
+  isNoPasswordRequired,
   isRegionRestricted,
   isTournamentActiveOrUpcoming,
 } from "@/lib/tournament-status";
@@ -146,6 +147,7 @@ export default async function RoomPage({ params }: Props) {
   const [error, setError] = useState("");
   const [lang, setLang] = useState<Lang>("pt");
   const [langOpen, setLangOpen] = useState(false);
+  const [passwordFilter, setPasswordFilter] = useState<"all" | "available" | "none">("all");
   const langRef = useRef<HTMLDivElement>(null);
   const t = (key: string) => translate(lang, key);
 
@@ -218,13 +220,25 @@ export default async function RoomPage({ params }: Props) {
         if (tournament.room !== room) return false;
         if (!hasPasswordBeforeStart(tournament)) return false;
         if (!isTournamentActiveOrUpcoming(tournament.startAt, now)) return false;
+        if (passwordFilter === "available") {
+          return Boolean(tournament.password?.trim()) || isNoPasswordRequired(tournament);
+        }
+        if (passwordFilter === "none") {
+          return !Boolean(tournament.password?.trim()) && isNoPasswordRequired(tournament);
+        }
         return true;
       }),
-    [now, tournaments, room],
+    [now, tournaments, room, passwordFilter],
   );
 
   const today = getBrazilDay(now);
 
+  const withPasswordCount = roomTournaments.filter(
+    (t) => Boolean(t.password?.trim()) || isNoPasswordRequired(t),
+  ).length;
+  const noPasswordCount = roomTournaments.filter(
+    (t) => !Boolean(t.password?.trim()) && isNoPasswordRequired(t),
+  ).length;
   const lateRegCount = roomTournaments.filter(
     (tournament) => getTournamentStatus(tournament.startAt, now).status === "late_registration",
   ).length;
@@ -363,6 +377,21 @@ export default async function RoomPage({ params }: Props) {
                 disabled
               >
                 {t("upcoming")} <span>{upcomingCount}</span>
+              </button>
+            </div>
+
+            <div className="status-filters password-filters" role="group" aria-label="Filtrar por senha">
+              <button
+                className={passwordFilter === "available" ? "status-filter active" : "status-filter"}
+                onClick={() => setPasswordFilter((prev) => (prev === "available" ? "all" : "available"))}
+              >
+                {t("withPassword")} <span>{withPasswordCount}</span>
+              </button>
+              <button
+                className={passwordFilter === "none" ? "status-filter active" : "status-filter"}
+                onClick={() => setPasswordFilter((prev) => (prev === "none" ? "all" : "none"))}
+              >
+                {t("noPassword")} <span>{noPasswordCount}</span>
               </button>
             </div>
           </div>

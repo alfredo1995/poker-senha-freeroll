@@ -31,7 +31,7 @@ type ApiResponse = {
 };
 
 type StatusFilter = "late_registration" | "today" | "upcoming" | undefined;
-type PasswordFilter = "all" | "available" | undefined;
+type PasswordFilter = "all" | "available" | "none" | undefined;
 
 // TigerGaming removed from the public grid.
 const GRID_ROOMS = POKER_ROOMS.filter((room) => room !== "TigerGaming");
@@ -156,7 +156,7 @@ export default function Home() {
   const [tournaments, setTournaments] = useState<FreerollTournament[]>([]);
   const [selectedRooms, setSelectedRooms] = useState<PokerRoom[]>([]);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("today");
-const [passwordFilter, setPasswordFilter] = useState<PasswordFilter>(undefined);
+  const [passwordFilter, setPasswordFilter] = useState<PasswordFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [favorites, setFavorites] = useState<string[]>([]);
@@ -409,6 +409,9 @@ useEffect(() => {
   const withPasswordCount = roomTournaments.filter(
     (t) => Boolean(t.password?.trim()) || isNoPasswordRequired(t),
   ).length;
+  const noPasswordCount = roomTournaments.filter(
+    (t) => !Boolean(t.password?.trim()) && isNoPasswordRequired(t),
+  ).length;
 
   const visibleTournaments = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -434,6 +437,9 @@ useEffect(() => {
       }
       if (passwordFilter === "available") {
         return Boolean(tournament.password?.trim()) || isNoPasswordRequired(tournament);
+      }
+      if (passwordFilter === "none") {
+        return !Boolean(tournament.password?.trim()) && isNoPasswordRequired(tournament);
       }
       return true;
     });
@@ -641,9 +647,15 @@ useEffect(() => {
             <div className="status-filters password-filters" role="group" aria-label="Filtrar por senha">
               <button
                 className={passwordFilter === "available" ? "status-filter active" : "status-filter"}
-                onClick={() => setPasswordFilter((prev) => (prev === "available" ? undefined : "available"))}
+                onClick={() => setPasswordFilter((prev) => (prev === "available" ? "all" : "available"))}
               >
                 {t("withPassword")} <span>{withPasswordCount}</span>
+              </button>
+              <button
+                className={passwordFilter === "none" ? "status-filter active" : "status-filter"}
+                onClick={() => setPasswordFilter((prev) => (prev === "none" ? "all" : "none"))}
+              >
+                {t("noPassword")} <span>{noPasswordCount}</span>
               </button>
             </div>
           </div>
