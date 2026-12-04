@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "chrome_devtools": {
+      "command": "npx",
+      "args": ["-y", "chrome-devtools-mcp@latest"]
+    },
+    "my-mcp-server-42092dfa": {
+      "url": "https://play.google.com/console/u/0/developers/4946455543425839492/app/4973883618256101453/app-dashboard",
+      "type": "http"
+    }
+  }
+}
