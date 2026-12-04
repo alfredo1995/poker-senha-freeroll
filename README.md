@@ -1,6 +1,6 @@
 ﻿# ♠️ Senha Freeroll Poker
 
-Agenda web para consultar freerolls e senhas públicas de **GGPoker, ACR, WPT Global, PokerStars, 888poker, PartyPoker, ChampionPoker, KKPoker, PokerKing, Ignition, YaPoker, Natural8, PokerBros, PokerBaazi, Spartan Poker e PokerStellar**, com alertas no Telegram ~10 min antes do início.
+Agenda Web para consultar freerolls e senhas públicas combinando crawlers e discovery engine no GitHub Actions, banco no Supabase, alertas no Telegram e interface/API na Vercel.
 
 Desenvolvido por **Alfredo Gomes Pereira de Oliveira** — 📧 alfredogpdo@gmail.com — [WhatsApp: +55 (31) 97503-8835](https://wa.me/5531975038835)
 
