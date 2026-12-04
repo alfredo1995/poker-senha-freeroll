@@ -576,6 +576,12 @@ const sources: ScraperSource[] = [
     rooms: ["WPT"],
     format: "labeled-posts",
   },
+  {
+    name: "Poker Global - Freerolls",
+    url: "https://pokerglobal.info/freerolls/passwords-for-freerolls",
+    rooms: ["GGPoker", "ACR", "WPT", "PokerStars", "888poker", "PartyPoker"],
+    format: "labeled-posts",
+  },
   // Recurring ACR Poker freerolls with known passwords
   {
     name: "ACR Poker - BLASNAIR WEEKLY $200 GTD",
@@ -629,6 +635,30 @@ const sources: ScraperSource[] = [
     name: "GGPoker - Telegram Community Freeroll",
     url: "https://t.me/ggpoker_freerolls",
     rooms: ["GGPoker"],
+    format: "labeled-posts",
+  },
+  {
+    name: "ACR Poker - Telegram Freeroll",
+    url: "https://t.me/ACRPoker_Freerolls",
+    rooms: ["ACR"],
+    format: "labeled-posts",
+  },
+  {
+    name: "GGPoker - Telegram Freeroll",
+    url: "https://t.me/GGpoker_Freerolls",
+    rooms: ["GGPoker"],
+    format: "labeled-posts",
+  },
+  {
+    name: "Freeroll - Telegram",
+    url: "https://t.me/freeroll",
+    rooms: [],
+    format: "labeled-posts",
+  },
+  {
+    name: "Poker Freeroll Passwords - Telegram",
+    url: "https://t.me/Poker_Freeroll_Passwords",
+    rooms: [],
     format: "labeled-posts",
   },
   {
@@ -738,6 +768,13 @@ const sources: ScraperSource[] = [
   {
     name: "RakeTheRake Freerolls",
     url: "https://www.raketherake.com/poker/freerolls/",
+    rooms: ["GGPoker", "ACR", "PokerStars", "888poker", "PartyPoker"],
+    format: "raketherake",
+    allowNoPassword: true,
+  },
+  {
+    name: "RakeTheRake (PT) Freerolls",
+    url: "https://www.raketherake.com/pt/poker/freerolls",
     rooms: ["GGPoker", "ACR", "PokerStars", "888poker", "PartyPoker"],
     format: "raketherake",
     allowNoPassword: true,
