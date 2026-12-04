@@ -1,8 +1,8 @@
 ﻿# ♠️ Senha Freeroll Poker
 
-Agenda web para consultar freerolls e senhas públicas de **GGPoker, ACR, WPT Global, PokerStars, 888poker, PartyPoker, ChampionPoker, KKPoker, PokerKing, Ignition, YaPoker, Natural8, PokerBros, PokerBaazi, Spartan Poker e PokerStellar**, com alertas no Telegram ~10 min antes do início.
+Agenda Web para consultar freerolls e senhas públicas combinando crawlers e discovery engine no GitHub Actions, banco no Supabase, alertas no Telegram e interface/API na Vercel.
 
-Desenvolvido por **Alfredo Gomes Pereira de Oliveira** — 📧 alfredogpdo@gmail.com — [WhatsApp: +55 (31) 97503-8835](https://wa.me/5531975038835)
+Desenvolvido por **Alfredo Gomes Pereira de Oliveira** — 📧 alfredogpdo@gmail.com — 📞 [+55 (31) 97503-8835](https://wa.me/5531975038835)
 
 
 ## 🏗️ Arquitetura
@@ -214,12 +214,9 @@ npm run dev                  # orquestrador com workers (precisa de Redis)
 
 O Discovery Engine precisa de **Redis** (BullMQ) e, opcionalmente, do **crawler Python + Playwright** para páginas dinâmicas.
 
-### 3. Docker (worker .NET legado)
-```bash
-docker compose up -d
 ```
 
-### 4. Testes e validação (web)
+### 3. Testes e validação (web)
 ```bash
 cd web
 npm test             # vitest
@@ -338,8 +335,6 @@ Todas as cobranças de doação (PIX) são geradas pela Asaas através da rota `
   - `pixCopiaECola` — código PIX para cópia e colagem
   - `qrcodeBase64` — QR Code da cobrança
   - `value` — valor da doação
-
-Valores disponíveis: `R$ 5, 10, 20, 50, 100`.
 
 Variáveis necessárias:
 - `ASAAS_ACCESS_TOKEN` — Token de acesso da Asaas
