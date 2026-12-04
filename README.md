@@ -214,12 +214,9 @@ npm run dev                  # orquestrador com workers (precisa de Redis)
 
 O Discovery Engine precisa de **Redis** (BullMQ) e, opcionalmente, do **crawler Python + Playwright** para páginas dinâmicas.
 
-### 3. Docker (worker .NET legado)
-```bash
-docker compose up -d
 ```
 
-### 4. Testes e validação (web)
+### 3. Testes e validação (web)
 ```bash
 cd web
 npm test             # vitest
@@ -338,8 +335,6 @@ Todas as cobranças de doação (PIX) são geradas pela Asaas através da rota `
   - `pixCopiaECola` — código PIX para cópia e colagem
   - `qrcodeBase64` — QR Code da cobrança
   - `value` — valor da doação
-
-Valores disponíveis: `R$ 5, 10, 20, 50, 100`.
 
 Variáveis necessárias:
 - `ASAAS_ACCESS_TOKEN` — Token de acesso da Asaas
