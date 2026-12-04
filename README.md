@@ -2,7 +2,7 @@
 
 Agenda Web para consultar freerolls e senhas públicas combinando crawlers e discovery engine no GitHub Actions, banco no Supabase, alertas no Telegram e interface/API na Vercel.
 
-Desenvolvido por **Alfredo Gomes Pereira de Oliveira** — 📧 alfredogpdo@gmail.com — [+55 (31) 97503-8835](https://wa.me/5531975038835)
+Desenvolvido por **Alfredo Gomes Pereira de Oliveira** — 📧 alfredogpdo@gmail.com — [📞 +55 (31) 97503-8835](https://wa.me/5531975038835)
 
 
 ## 🏗️ Arquitetura
