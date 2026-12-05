@@ -53,12 +53,7 @@ Brave Search → Crawler → LLM → BullMQ ─┘
 - **Supabase PostgreSQL** — tabelas `tournaments` e `alert_deliveries`, com row-level security e índice por `start_at`.
 - Schema: `web/supabase/schema.sql`
 - Migrações: `20261129_add_betonline_tigergaming.sql`, `20261129_add_extra_poker_rooms.sql`, `20261129_add_ignition_yapoker.sql`
-
-### Coleta & Alertas
 - `web/src/lib/scraper.ts` — 30+ fontes públicas de freeroll
-- `web/src/lib/tournament-status.ts` — lógica de status (upcoming / starting_soon / late_registration) e janelas de alerta
-- `web/src/lib/telegram.ts` — envio de alertas via Telegram Bot API com banners por sala
-- `web/src/lib/asaas.ts` — cliente da Asaas para cobranças PIX
 
 ### Descoberta autônoma (`discovery-engine/`)
 | Tecnologia | Uso |
