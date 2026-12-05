@@ -273,22 +273,8 @@ Estamos trabalhando com IAs para manter o projeto com custo otimizado:
 1. **Kilo Code e Cline→ Ollama local** (qwen3.5:9b via `kilo.json`) — tarefas cotidianas, custo zero, RX 580 (8 GB VRAM).
 2. **Pipeline pago** (reserva para tarefas pesadas): GitHub e Codex → — depuração complexa, contextos longos e refatorações.
 
-Configuração local em `kilo.json` apontando para `http://localhost:11434/v1`.
+Configuração em `kilo.json` apontando para `http://localhost:11434/v1` e MCP conectado via protocolo DevTools p/ controle Google Chorme.
 
-## 🎛️ Chrome DevTools MCP
-
-**Chrome DevTools MCP** (Model Control Protocol) permite que o agente de IA do Kilo Code controle e inspecione o Google Chrome diretamente para:
-
-- Navegar para páginas web
-- Clicar em elementos e interagir com interfaces
-- Testar interfaces do usuário (UI) dinamicamente
-- Ler erros do console em tempo real
-- Inspecionar requisições de rede (network requests)
-- Coletar logs e insights do navegador
-
-Essa integração estende as capacidades de automação do projeto, permitindo que o agente realize testes de interface, validações visuais e exploração de páginas que exigem interação complexa, complementando os crawlers existentes baseados em Python + `curl_cffi` e Playwright.
-
-Configuração: O MCP se conecta ao Chrome via protocolo DevTools, podendo ser configurado através das variáveis de ambiente do `kilo.json` ou flags de inicialização do agente.
 
 ## 🕷️ Fontes de freerolls implementadas
 
