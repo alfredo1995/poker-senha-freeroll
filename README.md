@@ -53,12 +53,9 @@ Brave Search → Crawler → LLM → BullMQ ─┘
 - **Supabase PostgreSQL** — tabelas `tournaments` e `alert_deliveries`, com row-level security e índice por `start_at`.
 - Schema: `web/supabase/schema.sql`
 - Migrações: `20261129_add_betonline_tigergaming.sql`, `20261129_add_extra_poker_rooms.sql`, `20261129_add_ignition_yapoker.sql`
-
-### Coleta & Alertas
 - `web/src/lib/scraper.ts` — 30+ fontes públicas de freeroll
-- `web/src/lib/tournament-status.ts` — lógica de status (upcoming / starting_soon / late_registration) e janelas de alerta
-- `web/src/lib/telegram.ts` — envio de alertas via Telegram Bot API com banners por sala
-- `web/src/lib/asaas.ts` — cliente da Asaas para cobranças PIX
+- Salas suportadas: `GGPoker`, `ACR`, `WPT`, `PokerStars`, `888poker`, `PartyPoker`, `CoinPoker`, `RedStar`, `PPPoker`, `Suprema`, `7K Poker`, `ChampionPoker`, `KKPoker`, `PokerKing`, `Ignition`, `YaPoker`, `BetOnline`, `TigerGaming`.
+
 
 ### Descoberta autônoma (`discovery-engine/`)
 | Tecnologia | Uso |
@@ -165,31 +162,6 @@ poker-senha-freeroll/
 
 ---
 
-## 🗄️ Banco de dados (Supabase)
-
-Tabela `tournaments` — armazena os torneios de freeroll coletados:
-
-| Campo | Tipo | Descrição |
-|---|---|---|
-| `id` | text PK | Identificador (SHA-256 truncado por fingerprint) |
-| `room` | text | Sala de poker (check constraint) |
-| `name` | text | Nome do torneio |
-| `start_at` | timestamptz | Início do torneio |
-| `guaranteed_usd` | numeric | Premiação garantida em USD |
-| `password` | text | Senha do torneio |
-| `password_status` | text | `available` \| `pending` \| `none` \| `unknown` |
-| `password_available_at` | timestamptz | Quando a senha será liberada |
-| `source_name` | text | Nome da fonte |
-| `source_url` | text | URL da fonte |
-| `updated_at` | timestamptz | Última atualização |
-
-Tabela `alert_deliveries` — controle de envios de alerta Telegram por torneio e lead time, evitando duplicados (unique constraint em `tournament_id + lead_minutes`).
-
-Salas suportadas: `GGPoker`, `ACR`, `WPT`, `PokerStars`, `888poker`, `PartyPoker`, `CoinPoker`, `RedStar`, `PPPoker`, `Suprema`, `7K Poker`, `ChampionPoker`, `KKPoker`, `PokerKing`, `Ignition`, `YaPoker`, `BetOnline`, `TigerGaming`.
-
-> Sem Supabase configurado, a agenda consulta as fontes diretamente (dados temporários, sem persistência).
-
----
 
 ## 🚀 Como rodar localmente
 
@@ -278,22 +250,8 @@ Estamos trabalhando com IAs para manter o projeto com custo otimizado:
 1. **Kilo Code e Cline→ Ollama local** (qwen3.5:9b via `kilo.json`) — tarefas cotidianas, custo zero, RX 580 (8 GB VRAM).
 2. **Pipeline pago** (reserva para tarefas pesadas): GitHub e Codex → — depuração complexa, contextos longos e refatorações.
 
-Configuração local em `kilo.json` apontando para `http://localhost:11434/v1`.
+Configurar `kilo.json` apontando para `http://localhost:11434/v1` e MCP conectado via DevTools controla Chorme.
 
-## 🎛️ Chrome DevTools MCP
-
-**Chrome DevTools MCP** (Model Control Protocol) permite que o agente de IA do Kilo Code controle e inspecione o Google Chrome diretamente para:
-
-- Navegar para páginas web
-- Clicar em elementos e interagir com interfaces
-- Testar interfaces do usuário (UI) dinamicamente
-- Ler erros do console em tempo real
-- Inspecionar requisições de rede (network requests)
-- Coletar logs e insights do navegador
-
-Essa integração estende as capacidades de automação do projeto, permitindo que o agente realize testes de interface, validações visuais e exploração de páginas que exigem interação complexa, complementando os crawlers existentes baseados em Python + `curl_cffi` e Playwright.
-
-Configuração: O MCP se conecta ao Chrome via protocolo DevTools, podendo ser configurado através das variáveis de ambiente do `kilo.json` ou flags de inicialização do agente.
 
 ## 🕷️ Fontes de freerolls implementadas
 
