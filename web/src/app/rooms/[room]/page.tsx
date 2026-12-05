@@ -387,12 +387,6 @@ export default async function RoomPage({ params }: Props) {
               >
                 {t("withPassword")} <span>{withPasswordCount}</span>
               </button>
-              <button
-                className={passwordFilter === "none" ? "status-filter active" : "status-filter"}
-                onClick={() => setPasswordFilter((prev) => (prev === "none" ? "all" : "none"))}
-              >
-                {t("noPassword")} <span>{noPasswordCount}</span>
-              </button>
             </div>
           </div>
         </div>
