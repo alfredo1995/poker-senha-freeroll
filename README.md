@@ -294,26 +294,13 @@ cd web && npm install
 cd discovery-engine && npm install
 ```
 
-## 💳 Formas de pagamento
-
-O sistema atualmente suporta **uma única gateway de pagamento**:
-
-### Asaas Payment Gateway — **Ativo**
+## 💳 Formas de pagamento com **Asaas Payment Gateway**
 
 Todas as cobranças de doação (PIX) são geradas pela Asaas através da rota `/api/donations`, que utiliza o cliente em `web/src/lib/asaas.ts`.
 
-- Funcionamento: cobranças PIX com vencimento em 1 dia (horário de Brasília).
-- O endpoint `/api/donations` retorna:
-  - `chargeId` — ID da cobrança na Asaas
-  - `pixCopiaECola` — código PIX para cópia e colagem
-  - `qrcodeBase64` — QR Code da cobrança
-  - `value` — valor da doação
-
-Variáveis necessárias:
+Variáveis necessárias para o funcionamento de cobranças PIX com vencimento em 1 dia.:
 - `ASAAS_ACCESS_TOKEN` — Token de acesso da Asaas
 - `ASAAS_API_URL` — URL da API Asaas (padrão: `https://api.asaas.com/v3`)
-
-> **Observação:** As integrações antigas com EFI/Gerencianet (`web/src/lib/efi.ts`), LivePix (`web/src/lib/livepix.ts`) e PagBank (`web/src/lib/pagbank.ts`) são **legadas** e não são mais usadas pelo fluxo de doações. Apenas Asaas está ativo.
 
 ---
 
@@ -353,14 +340,7 @@ npm install
 npm test             # vitest
 npm run typecheck    # tsc --noEmit
 npm run build        # build de produção
-```
 
-Testes existentes:
 - `web/src/lib/scraper.test.ts` — validação dos parsers de fontes
-- `web/src/lib/tournament-status.test.ts` — validação de status e janelas de alerta
 
----
 
-## 📄 Licença
-
-See the [LICENSE](LICENSE) file for full license information.
