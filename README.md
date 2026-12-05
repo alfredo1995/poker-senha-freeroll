@@ -273,7 +273,7 @@ Estamos trabalhando com IAs para manter o projeto com custo otimizado:
 1. **Kilo Code e Cline→ Ollama local** (qwen3.5:9b via `kilo.json`) — tarefas cotidianas, custo zero, RX 580 (8 GB VRAM).
 2. **Pipeline pago** (reserva para tarefas pesadas): GitHub e Codex → — depuração complexa, contextos longos e refatorações.
 
-Configurar `kilo.json` apontando para `http://localhost:11434/v1` e MCP conectado via protocolo DevTools p/ controle Chorme.
+Configurar `kilo.json` apontando para `http://localhost:11434/v1` e MCP conectado via DevTools controla Chorme.
 
 
 ## 🕷️ Fontes de freerolls implementadas
