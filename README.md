@@ -340,7 +340,3 @@ npm install
 npm test             # vitest
 npm run typecheck    # tsc --noEmit
 npm run build        # build de produção
-
-- `web/src/lib/scraper.test.ts` — validação dos parsers de fontes
-
-
