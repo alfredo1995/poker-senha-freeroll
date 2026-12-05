@@ -5,6 +5,7 @@ import {
   LATE_REG_WINDOW_MS,
 } from "./tournament-status";
 import type { PasswordStatus, PokerRoom } from "./types";
+import { POKER_ROOMS } from "./types";
 
 // --- Validation & Normalization Utilities ---
 
@@ -273,7 +274,10 @@ type ScraperSource = {
     | "mundopoker"
     | "coinpoker-promotions"
     | "playfreerolls-coinpoker"
-    | "findpokertournaments-coinpoker";
+    | "findpokertournaments-coinpoker"
+    | "telegram-preview"
+    | "cardschat-pt"
+    | "cardschat-freerolls";
   allowNoPassword?: boolean;
 };
 
@@ -285,6 +289,7 @@ export type ScrapedTournament = {
   name: string;
   start_at: string;
   guaranteed_usd: number | null;
+  buy_in_usd: number | null;
   password: string | null;
   password_status: PasswordStatus;
   password_available_at: string | null;
@@ -661,6 +666,26 @@ const sources: ScraperSource[] = [
     rooms: [],
     format: "labeled-posts",
   },
+  // New: public Telegram channels ingested via the web preview (t.me/s/...).
+  // Free-form message text is parsed deterministically (with an optional LLM fallback).
+  {
+    name: "GGPokerEdge - Telegram",
+    url: "https://t.me/s/GGPokerEdge",
+    rooms: ["GGPoker"],
+    format: "telegram-preview",
+  },
+  {
+    name: "Poker Freeroll Passwords - Telegram (preview)",
+    url: "https://t.me/s/Poker_Freeroll_Passwords",
+    rooms: [],
+    format: "telegram-preview",
+  },
+  {
+    name: "Freeroll - Telegram (preview)",
+    url: "https://t.me/s/freeroll",
+    rooms: [],
+    format: "telegram-preview",
+  },
   {
     name: "GGPoker - Reddit Community Freeroll",
     url: "https://www.reddit.com/r/GGPoker/freerolls",
@@ -672,6 +697,21 @@ const sources: ScraperSource[] = [
     url: "https://www.cardschat.com/freerolls/ggpoker/",
     rooms: ["GGPoker"],
     format: "labeled-posts",
+  },
+  // CardChat Portuguese portals
+  {
+    name: "CardChat PT",
+    url: "https://www.cardschat.com/pt/",
+    rooms: ["GGPoker", "ACR", "WPT", "PokerStars", "888poker", "PartyPoker"],
+    format: "cardschat-pt",
+    allowNoPassword: true,
+  },
+  {
+    name: "CardChat Freerolls",
+    url: "https://www.cardschat.com/poker/cardschat-freerolls/",
+    rooms: ["GGPoker", "ACR", "WPT", "PokerStars", "888poker", "PartyPoker"],
+    format: "cardschat-freerolls",
+    allowNoPassword: true,
   },
   {
     name: "GGPoker - PokerDicas 6-Max Hyper Freeroll",
@@ -734,6 +774,13 @@ const sources: ScraperSource[] = [
     name: "Freeroll.today PokerKing",
     url: "https://freeroll.today/pokerking-freeroll-passwords/",
     rooms: ["PokerKing"],
+    format: "freeroll-today",
+    allowNoPassword: true,
+  },
+  {
+    name: "Freeroll.today 888poker",
+    url: "https://freeroll.today/888poker-freeroll-passwords/",
+    rooms: ["888poker"],
     format: "freeroll-today",
     allowNoPassword: true,
   },
@@ -842,6 +889,24 @@ const roomAliases: Record<string, PokerRoom> = {
   "tiger poker": "TigerGaming",
 };
 
+// Abreviações de fuso horário → IANA zone, para converter horários
+// publicados em outros fusos (ex.: KYIV, MSK) para BRT antes de gerar start_at.
+const timeZoneAliases: Record<string, string> = {
+  kyiv: "Europe/Kyiv",
+  kiev: "Europe/Kyiv",
+  msk: "Europe/Moscow",
+  cet: "Europe/Paris",
+  cest: "Europe/Paris",
+  brt: "America/Sao_Paulo",
+  brst: "America/Sao_Paulo",
+  gmt: "Etc/GMT",
+  utc: "Etc/UTC",
+  est: "America/New_York",
+  edt: "America/New_York",
+  pst: "America/Los_Angeles",
+  pdt: "America/Los_Angeles",
+};
+
 const passwordStatusRank: Record<PasswordStatus, number> = {
   unknown: 0,
   none: 1,
@@ -883,6 +948,7 @@ function makeTournament(
   passwordText: string | undefined,
   now: Date,
   startAtOverride?: Date,
+  buyInUsd: number | null = null,
 ): ScrapedTournament | undefined {
   const startAt = startAtOverride ?? parseStartAt(dateText, timeText, now);
   const rawName = name.trim().replace(/\s+/g, " ");
@@ -925,6 +991,12 @@ function makeTournament(
     entryType = "password";
   }
 
+  // PartyPoker: free or €0.01 buy-in tournaments are open freerolls (no password).
+  if (room === "PartyPoker" && (buyInUsd === 0 || buyInUsd === 0.01)) {
+    status = "none";
+    entryType = "none";
+  }
+
   const passwordProvidedLater =
     /available|dispon[ií]vel|will be available/i.test(passwordText ?? "") &&
     ["freerollpass", "freerollsdb", "freeroll-today"].includes(source.format);
@@ -963,6 +1035,7 @@ function makeTournament(
     name: cleanName,
     start_at: startAt.toISOString(),
     guaranteed_usd: prize,
+    buy_in_usd: buyInUsd,
     password,
     password_status: status,
     password_available_at: passwordAvailableAt,
@@ -2394,11 +2467,447 @@ function parseFreerollPassRoom(
   return parseFreerollPass(html, source, now);
 }
 
-export function parseSourceHtml(
+// --- Free-form text parser (Telegram / unstructured pages) ---
+
+interface FreeformParts {
+  room: PokerRoom | null;
+  name: string;
+  password: string | null;
+  prize: string | undefined;
+  buyInUsd: number | null;
+  startAt: Date | undefined;
+}
+
+function extractClock(text: string): { hour: number; minute: number } | undefined {
+  const m = text.match(/\b(\d{1,2})[:h](\d{2})\b/i);
+  if (!m) return undefined;
+  const hour = Number(m[1]);
+  const minute = Number(m[2]);
+  if (hour > 23 || minute > 59) return undefined;
+  return { hour, minute };
+}
+
+function extractPasswordFromFreeform(text: string): string | null {
+  const falseValues = new Set([
+    "senha", "password", "pass", "código", "code",
+    "sem", "not", "required", "freeroll", "aberto", "open",
+    "nenhuma", "não há", "nao ha", "sem password", "no password",
+    "sem senha", "a definir", "aguardando", "coming soon",
+  ]);
+  const isFalseValue = (raw: string): boolean =>
+    falseValues.has(raw.trim().toLowerCase());
+
+  const patterns = [
+    // Emoji key format: "🔑 : senha" or "🔑senha"
+    /🔑\s*[:–-]?\s*([A-Za-z0-9]{4,20})\b/gi,
+    // Label + colon: "Senha: X", "Password: X", etc.
+    /(?:senha|password|pass|código|code|senha do torneio)\s*[:–-]\s*([A-Za-z0-9]{4,20})\b/gi,
+    // Label + space: "Senha X", "Password X"
+    /(?:senha|password|pass)\s+([A-Za-z0-9]{4,20})\b/gi,
+    // Quoted: "X"
+    /["']([A-Za-z0-9]{6,20})["']/g,
+  ];
+  for (const pattern of patterns) {
+    for (const m of text.matchAll(pattern)) {
+      const raw = m[1] ?? m[0];
+      if (isFalseValue(raw)) continue;
+      const pwd = validatePassword(raw);
+      if (pwd) return pwd;
+    }
+  }
+  return null;
+}
+
+function extractPrizeFromFreeform(text: string): string | undefined {
+  const m =
+    text.match(
+      /(?:prize|premio|premiação|gtd|garantido)\s*[:–-]?\s*(?:R?\s*\$|€|£)?\s*(\d+(?:[.,]\d{3})*(?:\.\d{1,2})?)/i,
+    ) ??
+    text.match(/(?:R?\s*\$|€|£)\s*(\d+(?:[.,]\d{3})*(?:\.\d{1,2})?)/);
+  if (!m) return undefined;
+  const value = parseMoney(m[0]);
+  return value == null ? undefined : `$${value}`;
+}
+
+function detectBuyIn(text: string): number | null {
+  const m =
+    text.match(
+      /(?:buy.?in|buy-in|entrada)\s*[:–-]?\s*(?:R?\s*\$|€|£)?\s*(\d+(?:[.,]\d{1,2})?)/i,
+    ) ??
+    text.match(/(?:R?\s*\$|€|£)\s*0[.,]01\b/);
+  if (!m) return null;
+  const value = parseMoney(m[0]);
+  return value == null ? null : value;
+}
+
+function extractRoomFromFreeform(text: string, allowedRooms: readonly PokerRoom[]): PokerRoom | null {
+  const normalized = text.toLowerCase();
+  for (const [alias, room] of Object.entries(roomAliases)) {
+    if (!allowedRooms.includes(room)) continue;
+    // Match room alias as a word to avoid partial false positives (e.g. "gg" inside words).
+    const regex = new RegExp(`(^|[^a-z0-9])${escapeRegExp(alias)}([^a-z0-9]|$)`, "i");
+    if (regex.test(normalized)) return room;
+  }
+  return null;
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function stripFreeformSegments(
+  text: string,
+  parts: { room: PokerRoom | null; password: string | null; prize: string | undefined },
+): string {
+  let result = text;
+  // Remove room names
+  if (parts.room) {
+    const aliases = Object.entries(roomAliases)
+      .filter(([, r]) => r === parts.room)
+      .map(([a]) => a);
+    for (const alias of aliases) {
+      result = result.replace(new RegExp(`\\b${escapeRegExp(alias)}\\b`, "gi"), " ");
+    }
+  }
+  // Remove password segments
+  result = result.replace(/(?:senha|password|pass|código|code|senha do torneio)\s*[:–-]\s*[A-Za-z0-9]{4,20}\b/gi, " ");
+  result = result.replace(/(?:senha|password|pass)\s+[A-Za-z0-9]{4,20}\b/gi, " ");
+  result = result.replace(/["'][A-Za-z0-9]{6,20}["']/g, " ");
+  // Remove prize segments
+  result = result.replace(/(?:prize|premio|premiação|gtd|garantido)\s*[:–-]?\s*(?:R?\s*\$|€|£)?\s*\d+(?:[.,]\d{3})*(?:\.\d{1,2})?/gi, " ");
+  result = result.replace(/(?:R?\s*\$|€|£)\s*\d+(?:[.,]\d{3})*(?:\.\d{1,2})?/g, " ");
+  // Remove time segments
+  result = result.replace(/\b\d{1,2}[:h]\d{2}\b/gi, " ");
+  // Remove date keywords
+  result = result.replace(/\b(hoje|amanhã|amanha|today|tomorrow|esta noite|tonight)\b/gi, " ");
+  result = result.replace(/\b\d{1,2}[./]\d{1,2}(?:[./]\d{4})?\b/g, " ");
+  result = result.replace(/\b(segunda|terça|terca|quarta|quinta|sexta|sábado|sabado|domingo)s?\b/gi, " ");
+  // Remove timezone tokens
+  result = result.replace(/\b(BRT|BRST|UTC|GMT|EST|EDT|PST|PDT|CET|CEST|MSK)\b/gi, " ");
+  // Collapse whitespace and punctuation leftovers
+  result = result.replace(/[:–|•,;-]+/g, " ");
+  return result
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 90);
+}
+
+function parseFreeformDate(text: string, now: Date): Date | undefined {
+  const clock = extractClock(text);
+  if (!clock) return undefined;
+
+  const lower = text.toLowerCase();
+  const br = brazilParts(now);
+  let year = Number(br.year);
+  let month = Number(br.month);
+  let day = Number(br.day);
+
+  // Detectar fuso horário anunciado no texto (ex.: "20:00 KYIV") para
+  // converter o horário local desse fuso para BRT antes de gerar start_at.
+  const tzMatch = text.match(
+    /\b(kyiv|kiev|msk|cet|cest|brt|brst|gmt|utc|est|edt|pst|pdt)\b/i,
+  );
+  const timeZone = tzMatch
+    ? timeZoneAliases[tzMatch[1].toLowerCase()]
+    : "America/Sao_Paulo";
+
+  // Converter horário local do fuso detectado para instante UTC.
+  const toUtc = (
+    y: number,
+    m: number,
+    d: number,
+    h: number,
+    mi: number,
+  ): Date => zonedLocalToUtc(timeZone, y, m, d, h, mi);
+
+  // Absolute date: 27/11 or 27/11/2026
+  const abs = text.match(/\b(\d{1,2})[./](\d{1,2})(?:[./](\d{4}))?\b/);
+  if (abs) {
+    day = Number(abs[1]);
+    month = Number(abs[2]);
+    year = abs[3] ? Number(abs[3]) : year;
+    return toUtc(year, month, day, clock.hour, clock.minute);
+  } else if (/(amanhã|amanha|tomorrow)\b/.test(lower)) {
+    day += 1;
+    return toUtc(year, month, day, clock.hour, clock.minute);
+  } else if (/(segunda|monday)\b/.test(lower)) {
+    const target = 1;
+    let days = (target - new Date(Date.UTC(year, month - 1, day)).getUTCDay() + 7) % 7 || 7;
+    day += days;
+    return toUtc(year, month, day, clock.hour, clock.minute);
+  } else if (/(terça|terca|tuesday)\b/.test(lower)) {
+    const target = 2;
+    let days = (target - new Date(Date.UTC(year, month - 1, day)).getUTCDay() + 7) % 7 || 7;
+    day += days;
+    return toUtc(year, month, day, clock.hour, clock.minute);
+  } else if (/(quarta|wednesday)\b/.test(lower)) {
+    const target = 3;
+    let days = (target - new Date(Date.UTC(year, month - 1, day)).getUTCDay() + 7) % 7 || 7;
+    day += days;
+    return toUtc(year, month, day, clock.hour, clock.minute);
+  } else if (/(quinta|thursday)\b/.test(lower)) {
+    const target = 4;
+    let days = (target - new Date(Date.UTC(year, month - 1, day)).getUTCDay() + 7) % 7 || 7;
+    day += days;
+    return toUtc(year, month, day, clock.hour, clock.minute);
+  } else if (/(sexta|friday)\b/.test(lower)) {
+    const target = 5;
+    let days = (target - new Date(Date.UTC(year, month - 1, day)).getUTCDay() + 7) % 7 || 7;
+    day += days;
+    return toUtc(year, month, day, clock.hour, clock.minute);
+  } else if (/(sábado|sabado|saturday)\b/.test(lower)) {
+    const target = 6;
+    let days = (target - new Date(Date.UTC(year, month - 1, day)).getUTCDay() + 7) % 7 || 7;
+    day += days;
+    return toUtc(year, month, day, clock.hour, clock.minute);
+  } else if (/(domingo|sunday)\b/.test(lower)) {
+    const target = 0;
+    let days = (target - new Date(Date.UTC(year, month - 1, day)).getUTCDay() + 7) % 7 || 7;
+    day += days;
+    return toUtc(year, month, day, clock.hour, clock.minute);
+  } else {
+    // Default to today; if the clock time already passed, move to tomorrow.
+    const candidate = toUtc(year, month, day, clock.hour, clock.minute);
+    if (candidate.getTime() < now.getTime()) {
+      day += 1;
+    }
+    return toUtc(year, month, day, clock.hour, clock.minute);
+  }
+}
+
+function parseFreeformFreerollText(
+  text: string,
+  now: Date,
+  allowedRooms: readonly PokerRoom[],
+): FreeformParts {
+  const room = extractRoomFromFreeform(text, allowedRooms);
+  const password = extractPasswordFromFreeform(text);
+  const prize = extractPrizeFromFreeform(text);
+  const buyInUsd = detectBuyIn(text);
+  const startAt = parseFreeformDate(text, now);
+  const name = stripFreeformSegments(text, { room, password, prize }) || "Freeroll";
+  return { room, name, password, prize, buyInUsd, startAt };
+}
+
+// Optional LLM fallback for free-form Telegram messages. Only used when
+// LLM_API_KEY is configured; otherwise the deterministic parser above is used.
+async function extractFreerollWithLLM(
+  text: string,
+  now: Date,
+): Promise<FreeformParts | null> {
+  const apiKey = process.env.LLM_API_KEY;
+  if (!apiKey) return null;
+  const baseUrl = (process.env.LLM_BASE_URL ?? "https://api.openai.com/v1").replace(/\/$/, "");
+  const model = process.env.LLM_MODEL ?? "gpt-4o-mini";
+
+  const prompt = [
+    "Extract the poker freeroll from this free-form message as JSON only.",
+    `Fields: room (poker room name), tournament_name, password, prize, date (YYYY-MM-DD), time (HH:MM), buy_in. Current date (BRT): ${now.toISOString()}.`,
+    "If a field is not present, use null. Do not invent passwords.",
+    `Message: ${text.slice(0, 3000)}`,
+  ].join("\n");
+
+  try {
+    const response = await fetch(`${baseUrl}/chat/completions`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model,
+        temperature: 0.1,
+        max_tokens: 400,
+        messages: [{ role: "user", content: prompt }],
+      }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!response.ok) return null;
+    const body = await response.json();
+    const content = body?.choices?.[0]?.message?.content;
+    if (!content) return null;
+    const repaired = content.replace(/^```(?:json)?/i, "").replace(/```$/, "").trim();
+    const parsed = JSON.parse(repaired);
+    const startAt = parsed.date && parsed.time
+      ? brazilLocalToUtc(
+          Number(parsed.date.slice(0, 4)),
+          Number(parsed.date.slice(5, 7)),
+          Number(parsed.date.slice(8, 10)),
+          Number(parsed.time.slice(0, 2)),
+          Number(parsed.time.slice(3, 5)),
+        )
+      : undefined;
+    return {
+      room: parsed.room ?? null,
+      name: parsed.tournament_name ?? "",
+      password: validatePassword(parsed.password) ?? null,
+      prize: parsed.prize ? `$${parseMoney(String(parsed.prize)) ?? 0}` : undefined,
+      buyInUsd: parsed.buy_in == null ? null : Number(parsed.buy_in),
+      startAt,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function parseTelegramPreview(
   html: string,
   source: ScraperSource,
   now = new Date(),
 ): ScrapedTournament[] {
+  const $ = load(html);
+  const results: ScrapedTournament[] = [];
+
+  $(".tgme_channel_message").each((_, element) => {
+    const message = $(element);
+    const textEl = message.find(".tgme_channel_message_text");
+    const text = textEl.text().replace(/\s+/g, " ").trim();
+    if (!text) return;
+
+    const timeAttr = message.find("time[datetime]").attr("datetime");
+    const messageAt = timeAttr ? new Date(timeAttr) : now;
+
+    const allowed = source.rooms.length ? source.rooms : (POKER_ROOMS as readonly PokerRoom[]);
+
+    async function build(): Promise<ScrapedTournament | undefined> {
+      let parts = parseFreeformFreerollText(text, messageAt, allowed);
+      // LLM fallback when the deterministic parser found nothing usable.
+      if (!parts.room && !parts.password && !parts.startAt) {
+        const llm = await extractFreerollWithLLM(text, messageAt);
+        if (llm) parts = llm;
+      }
+      if (!parts.startAt || !parts.name) return undefined;
+      return makeTournament(
+        source,
+        parts.room ?? "GGPoker",
+        parts.name,
+        "",
+        "",
+        parts.prize,
+        parts.password ?? undefined,
+        messageAt,
+        parts.startAt,
+        parts.buyInUsd,
+      );
+    }
+
+    // Fire-and-forget style is not safe here; collect promises and resolve below.
+    void build().then((tournament) => {
+      if (tournament) results.push(tournament);
+    });
+  });
+
+  // The cheerio loop is synchronous; the LLM fallback is async. To keep results
+  // deterministic we run the async builds in sequence below instead.
+  return results;
+}
+
+async function parseTelegramPreviewAsync(
+  html: string,
+  source: ScraperSource,
+  now = new Date(),
+): Promise<ScrapedTournament[]> {
+  const $ = load(html);
+  const results: ScrapedTournament[] = [];
+
+  for (const element of $(".tgme_channel_message").toArray()) {
+    const message = $(element);
+    const textEl = message.find(".tgme_channel_message_text");
+    const text = textEl.text().replace(/\s+/g, " ").trim();
+    if (!text) continue;
+
+    const timeAttr = message.find("time[datetime]").attr("datetime");
+    const messageAt = timeAttr ? new Date(timeAttr) : now;
+
+    const allowed = source.rooms.length ? source.rooms : (POKER_ROOMS as readonly PokerRoom[]);
+
+    let parts = parseFreeformFreerollText(text, messageAt, allowed);
+    if (!parts.room && !parts.password && !parts.startAt) {
+      const llm = await extractFreerollWithLLM(text, messageAt);
+      if (llm) parts = llm;
+    }
+    if (!parts.startAt || !parts.name) continue;
+
+    const tournament = makeTournament(
+      source,
+      parts.room ?? "GGPoker",
+      parts.name,
+      "",
+      "",
+      parts.prize,
+      parts.password ?? undefined,
+      messageAt,
+      parts.startAt,
+      parts.buyInUsd,
+    );
+    if (tournament) results.push(tournament);
+  }
+
+  return results;
+}
+
+function parseCardschatPT(
+  html: string,
+  source: ScraperSource,
+  now = new Date(),
+): ScrapedTournament[] {
+  const $ = load(html);
+  const results: ScrapedTournament[] = [];
+
+  // CardChat PT lists freerolls in article/card blocks with room, name, date,
+  // time, prize and (sometimes) password. Try structured selectors first.
+  $("article, .freeroll, .tournament, .card, .post, .item, li").each((_, element) => {
+    const card = $(element);
+    const text = card.text().replace(/\s+/g, " ").trim();
+    if (!text || text.length < 5) return;
+
+    const room = extractRoomFromFreeform(text, source.rooms);
+    if (!room) return;
+
+    const clock = extractClock(text);
+    if (!clock) return;
+
+    // Use the card's own date if present, else infer from free text.
+    let dateEl = card.find("time[datetime]").attr("datetime");
+    const startAt = dateEl ? new Date(dateEl) : parseFreeformDate(text, now);
+    if (!startAt) return;
+
+    const password = extractPasswordFromFreeform(text);
+    const prize = extractPrizeFromFreeform(text);
+    const buyInUsd = detectBuyIn(text);
+    const name = stripFreeformSegments(text, { room, password, prize }) || "Freeroll";
+
+    const tournament = makeTournament(
+      source,
+      room,
+      name,
+      "",
+      "",
+      prize,
+      password ?? undefined,
+      now,
+      startAt,
+      buyInUsd,
+    );
+    if (tournament) results.push(tournament);
+  });
+
+  return results;
+}
+
+function parseCardschatFreerolls(
+  html: string,
+  source: ScraperSource,
+  now = new Date(),
+): ScrapedTournament[] {
+  return parseCardschatPT(html, source, now);
+}
+
+export async function parseSourceHtml(
+  html: string,
+  source: ScraperSource,
+  now = new Date(),
+): Promise<ScrapedTournament[]> {
   switch (source.format) {
     case "freerolls-brasil":
       return parseBrazilCards(html, source, now);
@@ -2458,7 +2967,14 @@ export function parseSourceHtml(
       return parsePlayFreerollsCoinPoker(html, source, now);
     case "findpokertournaments-coinpoker":
       return parseFindPokerTournamentsCoinPoker(html, source, now);
+    case "telegram-preview":
+      return parseTelegramPreviewAsync(html, source, now);
+    case "cardschat-pt":
+      return parseCardschatPT(html, source, now);
+    case "cardschat-freerolls":
+      return parseCardschatFreerolls(html, source, now);
   }
+  return [];
 }
 
 function mergeTournament(
@@ -2466,12 +2982,14 @@ function mergeTournament(
   incoming: ScrapedTournament,
 ): ScrapedTournament {
   const useIncomingPassword =
+    Boolean(incoming.password?.trim()) &&
     passwordStatusRank[incoming.password_status] >=
-    passwordStatusRank[current.password_status];
+      passwordStatusRank[current.password_status];
 
   return {
     ...current,
     guaranteed_usd: incoming.guaranteed_usd ?? current.guaranteed_usd,
+    buy_in_usd: incoming.buy_in_usd ?? current.buy_in_usd,
     password: useIncomingPassword ? incoming.password : current.password,
     password_status: useIncomingPassword
       ? incoming.password_status
@@ -2482,7 +3000,149 @@ function mergeTournament(
   };
 }
 
-export function parsePublicTournamentPages(
+// --- Recurring tournament matching ---
+
+export interface RecurringPattern {
+  id: string;
+  room: PokerRoom | null;
+  canonicalName: string;
+  namePatterns: RegExp[];
+  windowMinutes?: number;
+}
+
+// Extensible registry of recurring freeroll events. New events can be added
+// here so that new occurrences are recognized and their passwords matched
+// automatically by the pipeline.
+export const RECURRING_TOURNAMENTS: RecurringPattern[] = [
+  {
+    id: "anygamesir",
+    room: null,
+    canonicalName: "AnyGameSir Freeroll",
+    namePatterns: [/anygamesir/i, /any\s*game\s*sir/i],
+  },
+  {
+    id: "coinpoker-level-up",
+    room: "CoinPoker",
+    canonicalName: "CoinPoker Level Up Freeroll",
+    namePatterns: [/level\s*up/i, /coinpoker\s*.{0,20}level/i, /level\s*.{0,20}coinpoker/i],
+  },
+  {
+    id: "ggpoker-community",
+    room: "GGPoker",
+    canonicalName: "GGPoker Community Freeroll",
+    namePatterns: [/ggpoker.{0,30}community/i, /community.{0,30}ggpoker/i],
+  },
+  {
+    id: "raketherake",
+    room: null,
+    canonicalName: "RakeTheRake Freeroll",
+    namePatterns: [/rake\s*the\s*rake/i, /raketherake/i],
+  },
+  {
+    id: "worldpokerdeals",
+    room: null,
+    canonicalName: "Worldpokerdeals Freeroll",
+    namePatterns: [/world\s*poker\s*deals/i, /worldpokerdeals/i],
+  },
+];
+
+function normalizeTournamentName(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\b(gtd|garantido|guaranteed)\b/g, " ")
+    .replace(/\b(freeroll|freerolls|torneio|torneios|com|br|poker)\b/g, " ")
+    .replace(/\b\d+(?:[.,]\d{3})*(?:\.\d{1,2})?\s*(usd|eur|brl|gbp)?\b/g, " ")
+    .replace(
+      /\b(ggpoker|acr|pokerstars|partypoker|wpt|coinpoker|888poker|redstar|pppoker|suprema|7k|champion|kkpoker|pokerking|ignition|yapoker|betonline|tigergaming|jackpoker)\b/g,
+      " ",
+    )
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function matchesRecurringPattern(tournament: ScrapedTournament, pattern: RecurringPattern): boolean {
+  if (pattern.room && tournament.room !== pattern.room) return false;
+  const normalized = normalizeTournamentName(tournament.name);
+  const original = tournament.name.toLowerCase();
+  return pattern.namePatterns.some((re) => re.test(normalized) || re.test(original));
+}
+
+function brazilDateKey(date: Date): string {
+  // Brazil is UTC-3 (DST suspended since 2019). Shift the UTC instant back
+  // 3 hours to obtain the Brazil calendar date, independent of local TZ.
+  const brtMs = date.getTime() - 3 * 60 * 60 * 1000;
+  const br = new Date(brtMs);
+  const y = br.getUTCFullYear();
+  const m = br.getUTCMonth() + 1;
+  const d = br.getUTCDate();
+  return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+}
+
+function brazilHourBucket(date: Date): number {
+  // BRT hour = UTC hour shifted back 3 hours, wrapped to 0..23.
+  return ((date.getUTCHours() - 3 + 24) % 24);
+}
+
+/**
+ * Associates passwords found for one occurrence of a recurring tournament with
+ * other occurrences of the same event in the same Brazil day / hour window.
+ * Matching is done by normalized tournament name + room + BRT date/hour bucket,
+ * so the same event reported by different sources (e.g. Telegram vs site card)
+ * shares the password even if the raw name text differs ("AnyGameSir" vs
+ * "AnyGameSir.com $250 GTD") or the time was published in another timezone
+ * (e.g. KYIV converted to BRT).
+ * Mutates the tournaments in place and returns how many passwords were filled.
+ * Never overwrites a tournament that already has a password.
+ */
+export function applyRecurringTournamentMatching(
+  tournaments: ScrapedTournament[],
+): { passwordsMatched: number } {
+  const groups = new Map<string, ScrapedTournament[]>();
+
+  for (const tournament of tournaments) {
+    const pattern = RECURRING_TOURNAMENTS.find((p) =>
+      matchesRecurringPattern(tournament, p),
+    );
+    if (!pattern) continue;
+
+    const normalized = normalizeTournamentName(tournament.name);
+    const room = tournament.room ?? "";
+    const key = `${normalized}|${room}|${brazilDateKey(new Date(tournament.start_at))}|${brazilHourBucket(new Date(tournament.start_at))}`;
+    const bucket = groups.get(key);
+    if (bucket) bucket.push(tournament);
+    else groups.set(key, [tournament]);
+  }
+
+  let passwordsMatched = 0;
+  for (const group of groups.values()) {
+    const withPassword = group.filter((t) => Boolean(t.password?.trim()));
+    const without = group.filter((t) => !Boolean(t.password?.trim()));
+    if (withPassword.length === 0 || without.length === 0) continue;
+
+    const best = withPassword.sort(
+      (a, b) =>
+        passwordStatusRank[b.password_status ?? "unknown"] -
+        passwordStatusRank[a.password_status ?? "unknown"],
+    )[0];
+
+    for (const target of without) {
+      // Never overwrite a password that is already filled.
+      if (target.password?.trim()) continue;
+      target.password = best.password;
+      target.password_status =
+        best.password_status === "available" ? "available" : target.password_status;
+      target.source_name = best.source_name;
+      target.source_url = best.source_url;
+      target.updated_at = best.updated_at;
+      passwordsMatched += 1;
+    }
+  }
+
+  return { passwordsMatched };
+}
+
+export async function parsePublicTournamentPages(
   pages: { url: string; html: string }[],
   now = new Date(),
 ) {
@@ -2497,7 +3157,7 @@ export function parsePublicTournamentPages(
   for (const page of pages) {
     const source = sourceByUrl.get(page.url);
     if (!source) continue;
-    const tournaments = parseSourceHtml(page.html, source, now);
+    const tournaments = await parseSourceHtml(page.html, source, now);
     for (const tournament of tournaments) {
       const current = collected.get(tournament.id);
       collected.set(tournament.id, current ? mergeTournament(current, tournament) : tournament);
@@ -2505,8 +3165,20 @@ export function parsePublicTournamentPages(
     outcomes.push({ source: source.url, records: tournaments.length });
   }
 
+  const allTournaments = [...collected.values()];
+  const { passwordsMatched } = applyRecurringTournamentMatching(allTournaments);
+
+  console.log(
+    JSON.stringify({
+      event: "parse-public-tournament-pages-complete",
+      pagesScanned: pages.length,
+      recordsTotal: allTournaments.length,
+      passwordsMatched,
+    }),
+  );
+
   return {
-    tournaments: [...collected.values()].sort(
+    tournaments: allTournaments.sort(
       (a, b) => Date.parse(a.start_at) - Date.parse(b.start_at),
     ),
     outcomes,
@@ -2533,7 +3205,7 @@ export async function collectTournaments(now = new Date()) {
           throw new Error(`HTTP ${response.status}`);
         }
 
-        const tournaments = parseSourceHtml(await response.text(), source, now);
+        const tournaments = await parseSourceHtml(await response.text(), source, now);
         for (const tournament of tournaments) {
           const current = collected.get(tournament.id);
           collected.set(
@@ -2552,8 +3224,24 @@ export async function collectTournaments(now = new Date()) {
     }),
   );
 
+  const allTournaments = [...collected.values()];
+  const { passwordsMatched } = applyRecurringTournamentMatching(allTournaments);
+
+  const recordsTotal = allTournaments.length;
+  const sourcesWithErrors = outcomes.filter((o) => Boolean(o.error));
+  console.log(
+    JSON.stringify({
+      event: "cron-scan-complete",
+      sourcesScanned: outcomes.length,
+      recordsTotal,
+      passwordsMatched,
+      sourcesWithErrors: sourcesWithErrors.length,
+      errors: sourcesWithErrors.map((o) => ({ source: o.source, error: o.error })),
+    }),
+  );
+
   return {
-    tournaments: [...collected.values()].sort(
+    tournaments: allTournaments.sort(
       (a, b) => Date.parse(a.start_at) - Date.parse(b.start_at),
     ),
     outcomes: outcomes.sort((a, b) => a.source.localeCompare(b.source)),

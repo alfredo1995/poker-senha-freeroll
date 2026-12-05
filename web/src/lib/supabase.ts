@@ -62,6 +62,11 @@ export function getSupabase() {
  * Upsert tournaments tolerating rows that violate DB constraints (e.g. a room
  * not yet allowed by tournaments_room_check). A single bad row must not fail
  * the whole batch and block every other tournament from being saved.
+ *
+ * Idempotency: a new scrape of the same tournament (same id) that arrives
+ * without a password must NOT erase a valid password already stored from a
+ * previous run. Existing password/password_status are preserved when the
+ * incoming row carries no password.
  */
 export async function upsertTournamentsResilient(
   rows: Record<string, unknown>[],
@@ -69,15 +74,46 @@ export async function upsertTournamentsResilient(
   const supabase = getSupabase();
   if (rows.length === 0) return { saved: 0, skipped: 0 };
 
+  // Preserve existing valid passwords so password-less re-scrapes don't wipe them.
+  const ids = rows.map((row) => row.id).filter(Boolean) as string[];
+  const existingById = new Map<string, { password: string | null; password_status: string | null }>();
+  if (ids.length > 0) {
+    const { data: existing } = await supabase
+      .from("tournaments")
+      .select("id, password, password_status")
+      .in("id", ids);
+    for (const row of existing ?? []) {
+      existingById.set(row.id, {
+        password: row.password ?? null,
+        password_status: row.password_status ?? null,
+      });
+    }
+  }
+
+  const normalizedRows = rows.map((row) => {
+    const id = String(row.id ?? "");
+    const existing = existingById.get(id);
+    const incomingPassword = row.password as string | null;
+    const hasIncomingPassword = Boolean(incomingPassword?.trim());
+    const merged: Record<string, unknown> = { ...row };
+    if (!hasIncomingPassword && existing?.password) {
+      merged.password = existing.password;
+      if (existing.password_status === "available") {
+        merged.password_status = "available";
+      }
+    }
+    return merged;
+  });
+
   const { error } = await supabase
     .from("tournaments")
-    .upsert(rows, { onConflict: "id" });
-  if (!error) return { saved: rows.length, skipped: 0 };
+    .upsert(normalizedRows, { onConflict: "id" });
+  if (!error) return { saved: normalizedRows.length, skipped: 0 };
 
   // Bulk failed (likely a check constraint). Retry row-by-row, skipping bad rows.
   let saved = 0;
   let skipped = 0;
-  for (const row of rows) {
+  for (const row of normalizedRows) {
     const { error: rowError } = await supabase
       .from("tournaments")
       .upsert(row, { onConflict: "id" });

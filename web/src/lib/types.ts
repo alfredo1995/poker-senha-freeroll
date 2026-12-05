@@ -32,6 +32,7 @@ export type FreerollTournament = {
   name: string;
   startAt: string;
   guaranteedUsd: number | null;
+  buyInUsd: number | null;
   password: string | null;
   passwordStatus: PasswordStatus;
   passwordAvailableAt?: string | null;
@@ -47,6 +48,7 @@ export type TournamentRow = {
   name: string;
   start_at: string;
   guaranteed_usd: number | null;
+  buy_in_usd: number | null;
   password: string | null;
   password_status: PasswordStatus;
   password_available_at: string | null;
@@ -63,6 +65,7 @@ export function toTournament(row: TournamentRow): FreerollTournament {
     name: row.name,
     startAt: row.start_at,
     guaranteedUsd: row.guaranteed_usd,
+    buyInUsd: row.buy_in_usd ?? null,
     password: row.password,
     passwordStatus: row.password_status,
     passwordAvailableAt: row.password_available_at,

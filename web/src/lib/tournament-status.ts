@@ -22,15 +22,20 @@ export type PasswordAvailabilityInfo = {
 };
 
 export function isNoPasswordRequired(
-  tournament: { room?: string | null; name?: string | null },
+  tournament: { room?: string | null; name?: string | null; buyInUsd?: number | null },
 ): boolean {
   const room = (tournament.room ?? "").toLowerCase();
   // CoinPoker freerolls (incl. "Level Up") are open — no password is required.
   if (room === "coinpoker") return true;
   // JackPoker freerolls are open (no password).
   if (room === "jackpoker") return true;
-  // partypoker "Round the Clock" / free ($0) freerolls are open.
-  if (room === "partypoker") return true;
+  // partypoker: free and €0.01 buy-in tournaments are open freerolls (no password).
+  // Paid PartyPoker tournaments (buy-in above €0.01) still require a password.
+  if (room === "partypoker") {
+    const buyIn = tournament.buyInUsd ?? null;
+    if (buyIn === null || buyIn === 0 || buyIn === 0.01) return true;
+    return false;
+  }
   return false;
 }
 

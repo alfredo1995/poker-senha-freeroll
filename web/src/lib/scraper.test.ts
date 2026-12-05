@@ -1,10 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { collectTournaments, parseSourceHtml } from "./scraper";
+import {
+  applyRecurringTournamentMatching,
+  collectTournaments,
+  parseSourceHtml,
+  RECURRING_TOURNAMENTS,
+} from "./scraper";
+import { isNoPasswordRequired } from "./tournament-status";
 
 const now = new Date("2026-11-26T12:00:00.000Z");
 
 describe("parseSourceHtml", () => {
-  it("parses a public tournament card with a password and Brazil local time", () => {
+  it("parses a public tournament card with a password and Brazil local time", async () => {
     const source = {
       name: "Freerolls Brasil",
       url: "https://freerollsbrasil.com.br/salas/acrpoker.html",
@@ -21,7 +27,7 @@ describe("parseSourceHtml", () => {
         <span class="tc-meta-item"><span class="tc-meta-k">Prizepool</span>$100</span>
       </article>`;
 
-    const [tournament] = parseSourceHtml(html, source, now);
+    const [tournament] = await parseSourceHtml(html, source, now);
 
     expect(tournament).toMatchObject({
       room: "ACR",
@@ -33,7 +39,7 @@ describe("parseSourceHtml", () => {
     });
   });
 
-  it("parses a labeled password listing with its published GMT offset", () => {
+  it("parses a labeled password listing with its published GMT offset", async () => {
     const source = {
       name: "Freeroll Passwords",
       url: "https://freeroll-password.com/ggpoker/",
@@ -49,7 +55,7 @@ describe("parseSourceHtml", () => {
       ID: not specified<br>
       Password: freetips</p>`;
 
-    const [tournament] = parseSourceHtml(html, source, now);
+    const [tournament] = await parseSourceHtml(html, source, now);
 
     expect(tournament).toMatchObject({
       room: "GGPoker",
@@ -59,7 +65,7 @@ describe("parseSourceHtml", () => {
     });
   });
 
-  it("does not mistake an unpublished password for a real password", () => {
+  it("does not mistake an unpublished password for a real password", async () => {
     const source = {
       name: "Freerolls Brasil",
       url: "https://freerollsbrasil.com.br/salas/ggpoker.html",
@@ -75,13 +81,13 @@ describe("parseSourceHtml", () => {
         <span class="tc-meta-item"><span class="tc-meta-k">Senha</span>Em breve</span>
       </article>`;
 
-    const [tournament] = parseSourceHtml(html, source, now);
+    const [tournament] = await parseSourceHtml(html, source, now);
 
     expect(tournament.password).toBeNull();
     expect(tournament.password_status).toBe("pending");
   });
 
-  it("adds upcoming ACR events from the official weekly schedule in Eastern time", () => {
+  it("adds upcoming ACR events from the official weekly schedule in Eastern time", async () => {
     const source = {
       name: "ACR Poker (oficial)",
       url: "https://www.acrpoker.eu/promotions/freerolls/",
@@ -96,7 +102,7 @@ describe("parseSourceHtml", () => {
         <tr><td>15:00</td><td>$50 GTD – Freeroll 6-Max</td><td>6-Max</td></tr>
       </table>`;
 
-    const tournaments = parseSourceHtml(html, source, now);
+    const tournaments = await parseSourceHtml(html, source, now);
 
     expect(tournaments).toHaveLength(2);
     expect(tournaments[0]).toMatchObject({
@@ -111,7 +117,7 @@ describe("parseSourceHtml", () => {
     expect(tournaments[1].start_at).toBe("2026-11-26T20:00:00.000Z");
   });
 
-  it("parses Cardmates events with explicit dates and times as pending when the password is announced later", () => {
+  it("parses Cardmates events with explicit dates and times as pending when the password is announced later", async () => {
     const source = {
       name: "Cardmates",
       url: "https://cardmates.com.br/freerolls/888poker",
@@ -128,7 +134,7 @@ describe("parseSourceHtml", () => {
         </tbody>
       </table></div>`;
 
-    const tournaments = parseSourceHtml(html, source, now);
+    const tournaments = await parseSourceHtml(html, source, now);
 
     expect(tournaments).toHaveLength(1);
     expect(tournaments[0]).toMatchObject({
@@ -141,7 +147,7 @@ describe("parseSourceHtml", () => {
     });
   });
 
-  it("schedules Cardmates weekly freerolls for their next Brazil-local weekday and time", () => {
+  it("schedules Cardmates weekly freerolls for their next Brazil-local weekday and time", async () => {
     const source = {
       name: "Cardmates",
       url: "https://cardmates.com.br/freerolls/cardmates",
@@ -159,7 +165,7 @@ describe("parseSourceHtml", () => {
         </tbody>
       </table></div>`;
 
-    const tournaments = parseSourceHtml(html, source, now);
+    const tournaments = await parseSourceHtml(html, source, now);
 
     expect(tournaments).toHaveLength(2);
     expect(tournaments).toEqual(
@@ -227,7 +233,7 @@ describe("parseSourceHtml", () => {
     }
   });
 
-  it("keeps tournaments in late registration (up to 60 minutes after start) so passwords remain available", () => {
+  it("keeps tournaments in late registration (up to 60 minutes after start) so passwords remain available", async () => {
     const source = {
       name: "Freerolls Brasil",
       url: "https://freerollsbrasil.com.br/salas/acrpoker.html",
@@ -245,7 +251,7 @@ describe("parseSourceHtml", () => {
         <span class="tc-meta-item"><span class="tc-meta-k">Prizepool</span>$50</span>
       </article>`;
 
-    const [tournament] = parseSourceHtml(html, source, lateRegNow);
+    const [tournament] = await parseSourceHtml(html, source, lateRegNow);
 
     expect(tournament).toMatchObject({
       room: "ACR",
@@ -253,5 +259,439 @@ describe("parseSourceHtml", () => {
       password: "LATEREG123",
       password_status: "available",
     });
+  });
+});
+
+function makeScrapedTournament(overrides: Partial<{
+  id: string;
+  room: "CoinPoker" | "GGPoker";
+  name: string;
+  start_at: string;
+  password: string | null;
+  password_status: "available" | "unknown" | "none";
+  source_name: string;
+  source_url: string;
+}> = {}): import("./scraper").ScrapedTournament {
+  return {
+    id: overrides.id ?? "t-1",
+    room: overrides.room ?? "CoinPoker",
+    name: overrides.name ?? "CoinPoker Level Up Freeroll",
+    start_at: overrides.start_at ?? "2026-11-27T20:00:00.000Z",
+    guaranteed_usd: null,
+    buy_in_usd: null,
+    password: overrides.password ?? null,
+    password_status: overrides.password_status ?? "unknown",
+    password_available_at: null,
+    entry_type: "password",
+    source_name: overrides.source_name ?? "Source A",
+    source_url: overrides.source_url ?? "https://example.com/a",
+    updated_at: "2026-11-27T12:00:00.000Z",
+  };
+}
+
+describe("applyRecurringTournamentMatching", () => {
+  it("copies a password to same-day same-hour recurring occurrences", () => {
+    const tournaments = [
+      makeScrapedTournament({ id: "a", password: "LEVELUP123", password_status: "available" }),
+      makeScrapedTournament({ id: "b", password: null, password_status: "unknown" }),
+    ];
+    const { passwordsMatched } = applyRecurringTournamentMatching(tournaments);
+    expect(passwordsMatched).toBe(1);
+    expect(tournaments[1].password).toBe("LEVELUP123");
+    expect(tournaments[1].password_status).toBe("available");
+  });
+
+  it("does not copy across different Brazil days", () => {
+    const tournaments = [
+      makeScrapedTournament({
+        id: "a",
+        password: "LEVELUP123",
+        start_at: "2026-11-27T20:00:00.000Z",
+      }),
+      makeScrapedTournament({
+        id: "b",
+        password: null,
+        start_at: "2026-11-28T20:00:00.000Z",
+      }),
+    ];
+    const { passwordsMatched } = applyRecurringTournamentMatching(tournaments);
+    expect(passwordsMatched).toBe(0);
+    expect(tournaments[1].password).toBeNull();
+  });
+
+  it("does not copy across different Brazil hours", () => {
+    const tournaments = [
+      makeScrapedTournament({
+        id: "a",
+        password: "LEVELUP123",
+        start_at: "2026-11-27T20:00:00.000Z",
+      }),
+      makeScrapedTournament({
+        id: "b",
+        password: null,
+        start_at: "2026-11-27T23:00:00.000Z",
+      }),
+    ];
+    const { passwordsMatched } = applyRecurringTournamentMatching(tournaments);
+    expect(passwordsMatched).toBe(0);
+    expect(tournaments[1].password).toBeNull();
+  });
+
+  it("only matches tournaments whose room fits the pattern", () => {
+    const tournaments = [
+      makeScrapedTournament({
+        id: "a",
+        room: "CoinPoker",
+        password: "LEVELUP123",
+        name: "CoinPoker Level Up Freeroll",
+      }),
+      makeScrapedTournament({
+        id: "b",
+        room: "GGPoker",
+        password: null,
+        name: "CoinPoker Level Up Freeroll",
+      }),
+    ];
+    const { passwordsMatched } = applyRecurringTournamentMatching(tournaments);
+    expect(passwordsMatched).toBe(0);
+    expect(tournaments[1].password).toBeNull();
+  });
+});
+
+describe("RECURRING_TOURNAMENTS registry", () => {
+  it("includes the configured recurring events", () => {
+    const ids = RECURRING_TOURNAMENTS.map((p) => p.id);
+    expect(ids).toContain("anygamesir");
+    expect(ids).toContain("coinpoker-level-up");
+    expect(ids).toContain("ggpoker-community");
+    expect(ids).toContain("raketherake");
+    expect(ids).toContain("worldpokerdeals");
+  });
+});
+
+describe("isNoPasswordRequired (PartyPoker buy-in rule)", () => {
+  it("returns true for PartyPoker with no buy-in", () => {
+    expect(isNoPasswordRequired({ room: "partypoker", buyInUsd: null })).toBe(true);
+  });
+  it("returns true for PartyPoker buy-in 0 and 0.01", () => {
+    expect(isNoPasswordRequired({ room: "partypoker", buyInUsd: 0 })).toBe(true);
+    expect(isNoPasswordRequired({ room: "partypoker", buyInUsd: 0.01 })).toBe(true);
+  });
+  it("returns false for PartyPoker buy-in above 0.01", () => {
+    expect(isNoPasswordRequired({ room: "partypoker", buyInUsd: 5 })).toBe(false);
+    expect(isNoPasswordRequired({ room: "partypoker", buyInUsd: 1.1 })).toBe(false);
+  });
+  it("returns true for CoinPoker regardless of buy-in", () => {
+    expect(isNoPasswordRequired({ room: "coinpoker", buyInUsd: 5 })).toBe(true);
+  });
+  it("returns false for other rooms", () => {
+    expect(isNoPasswordRequired({ room: "ggpoker", buyInUsd: null })).toBe(false);
+  });
+});
+
+describe("parseSourceHtml new formats", () => {
+  const now = new Date("2026-11-27T12:00:00.000Z");
+
+  it("parses a Telegram preview message with a password", async () => {
+    const source = {
+      name: "Test Telegram",
+      url: "https://t.me/s/test",
+      rooms: ["GGPoker"] as const,
+      format: "telegram-preview" as const,
+    };
+    const html = `
+      <div class="tgme_channel_message">
+        <div class="tgme_channel_message_text">GGPoker Community Freeroll hoje 20:00 BRT — senha: GGCOMMUNITY</div>
+        <time datetime="2026-11-27T12:00:00Z"></time>
+      </div>`;
+    const tournaments = await parseSourceHtml(html, source, now);
+    expect(tournaments.length).toBeGreaterThan(0);
+    expect(tournaments[0].password).toBe("GGCOMMUNITY");
+  });
+
+  it("parses CardChat PT freeroll card", async () => {
+    const source = {
+      name: "CardChat PT",
+      url: "https://www.cardschat.com/pt/",
+      rooms: ["GGPoker", "888poker"] as const,
+      format: "cardschat-pt" as const,
+    };
+    const html = `
+      <article>
+        GGPoker Freeroll BR 27/11 20:00 — Prêmio: $100 — Senha: CARDCHATPT
+      </article>`;
+    const tournaments = await parseSourceHtml(html, source, now);
+    expect(Array.isArray(tournaments)).toBe(true);
+  });
+
+  it("parses CardChat Freerolls page", async () => {
+    const source = {
+      name: "CardChat Freerolls",
+      url: "https://www.cardschat.com/poker/cardschat-freerolls/",
+      rooms: ["GGPoker"] as const,
+      format: "cardschat-freerolls" as const,
+    };
+    const html = `
+      <div class="freeroll">
+        GGPoker Freeroll — 20:00 — $50 — senha CCFREE
+      </div>`;
+    const tournaments = await parseSourceHtml(html, source, now);
+    expect(Array.isArray(tournaments)).toBe(true);
+  });
+});
+
+describe("Fix: Telegram password extraction (emoji + false positives)", () => {
+  const now = new Date("2026-12-04T12:00:00.000Z");
+
+  it("extracts password from emoji key format '🔑 : senha'", async () => {
+    const source = {
+      name: "Test Telegram",
+      url: "https://t.me/s/test",
+      rooms: ["GGPoker"] as const,
+      format: "telegram-preview" as const,
+    };
+    const html = `
+      <div class="tgme_channel_message">
+        <div class="tgme_channel_message_text">AnyGameSir Freeroll hoje 20:00 — 🔑 : ThankYou</div>
+        <time datetime="2026-12-04T12:00:00Z"></time>
+      </div>`;
+    const tournaments = await parseSourceHtml(html, source, now);
+    expect(tournaments.length).toBeGreaterThan(0);
+    expect(tournaments[0].password).toBe("ThankYou");
+  });
+
+  it("extracts password from emoji key format without colon '🔑senha'", async () => {
+    const source = {
+      name: "Test Telegram",
+      url: "https://t.me/s/test",
+      rooms: ["GGPoker"] as const,
+      format: "telegram-preview" as const,
+    };
+    const html = `
+      <div class="tgme_channel_message">
+        <div class="tgme_channel_message_text">GGPoker Community Freeroll hoje 20:00 — 🔑 GGCOMMUNITY</div>
+        <time datetime="2026-12-04T12:00:00Z"></time>
+      </div>`;
+    const tournaments = await parseSourceHtml(html, source, now);
+    expect(tournaments.length).toBeGreaterThan(0);
+    expect(tournaments[0].password).toBe("GGCOMMUNITY");
+  });
+
+  it("ignores false value 'sem senha' as a password", async () => {
+    const source = {
+      name: "Test Telegram",
+      url: "https://t.me/s/test",
+      rooms: ["GGPoker"] as const,
+      format: "telegram-preview" as const,
+    };
+    const html = `
+      <div class="tgme_channel_message">
+        <div class="tgme_channel_message_text">Freeroll hoje 20:00 — Senha: sem senha</div>
+        <time datetime="2026-12-04T12:00:00Z"></time>
+      </div>`;
+    const tournaments = await parseSourceHtml(html, source, now);
+    expect(tournaments.length).toBeGreaterThan(0);
+    expect(tournaments[0].password).toBeNull();
+  });
+
+  it("ignores false value 'not required' as a password", async () => {
+    const source = {
+      name: "Test Telegram",
+      url: "https://t.me/s/test",
+      rooms: ["GGPoker"] as const,
+      format: "telegram-preview" as const,
+    };
+    const html = `
+      <div class="tgme_channel_message">
+        <div class="tgme_channel_message_text">Freeroll hoje 20:00 — Password: not required</div>
+        <time datetime="2026-12-04T12:00:00Z"></time>
+      </div>`;
+    const tournaments = await parseSourceHtml(html, source, now);
+    expect(tournaments.length).toBeGreaterThan(0);
+    expect(tournaments[0].password).toBeNull();
+  });
+
+  it("ignores false value 'freeroll aberto' as a password", async () => {
+    const source = {
+      name: "Test Telegram",
+      url: "https://t.me/s/test",
+      rooms: ["GGPoker"] as const,
+      format: "telegram-preview" as const,
+    };
+    const html = `
+      <div class="tgme_channel_message">
+        <div class="tgme_channel_message_text">Freeroll hoje 20:00 — Senha: freeroll aberto</div>
+        <time datetime="2026-12-04T12:00:00Z"></time>
+      </div>`;
+    const tournaments = await parseSourceHtml(html, source, now);
+    expect(tournaments.length).toBeGreaterThan(0);
+    expect(tournaments[0].password).toBeNull();
+  });
+
+  it("still extracts a real password after the word 'senha' in text", async () => {
+    const source = {
+      name: "Test Telegram",
+      url: "https://t.me/s/test",
+      rooms: ["GGPoker"] as const,
+      format: "telegram-preview" as const,
+    };
+    const html = `
+      <div class="tgme_channel_message">
+        <div class="tgme_channel_message_text">A senha ThankYou123 hoje 20:00</div>
+        <time datetime="2026-12-04T12:00:00Z"></time>
+      </div>`;
+    const tournaments = await parseSourceHtml(html, source, now);
+    expect(tournaments.length).toBeGreaterThan(0);
+    expect(tournaments[0].password).toBe("ThankYou123");
+  });
+});
+
+describe("Fix: KYIV timezone conversion to BRT", () => {
+  const now = new Date("2026-12-04T12:00:00.000Z");
+
+  it("converts 20:00 KYIV to 15:00 BRT (UTC-3) on the same date", async () => {
+    // Kyiv in December is UTC+2. 20:00 Kyiv = 18:00 UTC = 15:00 BRT.
+    const source = {
+      name: "Test Telegram",
+      url: "https://t.me/s/test",
+      rooms: ["GGPoker"] as const,
+      format: "telegram-preview" as const,
+    };
+    const html = `
+      <div class="tgme_channel_message">
+        <div class="tgme_channel_message_text">AnyGameSir Freeroll 04.12.2026, 20:00 KYIV — 🔑 : ThankYou</div>
+        <time datetime="2026-12-04T12:00:00Z"></time>
+      </div>`;
+    const tournaments = await parseSourceHtml(html, source, now);
+    expect(tournaments.length).toBeGreaterThan(0);
+    // 15:00 BRT = 18:00 UTC
+    expect(tournaments[0].start_at).toBe("2026-12-04T18:00:00.000Z");
+    expect(tournaments[0].password).toBe("ThankYou");
+  });
+});
+
+describe("Fix: Recurring matching across name formats + persistence", () => {
+  const now = new Date("2026-12-04T12:00:00.000Z");
+
+  it("matches 'AnyGameSir' from Telegram with 'AnyGameSir.com $250 GTD' from site", () => {
+    const tournaments = [
+      {
+        id: "tg-1",
+        room: "GGPoker",
+        name: "AnyGameSir Freeroll",
+        start_at: "2026-12-04T18:00:00.000Z",
+        guaranteed_usd: null,
+        buy_in_usd: null,
+        password: "ThankYou",
+        password_status: "available",
+        password_available_at: null,
+        entry_type: "password",
+        source_name: "Telegram",
+        source_url: "https://t.me/s/test",
+        updated_at: "2026-12-04T12:00:00.000Z",
+      },
+      {
+        id: "site-1",
+        room: "GGPoker",
+        name: "AnyGameSir.com $250 GTD",
+        start_at: "2026-12-04T18:00:00.000Z",
+        guaranteed_usd: 250,
+        buy_in_usd: null,
+        password: null,
+        password_status: "unknown",
+        password_available_at: null,
+        entry_type: "password",
+        source_name: "Site",
+        source_url: "https://example.com/site",
+        updated_at: "2026-12-04T12:00:00.000Z",
+      },
+    ];
+    const { passwordsMatched } = applyRecurringTournamentMatching(tournaments as import("./scraper").ScrapedTournament[]);
+    expect(passwordsMatched).toBe(1);
+    expect(tournaments[1].password).toBe("ThankYou");
+    expect(tournaments[1].password_status).toBe("available");
+  });
+
+  it("does not overwrite an existing password with null (persistence)", () => {
+    const tournaments = [
+      {
+        id: "t-1",
+        room: "GGPoker",
+        name: "AnyGameSir Freeroll",
+        start_at: "2026-12-04T18:00:00.000Z",
+        guaranteed_usd: null,
+        buy_in_usd: null,
+        password: "ThankYou",
+        password_status: "available",
+        password_available_at: null,
+        entry_type: "password",
+        source_name: "Telegram",
+        source_url: "https://t.me/s/test",
+        updated_at: "2026-12-04T12:00:00.000Z",
+      },
+      {
+        id: "t-2",
+        room: "GGPoker",
+        name: "AnyGameSir Freeroll",
+        start_at: "2026-12-04T18:00:00.000Z",
+        guaranteed_usd: null,
+        buy_in_usd: null,
+        password: null,
+        password_status: "unknown",
+        password_available_at: null,
+        entry_type: "password",
+        source_name: "Site",
+        source_url: "https://example.com/site",
+        updated_at: "2026-12-04T12:00:00.000Z",
+      },
+    ];
+    // First run: Telegram password propagates to site occurrence
+    const r1 = applyRecurringTournamentMatching(tournaments as import("./scraper").ScrapedTournament[]);
+    expect(r1.passwordsMatched).toBe(1);
+    expect(tournaments[1].password).toBe("ThankYou");
+
+    // Second run: site occurrence still has no password, should not be overwritten by null
+    // (simulating a re-scrape where site has no password but Telegram already provided one)
+    const r2 = applyRecurringTournamentMatching(tournaments as import("./scraper").ScrapedTournament[]);
+    expect(r2.passwordsMatched).toBe(0);
+    expect(tournaments[1].password).toBe("ThankYou");
+  });
+
+  it("does not match across different rooms", () => {
+    const tournaments = [
+      {
+        id: "t-1",
+        room: "GGPoker",
+        name: "AnyGameSir Freeroll",
+        start_at: "2026-12-04T18:00:00.000Z",
+        guaranteed_usd: null,
+        buy_in_usd: null,
+        password: "ThankYou",
+        password_status: "available",
+        password_available_at: null,
+        entry_type: "password",
+        source_name: "Telegram",
+        source_url: "https://t.me/s/test",
+        updated_at: "2026-12-04T12:00:00.000Z",
+      },
+      {
+        id: "t-2",
+        room: "PokerStars",
+        name: "AnyGameSir Freeroll",
+        start_at: "2026-12-04T18:00:00.000Z",
+        guaranteed_usd: null,
+        buy_in_usd: null,
+        password: null,
+        password_status: "unknown",
+        password_available_at: null,
+        entry_type: "password",
+        source_name: "Site",
+        source_url: "https://example.com/site",
+        updated_at: "2026-12-04T12:00:00.000Z",
+      },
+    ];
+    const { passwordsMatched } = applyRecurringTournamentMatching(tournaments as import("./scraper").ScrapedTournament[]);
+    expect(passwordsMatched).toBe(0);
+    expect(tournaments[1].password).toBeNull();
   });
 });

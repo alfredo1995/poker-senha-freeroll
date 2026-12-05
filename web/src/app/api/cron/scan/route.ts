@@ -85,7 +85,7 @@ export async function GET(request: Request) {
     const { data: todayRows, error: todayError } = await supabase
       .from("tournaments")
       .select(
-        "id, room, name, start_at, guaranteed_usd, password, password_status, password_available_at, entry_type, source_name, source_url, updated_at",
+        "id, room, name, start_at, guaranteed_usd, buy_in_usd, password, password_status, password_available_at, entry_type, source_name, source_url, updated_at",
       )
       .gte("start_at", new Date(now).toISOString())
       .gte("start_at", dayStart)
@@ -147,7 +147,7 @@ export async function GET(request: Request) {
     const { data: passwordReleaseRows, error: passwordReleaseError } = await supabase
       .from("tournaments")
       .select(
-        "id, room, name, start_at, guaranteed_usd, password, password_status, password_available_at, entry_type, source_name, source_url, updated_at",
+        "id, room, name, start_at, guaranteed_usd, buy_in_usd, password, password_status, password_available_at, entry_type, source_name, source_url, updated_at",
       )
       .gte("password_available_at", passwordReleaseFrom)
       .lte("password_available_at", passwordReleaseUntil)
@@ -212,7 +212,7 @@ export async function GET(request: Request) {
     const { data, error } = await supabase
       .from("tournaments")
       .select(
-        "id, room, name, start_at, guaranteed_usd, password, password_status, password_available_at, source_name, source_url, updated_at",
+        "id, room, name, start_at, guaranteed_usd, buy_in_usd, password, password_status, password_available_at, source_name, source_url, updated_at",
       )
       .gte("start_at", from)
       .lte("start_at", until)
@@ -339,10 +339,15 @@ export async function POST(request: Request) {
           (page as { url: string }).url === "https://pokerfreerollpasswords.com/pt-br/" ||
           (page as { url: string }).url === "https://coinpoker.com/promotions/" ||
           (page as { url: string }).url === "https://playfreerolls.com/rooms/coinpoker" ||
-          (page as { url: string }).url === "https://findpokertournaments.com/freerolls/coinpoker-level-up/") &&
+          (page as { url: string }).url === "https://findpokertournaments.com/freerolls/coinpoker-level-up/" ||
+          (page as { url: string }).url === "https://t.me/s/GGPokerEdge" ||
+          (page as { url: string }).url === "https://t.me/s/Poker_Freeroll_Passwords" ||
+          (page as { url: string }).url === "https://t.me/s/freeroll" ||
+          (page as { url: string }).url === "https://www.cardschat.com/pt/" ||
+          (page as { url: string }).url === "https://www.cardschat.com/poker/cardschat-freerolls/") &&
         (page as { html: string }).html.length <= 800_000,
     );
-    const { tournaments, outcomes } = parsePublicTournamentPages(pages);
+    const { tournaments, outcomes } = await parsePublicTournamentPages(pages);
     let imported = 0;
     if (tournaments.length > 0) {
       const result = await upsertTournamentsResilient(tournaments);

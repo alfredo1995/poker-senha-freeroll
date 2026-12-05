@@ -63,7 +63,7 @@ export async function GET(request: Request) {
       supabase
         .from("tournaments")
         .select(
-          "id, room, name, start_at, guaranteed_usd, password, password_status, password_available_at, entry_type, source_name, source_url, updated_at",
+          "id, room, name, start_at, guaranteed_usd, buy_in_usd, password, password_status, password_available_at, entry_type, source_name, source_url, updated_at",
         )
         .gte("start_at", new Date(now.getTime() - LATE_REG_WINDOW_MS).toISOString())
         .lte("start_at", new Date(now.getTime() + 30 * 86_400_000).toISOString())
@@ -123,6 +123,7 @@ export async function POST(request: Request) {
       name,
       start_at,
       guaranteed_usd,
+      buy_in_usd,
       password,
       password_status,
       password_available_at,
@@ -140,6 +141,7 @@ export async function POST(request: Request) {
       name,
       start_at: start_at || new Date().toISOString(),
       guaranteed_usd: guaranteed_usd || 0,
+      buy_in_usd: buy_in_usd ?? null,
       password: password || null,
       password_status: password_status || (password ? "available" : "none"),
       password_available_at: password_available_at || null,
