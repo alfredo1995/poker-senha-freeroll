@@ -54,6 +54,8 @@ Brave Search → Crawler → LLM → BullMQ ─┘
 - Schema: `web/supabase/schema.sql`
 - Migrações: `20261129_add_betonline_tigergaming.sql`, `20261129_add_extra_poker_rooms.sql`, `20261129_add_ignition_yapoker.sql`
 - `web/src/lib/scraper.ts` — 30+ fontes públicas de freeroll
+- Salas suportadas: `GGPoker`, `ACR`, `WPT`, `PokerStars`, `888poker`, `PartyPoker`, `CoinPoker`, `RedStar`, `PPPoker`, `Suprema`, `7K Poker`, `ChampionPoker`, `KKPoker`, `PokerKing`, `Ignition`, `YaPoker`, `BetOnline`, `TigerGaming`.
+
 
 ### Descoberta autônoma (`discovery-engine/`)
 | Tecnologia | Uso |
@@ -160,31 +162,6 @@ poker-senha-freeroll/
 
 ---
 
-## 🗄️ Banco de dados (Supabase)
-
-Tabela `tournaments` — armazena os torneios de freeroll coletados:
-
-| Campo | Tipo | Descrição |
-|---|---|---|
-| `id` | text PK | Identificador (SHA-256 truncado por fingerprint) |
-| `room` | text | Sala de poker (check constraint) |
-| `name` | text | Nome do torneio |
-| `start_at` | timestamptz | Início do torneio |
-| `guaranteed_usd` | numeric | Premiação garantida em USD |
-| `password` | text | Senha do torneio |
-| `password_status` | text | `available` \| `pending` \| `none` \| `unknown` |
-| `password_available_at` | timestamptz | Quando a senha será liberada |
-| `source_name` | text | Nome da fonte |
-| `source_url` | text | URL da fonte |
-| `updated_at` | timestamptz | Última atualização |
-
-Tabela `alert_deliveries` — controle de envios de alerta Telegram por torneio e lead time, evitando duplicados (unique constraint em `tournament_id + lead_minutes`).
-
-Salas suportadas: `GGPoker`, `ACR`, `WPT`, `PokerStars`, `888poker`, `PartyPoker`, `CoinPoker`, `RedStar`, `PPPoker`, `Suprema`, `7K Poker`, `ChampionPoker`, `KKPoker`, `PokerKing`, `Ignition`, `YaPoker`, `BetOnline`, `TigerGaming`.
-
-> Sem Supabase configurado, a agenda consulta as fontes diretamente (dados temporários, sem persistência).
-
----
 
 ## 🚀 Como rodar localmente
 
