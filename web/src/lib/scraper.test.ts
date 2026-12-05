@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   applyRecurringTournamentMatching,
   collectTournaments,
+  generateRecurringTournaments,
   parseSourceHtml,
   RECURRING_TOURNAMENTS,
 } from "./scraper";
@@ -693,5 +694,249 @@ describe("Fix: Recurring matching across name formats + persistence", () => {
     const { passwordsMatched } = applyRecurringTournamentMatching(tournaments as import("./scraper").ScrapedTournament[]);
     expect(passwordsMatched).toBe(0);
     expect(tournaments[1].password).toBeNull();
+  });
+});
+
+describe("Gerador de torneios recorrentes abertos", () => {
+  const now = new Date("2026-11-26T12:00:00.000Z"); // 09:00 BRT, quinta-feira
+
+  it("gera ocorrências horárias do Free To Play da PartyPoker (freeroll aberto, sem senha)", () => {
+    const tournaments = generateRecurringTournaments(now);
+    const ftp = tournaments.filter(
+      (t) => t.room === "PartyPoker" && t.name === "Free To Play - Round The Clock: $20 Gtd",
+    );
+    expect(ftp.length).toBeGreaterThan(0);
+
+    const occurrence = ftp.find((t) => t.start_at === "2026-11-26T12:00:00.000Z"); // 09:00 BRT
+    expect(occurrence).toBeDefined();
+    expect(occurrence!.password).toBeNull();
+    expect(occurrence!.password_status).toBe("none");
+    expect(occurrence!.entry_type).toBe("none");
+    expect(occurrence!.buy_in_usd).toBe(0);
+    expect(occurrence!.guaranteed_usd).toBe(20.13);
+    expect(occurrence!.source_name).toBe("Gerador de torneios recorrentes");
+  });
+
+  it("gera All-in or Fold diário às 17:00 BRT (buy-in grátis, sem senha)", () => {
+    const tournaments = generateRecurringTournaments(now);
+    const aiof = tournaments.filter(
+      (t) => t.room === "PartyPoker" && t.name === "All-in or Fold Daily Freeroll: $200 Gtd",
+    );
+    const at17 = aiof.find((t) => t.start_at === "2026-11-26T20:00:00.000Z"); // 17:00 BRT
+    expect(at17).toBeDefined();
+    expect(at17!.password).toBeNull();
+    expect(at17!.password_status).toBe("none");
+    expect(at17!.buy_in_usd).toBe(0);
+    expect(at17!.guaranteed_usd).toBe(200.2);
+  });
+
+  it("gera Sunday Party aos domingos às 17:00 BRT (prêmio em tickets, sem senha)", () => {
+    const tournaments = generateRecurringTournaments(now);
+    const sp = tournaments.filter(
+      (t) => t.room === "PartyPoker" && t.name === "Sunday Party Freeroll: $2,000 Gtd in tickets",
+    );
+    const sunday = sp.find((t) => t.start_at === "2026-11-29T20:00:00.000Z"); // domingo, 17:00 BRT
+    expect(sunday).toBeDefined();
+    expect(sunday!.password_status).toBe("none");
+    expect(sunday!.guaranteed_usd).toBe(2000);
+  });
+
+  it("gera Level Up da CoinPoker de hora em hora (buy-in 0, sem senha)", () => {
+    const tournaments = generateRecurringTournaments(now);
+    const lu = tournaments.filter(
+      (t) => t.room === "CoinPoker" && t.name === "Level Up Freeroll",
+    );
+    expect(lu.length).toBeGreaterThan(0);
+
+    const occurrence = lu.find((t) => t.start_at === "2026-11-26T12:00:00.000Z"); // 09:00 BRT
+    expect(occurrence).toBeDefined();
+    expect(occurrence!.password_status).toBe("none");
+    expect(occurrence!.buy_in_usd).toBe(0);
+    expect(occurrence!.guaranteed_usd).toBe(5);
+  });
+
+  it("gera Super Segundas GGPoker às segundas 19:00 BRT (freeroll aberto, sem senha)", () => {
+    const tournaments = generateRecurringTournaments(now);
+    const ss = tournaments.filter(
+      (t) => t.room === "GGPoker" && t.name === "Super Segundas GGPoker",
+    );
+    const monday = ss.find((t) => t.start_at === "2026-11-30T22:00:00.000Z"); // 19:00 BRT
+    expect(monday).toBeDefined();
+    expect(monday!.password).toBeNull();
+    expect(monday!.password_status).toBe("none");
+    expect(monday!.buy_in_usd).toBe(0);
+    expect(monday!.guaranteed_usd).toBe(1000);
+  });
+
+  it("não gera ocorrências passadas da agenda", () => {
+    const tournaments = generateRecurringTournaments(now);
+    const past = tournaments.filter((t) => Date.parse(t.start_at!) < now.getTime() - 60 * 60_000);
+    expect(past).toHaveLength(0);
+  });
+
+  it("mantém ids estáveis entre chamadas (upsert idempotente)", () => {
+    const a = generateRecurringTournaments(now).map((t) => t.id);
+    const b = generateRecurringTournaments(now).map((t) => t.id);
+    expect(a).toEqual(b);
+    expect(new Set(a).size).toBe(a.length);
+  });
+});
+
+describe("isNoPasswordRequired (filtro 'Com senha' inclui freerolls abertos)", () => {
+  it("inclui os torneios recorrentes abertos no filtro 'Com senha'", () => {
+    expect(isNoPasswordRequired({ room: "partypoker", name: "Free To Play - Round The Clock: $20 Gtd", buyInUsd: 0 })).toBe(true);
+    expect(isNoPasswordRequired({ room: "partypoker", name: "All-in or Fold Daily Freeroll: $200 Gtd", buyInUsd: 0 })).toBe(true);
+    expect(isNoPasswordRequired({ room: "partypoker", name: "Sunday Party Freeroll: $2,000 Gtd in tickets", buyInUsd: 0 })).toBe(true);
+    expect(isNoPasswordRequired({ room: "coinpoker", name: "Level Up Freeroll", buyInUsd: 0 })).toBe(true);
+    expect(isNoPasswordRequired({ room: "ggpoker", name: "Super Segundas GGPoker", buyInUsd: 0 })).toBe(true);
+  });
+
+  it("não inclui torneios pagos da PartyPoker acima de €0,01", () => {
+    expect(isNoPasswordRequired({ room: "partypoker", buyInUsd: 0.2 })).toBe(false);
+    expect(isNoPasswordRequired({ room: "partypoker", buyInUsd: 1 })).toBe(false);
+    expect(isNoPasswordRequired({ room: "ggpoker", name: "Outro torneio", buyInUsd: 0 })).toBe(false);
+  });
+});
+
+describe("RECURRING_TOURNAMENTS (WPT e GGPoker)", () => {
+  it("inclui os eventos recorrentes de WPT e GGPoker com casamento de senha", () => {
+    const ids = RECURRING_TOURNAMENTS.map((p) => p.id);
+    expect(ids).toContain("wpt-cardschat-100");
+    expect(ids).toContain("wpt-pokerwired");
+    expect(ids).toContain("wpt-canadianpoker");
+    expect(ids).toContain("wpt-worldpokerdeals");
+    expect(ids).toContain("ggpoker-reddit-community");
+    expect(ids).toContain("ggpoker-cchat-freebuy");
+    expect(ids).toContain("ggpoker-pokerdicas-6max");
+    expect(ids).toContain("anygamesir");
+  });
+});
+
+describe("Casamento automático de senhas (WPT Global e GGPoker)", () => {
+  const make = (overrides: Partial<import("./scraper").ScrapedTournament> = {}): import("./scraper").ScrapedTournament => ({
+    id: overrides.id ?? "t-1",
+    room: overrides.room ?? "WPT",
+    name: overrides.name ?? "CardsChat $100 Bronze Freeroll",
+    start_at: overrides.start_at ?? "2026-12-04T20:00:00.000Z",
+    guaranteed_usd: 100,
+    buy_in_usd: null,
+    password: overrides.password ?? null,
+    password_status: overrides.password_status ?? "unknown",
+    password_available_at: null,
+    entry_type: "password",
+    source_name: overrides.source_name ?? "Telegram",
+    source_url: "https://t.me/s/test",
+    updated_at: "2026-12-04T12:00:00.000Z",
+  });
+
+  it("copia senha do Telegram para ocorrência do portal CardsChat $100 Bronze (WPT, mesma hora BRT)", () => {
+    const tournaments = [
+      make({ id: "tg-1", password: "CC100BRONZE", password_status: "available" }),
+      make({ id: "site-1", password: null, source_name: "CardChat Freerolls" }),
+    ];
+    const { passwordsMatched } = applyRecurringTournamentMatching(tournaments);
+    expect(passwordsMatched).toBe(1);
+    expect(tournaments[1].password).toBe("CC100BRONZE");
+    expect(tournaments[1].password_status).toBe("available");
+  });
+
+  it("matche senha do PokerWired (WPT) entre fontes", () => {
+    const tournaments = [
+      make({ id: "a", room: "WPT", name: "PokerWired Freeroll", password: "PW123", password_status: "available" }),
+      make({ id: "b", room: "WPT", name: "PokerWired Freeroll", password: null, source_name: "PokerWired.com" }),
+    ];
+    const { passwordsMatched } = applyRecurringTournamentMatching(tournaments);
+    expect(passwordsMatched).toBe(1);
+    expect(tournaments[1].password).toBe("PW123");
+  });
+
+  it("matche senha do CanadianPoker (WPT) entre fontes", () => {
+    const tournaments = [
+      make({ id: "a", room: "WPT", name: "CanadianPoker Freeroll", password: "CANADA", password_status: "available" }),
+      make({ id: "b", room: "WPT", name: "CanadianPoker Freeroll", password: null }),
+    ];
+    const { passwordsMatched } = applyRecurringTournamentMatching(tournaments);
+    expect(passwordsMatched).toBe(1);
+    expect(tournaments[1].password).toBe("CANADA");
+  });
+
+  it("matche GGPoker Reddit Community Freeroll entre fontes", () => {
+    const tournaments = [
+      make({ id: "a", room: "GGPoker", name: "GGPoker Reddit Community Freeroll", password: "REDIT", password_status: "available" }),
+      make({ id: "b", room: "GGPoker", name: "GGPoker Reddit Community Freeroll", password: null }),
+    ];
+    const { passwordsMatched } = applyRecurringTournamentMatching(tournaments);
+    expect(passwordsMatched).toBe(1);
+    expect(tournaments[1].password).toBe("REDIT");
+  });
+
+  it("matche RakeTheRake Freeroll da GGPoker entre fontes", () => {
+    const tournaments = [
+      make({ id: "a", room: "GGPoker", name: "RakeTheRake Freeroll", password: "RAKE", password_status: "available" }),
+      make({ id: "b", room: "GGPoker", name: "RakeTheRake Freeroll", password: null }),
+    ];
+    const { passwordsMatched } = applyRecurringTournamentMatching(tournaments);
+    expect(passwordsMatched).toBe(1);
+    expect(tournaments[1].password).toBe("RAKE");
+  });
+
+  it("matche CChat Freebuy e PokerDicas 6-Max da GGPoker", () => {
+    const cchat = [
+      make({ id: "a", room: "GGPoker", name: "CChat $100 Freebuy", password: "CCHAT", password_status: "available" }),
+      make({ id: "b", room: "GGPoker", name: "CChat $100 Freebuy", password: null }),
+    ];
+    expect(applyRecurringTournamentMatching(cchat).passwordsMatched).toBe(1);
+    expect(cchat[1].password).toBe("CCHAT");
+
+    const pd = [
+      make({ id: "c", room: "GGPoker", name: "PokerDicas 6-Max Hyper Freeroll", password: "PD6MAX", password_status: "available" }),
+      make({ id: "d", room: "GGPoker", name: "PokerDicas 6-Max Hyper Freeroll", password: null }),
+    ];
+    expect(applyRecurringTournamentMatching(pd).passwordsMatched).toBe(1);
+    expect(pd[1].password).toBe("PD6MAX");
+  });
+
+  it("matche AnyGameSir da GGPoker entre Telegram e site", () => {
+    const tournaments = [
+      make({ id: "tg", room: "GGPoker", name: "AnyGameSir Freeroll", password: "ThankYou", password_status: "available" }),
+      make({ id: "site", room: "GGPoker", name: "AnyGameSir.com $250 GTD", password: null }),
+    ];
+    const { passwordsMatched } = applyRecurringTournamentMatching(tournaments);
+    expect(passwordsMatched).toBe(1);
+    expect(tournaments[1].password).toBe("ThankYou");
+  });
+
+  it("não casa senhas de WPT com homônimos da GGPoker (escopo por sala)", () => {
+    const tournaments = [
+      make({ id: "a", room: "WPT", name: "CardsChat $100 Bronze Freeroll", password: "CC100", password_status: "available" }),
+      make({ id: "b", room: "GGPoker", name: "CardsChat $100 Bronze Freeroll", password: null }),
+    ];
+    const { passwordsMatched } = applyRecurringTournamentMatching(tournaments);
+    expect(passwordsMatched).toBe(0);
+    expect(tournaments[1].password).toBeNull();
+  });
+
+  it("não casa eventos do mesmo nome em dias/horas diferentes do Brasil", () => {
+    const tournaments = [
+      make({ id: "a", room: "WPT", name: "CardsChat $100 Bronze Freeroll", start_at: "2026-12-04T20:00:00.000Z", password: "CC100", password_status: "available" }),
+      make({ id: "b", room: "WPT", name: "CardsChat $100 Bronze Freeroll", start_at: "2026-12-05T20:00:00.000Z", password: null }),
+    ];
+    const { passwordsMatched } = applyRecurringTournamentMatching(tournaments);
+    expect(passwordsMatched).toBe(0);
+    expect(tournaments[1].password).toBeNull();
+  });
+
+  it("nunca sobrescreve senha já salva com null em ciclo posterior", () => {
+    const tournaments = [
+      make({ id: "a", room: "WPT", name: "PokerWired Freeroll", password: "SENHA", password_status: "available" }),
+      make({ id: "b", room: "WPT", name: "PokerWired Freeroll", password: null }),
+    ];
+    const r1 = applyRecurringTournamentMatching(tournaments);
+    expect(r1.passwordsMatched).toBe(1);
+    expect(tournaments[1].password).toBe("SENHA");
+
+    const r2 = applyRecurringTournamentMatching(tournaments);
+    expect(r2.passwordsMatched).toBe(0);
+    expect(tournaments[1].password).toBe("SENHA");
   });
 });

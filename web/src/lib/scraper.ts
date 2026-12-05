@@ -6,6 +6,12 @@ import {
 } from "./tournament-status";
 import type { PasswordStatus, PokerRoom } from "./types";
 import { POKER_ROOMS } from "./types";
+import {
+  RECURRING_TOURNAMENT_CATALOG,
+  classifyTournament,
+  generateRecurringTournaments as generateCatalogRecurringTournaments,
+  type RecurringTournamentEntry,
+} from "./recurring-tournaments";
 
 // --- Validation & Normalization Utilities ---
 
@@ -103,6 +109,14 @@ export function parseMoney(value: string | undefined): number | null {
   if (!value) return null;
   const tickets = value.match(/(\d+)\s*x\s*\$\s*(\d+(?:\.\d{1,2})?)\s*tickets?/i);
   if (tickets) return Number(tickets[1]) * Number(tickets[2]);
+  // Milhar com ponto (notação BR/PT): "2.000", "1.000.000". Só trata quando
+  // os grupos depois do ponto têm exatamente 3 dígitos, para não confundir
+  // com decimais como "20.13".
+  const thousands = value.match(/\b\d{1,3}(?:\.\d{3})+(?:\.\d{1,2})?\b/);
+  if (thousands) {
+    const amount = Number(thousands[0].replace(/\./g, ""));
+    if (Number.isFinite(amount)) return amount;
+  }
   const match = value.replace(/,/g, "").match(/\d+(?:\.\d{1,2})?/);
   if (!match) return null;
   const amount = Number(match[0]);
@@ -139,7 +153,7 @@ function brazilLocalToUtc(year: number, month: number, day: number, hour: number
 /**
  * Convert local time in any timezone to UTC
  */
-function zonedLocalToUtc(
+export function zonedLocalToUtc(
   timeZone: string,
   year: number,
   month: number,
@@ -171,7 +185,7 @@ function zonedLocalToUtc(
 /**
  * Get Brazil date parts
  */
-function brazilParts(date: Date): Record<string, string> {
+export function brazilParts(date: Date): Record<string, string> {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "America/Sao_Paulo",
     year: "numeric",
@@ -781,6 +795,13 @@ const sources: ScraperSource[] = [
     name: "Freeroll.today 888poker",
     url: "https://freeroll.today/888poker-freeroll-passwords/",
     rooms: ["888poker"],
+    format: "freeroll-today",
+    allowNoPassword: true,
+  },
+  {
+    name: "Freeroll.today (geral)",
+    url: "https://freeroll.today/",
+    rooms: ["GGPoker", "PartyPoker", "WPT", "Ignition", "CoinPoker", "ACR", "PokerStars", "888poker", "RedStar", "PokerKing", "ChampionPoker", "KKPoker", "YaPoker", "BetOnline", "TigerGaming", "JackPoker"],
     format: "freeroll-today",
     allowNoPassword: true,
   },
@@ -3044,6 +3065,53 @@ export const RECURRING_TOURNAMENTS: RecurringPattern[] = [
     canonicalName: "Worldpokerdeals Freeroll",
     namePatterns: [/world\s*poker\s*deals/i, /worldpokerdeals/i],
   },
+  // WPT Global recurring freerolls whose passwords are published by partner
+  // portals and Telegram channels. Room-scoped so WPT and GGPoker homonyms
+  // never share a password bucket.
+  {
+    id: "wpt-cardschat-100",
+    room: "WPT",
+    canonicalName: "CardsChat $100 Bronze/Silver/Platinum Level Freeroll",
+    namePatterns: [/cardschat\s*.{0,40}(?:bronze|silver|platinum)/i, /(?:bronze|silver|platinum).{0,40}cardschat/i],
+  },
+  {
+    id: "wpt-pokerwired",
+    room: "WPT",
+    canonicalName: "PokerWired Freeroll",
+    namePatterns: [/pokerwired/i],
+  },
+  {
+    id: "wpt-canadianpoker",
+    room: "WPT",
+    canonicalName: "CanadianPoker Freeroll",
+    namePatterns: [/canadianpoker/i],
+  },
+  {
+    id: "wpt-worldpokerdeals",
+    room: "WPT",
+    canonicalName: "Worldpokerdeals Exclusive Freeroll (WPT)",
+    namePatterns: [/worldpokerdeals/i],
+  },
+  // GGPoker recurring freerolls whose passwords circulate on Telegram and
+  // partner portals (times may be published in KYIV/UTC and must be BRT).
+  {
+    id: "ggpoker-reddit-community",
+    room: "GGPoker",
+    canonicalName: "GGPoker Reddit Community Freeroll",
+    namePatterns: [/(?:ggpoker\s*.{0,40}reddit|reddit\s*.{0,40}ggpoker)/i],
+  },
+  {
+    id: "ggpoker-cchat-freebuy",
+    room: "GGPoker",
+    canonicalName: "CChat $100 Freebuy",
+    namePatterns: [/(?:cardschat|cchat)\s*.{0,40}freebuy|freebuy\s*.{0,40}(?:cardschat|cchat)/i],
+  },
+  {
+    id: "ggpoker-pokerdicas-6max",
+    room: "GGPoker",
+    canonicalName: "PokerDicas 6-Max Hyper Freeroll",
+    namePatterns: [/pokerdicas/i],
+  },
 ];
 
 function normalizeTournamentName(name: string): string {
@@ -3142,6 +3210,130 @@ export function applyRecurringTournamentMatching(
   return { passwordsMatched };
 }
 
+/**
+ * Gerador de torneios recorrentes abertos (sem senha).
+ *
+ * Produz ocorrências determinísticas dos freerolls recorrentes que devem
+ * aparecer na agenda diária e semanal independentemente do scraping, com
+ * horários em BRT convertidos para UTC. São re-gerados a cada varredura, e
+ * os ids são estáveis por ocorrência (sala + nome + início), então o upsert
+ * os atualiza sem duplicar e nunca apaga senhas já salvas.
+ */
+export interface RecurringTournamentSpec {
+  room: PokerRoom;
+  name: string;
+  prizeText: string;
+  buyInUsd: number | null;
+  schedule: "hourly" | "daily-17" | "weekly-sunday-17" | "weekly-monday-19";
+}
+
+const RECURRING_OPEN_TOURNAMENTS: RecurringTournamentSpec[] = [
+  {
+    room: "PartyPoker",
+    name: "Free To Play - Round The Clock: $20 Gtd",
+    prizeText: "$20.13",
+    buyInUsd: 0,
+    schedule: "hourly",
+  },
+  {
+    room: "PartyPoker",
+    name: "All-in or Fold Daily Freeroll: $200 Gtd",
+    prizeText: "$200.20",
+    buyInUsd: 0,
+    schedule: "daily-17",
+  },
+  {
+    room: "PartyPoker",
+    name: "Sunday Party Freeroll: $2,000 Gtd in tickets",
+    prizeText: "$2,000 em tickets",
+    buyInUsd: 0,
+    schedule: "weekly-sunday-17",
+  },
+  {
+    room: "CoinPoker",
+    name: "Level Up Freeroll",
+    prizeText: "$5",
+    buyInUsd: 0,
+    schedule: "hourly",
+  },
+  {
+    room: "GGPoker",
+    name: "Super Segundas GGPoker",
+    prizeText: "$1,000 GTD (tickets)",
+    buyInUsd: 0,
+    schedule: "weekly-monday-19",
+  },
+];
+
+const RECURRING_SOURCE: ScraperSource = {
+  name: "Gerador de torneios recorrentes",
+  url: "internal://recurring-tournaments",
+  rooms: ["PartyPoker", "CoinPoker", "GGPoker"],
+  format: "labeled-posts",
+  allowNoPassword: true,
+};
+
+export function generateRecurringTournaments(now: Date = new Date()): ScrapedTournament[] {
+  const results: ScrapedTournament[] = [];
+  const br = brazilParts(now);
+  // 00:00 do dia atual em BRT, expresso como instante UTC (03:00 UTC, pois o
+  // Brasil está em UTC-3 sem horário de verão desde 2019). Isso mantém o dia
+  // civil e o dia da semana em BRT alinhados aos campos UTC do instante.
+  const baseUtc = Date.UTC(Number(br.year), Number(br.month) - 1, Number(br.day), 3, 0);
+
+  const lookaheadDaysBySchedule: Record<string, number> = {
+    hourly: 2,
+    "daily-17": 7,
+    "weekly-sunday-17": 7,
+    "weekly-monday-19": 7,
+  };
+
+  for (const spec of RECURRING_OPEN_TOURNAMENTS) {
+    const lookahead = lookaheadDaysBySchedule[spec.schedule];
+    const hours =
+      spec.schedule === "hourly" ? [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23] : [];
+
+    for (let offset = 0; offset <= lookahead; offset++) {
+      const dayMs = baseUtc + offset * 24 * 60 * 60_000;
+      const day = new Date(dayMs);
+      const year = day.getUTCFullYear();
+      const month = day.getUTCMonth() + 1;
+      const date = day.getUTCDate();
+      const weekday = day.getUTCDay(); // igual ao dia da semana em BRT
+
+      if (spec.schedule === "weekly-sunday-17" && weekday !== 0) continue;
+      if (spec.schedule === "weekly-monday-19" && weekday !== 1) continue;
+
+      const hourList =
+        spec.schedule === "daily-17"
+          ? [17]
+          : spec.schedule === "weekly-sunday-17"
+            ? [17]
+            : spec.schedule === "weekly-monday-19"
+              ? [19]
+              : hours;
+      for (const hour of hourList) {
+        const startAt = brazilLocalToUtc(year, month, date, hour, 0);
+        const tournament = makeTournament(
+          RECURRING_SOURCE,
+          spec.room,
+          spec.name,
+          "",
+          "",
+          spec.prizeText,
+          "sem senha",
+          now,
+          startAt,
+          spec.buyInUsd,
+        );
+        if (tournament) results.push(tournament);
+      }
+    }
+  }
+
+  return results;
+}
+
 export async function parsePublicTournamentPages(
   pages: { url: string; html: string }[],
   now = new Date(),
@@ -3224,7 +3416,36 @@ export async function collectTournaments(now = new Date()) {
     }),
   );
 
+  // Inclui os torneios recorrentes (abertos, com senha e bilhete) gerados
+  // deterministically antes do casamento de senhas, para que ocorrências
+  // raspadas de fontes externas mesclem com as ocorrências geradas pelo
+  // mesmo id (sala + nome canônico + início). Nunca duplica registros.
+  for (const recurring of generateCatalogRecurringTournaments(now)) {
+    const current = collected.get(recurring.id);
+    collected.set(recurring.id, current ? mergeTournament(current, recurring) : recurring);
+  }
+
   const allTournaments = [...collected.values()];
+
+  // Classifica torneios raspados contra o catálogo recorrente para definir
+  // o entry_type e password_status corretos antes do casamento de senhas.
+  // Torneios "open" nunca pedem senha; "ticket"/"invite" também não;
+  // "password" ficam com status "pending" até a senha ser encontrada.
+  for (const t of allTournaments) {
+    const entry = classifyTournament({ room: t.room, name: t.name });
+    if (!entry) continue;
+    t.entry_type = entry.entryType;
+    if (entry.category === "open") {
+      t.password_status = "none";
+      t.password = null;
+    } else if (entry.category === "password" && !t.password) {
+      t.password_status = "pending";
+    } else if (entry.category === "ticket" || entry.category === "invite") {
+      t.password_status = "none";
+      t.password = null;
+    }
+  }
+
   const { passwordsMatched } = applyRecurringTournamentMatching(allTournaments);
 
   const recordsTotal = allTournaments.length;

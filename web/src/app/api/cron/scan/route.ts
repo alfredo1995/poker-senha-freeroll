@@ -344,7 +344,8 @@ export async function POST(request: Request) {
           (page as { url: string }).url === "https://t.me/s/Poker_Freeroll_Passwords" ||
           (page as { url: string }).url === "https://t.me/s/freeroll" ||
           (page as { url: string }).url === "https://www.cardschat.com/pt/" ||
-          (page as { url: string }).url === "https://www.cardschat.com/poker/cardschat-freerolls/") &&
+          (page as { url: string }).url === "https://www.cardschat.com/poker/cardschat-freerolls/" ||
+          (page as { url: string }).url === "https://freeroll.today/") &&
         (page as { html: string }).html.length <= 800_000,
     );
     const { tournaments, outcomes } = await parsePublicTournamentPages(pages);

@@ -36,6 +36,9 @@ export function isNoPasswordRequired(
     if (buyIn === null || buyIn === 0 || buyIn === 0.01) return true;
     return false;
   }
+  // GGPoker "Super Segundas": freeroll com recompra/add-on, marcado como
+  // "Freeroll aberto" (sem senha) mesmo tendo buy-in de recompra.
+  if (room === "ggpoker" && /super\s*segundas/i.test(tournament.name ?? "")) return true;
   return false;
 }
 
