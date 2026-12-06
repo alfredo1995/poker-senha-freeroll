@@ -12,7 +12,15 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body = await request.json();
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ error: "Corpo JSON inválido." }, { status: 400 });
+    }
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return NextResponse.json({ error: "Corpo JSON inválido." }, { status: 400 });
+    }
     const {
       url,
       domain,
@@ -62,8 +70,8 @@ export async function POST(request: Request) {
     if (error) {
       console.error("Failed to upsert discovered source:", error);
       return NextResponse.json(
-        { error: error.message },
-        { status: 500 },
+        { success: false, error: "Armazenamento de fontes temporariamente indisponível." },
+        { status: 503 },
       );
     }
 
@@ -74,9 +82,11 @@ export async function POST(request: Request) {
       status: data.status,
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unexpected error.";
     console.error("POST /api/discovered-sources falhou:", error);
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json(
+      { success: false, error: "Armazenamento de fontes temporariamente indisponível." },
+      { status: 503 },
+    );
   }
 }
 
@@ -101,13 +111,12 @@ export async function GET(request: Request) {
 
     if (error) {
       console.error("Failed to get discovered sources:", error);
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return NextResponse.json({ sources: [], persistenceEnabled: false });
     }
 
-    return NextResponse.json({ sources: data ?? [] });
+    return NextResponse.json({ sources: data ?? [], persistenceEnabled: true });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unexpected error.";
     console.error("GET /api/discovered-sources falhou:", error);
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json({ sources: [], persistenceEnabled: false });
   }
 }

@@ -6,9 +6,9 @@ export const dynamic = "force-dynamic";
 
 // Lightweight observability endpoint: counts + recent failures.
 export async function GET() {
+  const now = new Date().toISOString();
   try {
     const supabase = getSupabase();
-    const now = new Date().toISOString();
 
     const [tournaments, upcoming, sources, quarantined] = await Promise.all([
       supabase.from("tournaments").select("id", { count: "exact", head: true }),
@@ -21,6 +21,13 @@ export async function GET() {
         .gt("quarantine_until", now),
     ]);
 
+    const queryError = [tournaments, upcoming, sources, quarantined].find(
+      (result) => result.error,
+    )?.error;
+    if (queryError) {
+      throw new Error(queryError.message);
+    }
+
     return NextResponse.json({
       ok: true,
       tournaments: tournaments.count ?? 0,
@@ -30,9 +37,15 @@ export async function GET() {
       time: now,
     });
   } catch (error) {
-    return NextResponse.json(
-      { ok: false, error: error instanceof Error ? error.message : "status failed" },
-      { status: 500 },
-    );
+    console.error("GET /api/status falhou:", error);
+    return NextResponse.json({
+      ok: false,
+      tournaments: 0,
+      upcoming: 0,
+      activeSources: 0,
+      quarantinedSources: 0,
+      time: now,
+      error: "Status temporariamente indisponível.",
+    });
   }
 }

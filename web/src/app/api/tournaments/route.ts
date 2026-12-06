@@ -1,9 +1,8 @@
 import { NextResponse } from "next/server";
-import { collectTournaments } from "@/lib/scraper";
 import { getSupabase, upsertTournamentsResilient } from "@/lib/supabase";
 import { hasPasswordBeforeStart, LATE_REG_WINDOW_MS } from "@/lib/tournament-status";
 import { toTournament, type TournamentRow } from "@/lib/types";
-import { randomUUID } from "crypto";
+import { randomUUID } from "node:crypto";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -39,6 +38,16 @@ function buildResponse(tournaments: any[], outcomes: any[], persistenceEnabled: 
   );
 }
 
+async function collectTournamentsFallback() {
+  try {
+    const { collectTournaments } = await import("@/lib/scraper");
+    return await collectTournaments();
+  } catch (error) {
+    console.error("Fallback de scraping indisponível:", error);
+    return { tournaments: [], outcomes: [] };
+  }
+}
+
 export async function GET(request: Request) {
   // Versão 2026-12-06-08:15 - API resiliente: nunca retorna 500/HTML.
   // Sempre retorna JSON válido, mesmo em caso de falha total.
@@ -52,15 +61,7 @@ export async function GET(request: Request) {
 
     // Sem Supabase configurado: usa apenas fontes públicas.
     if (!hasSupabaseUrl || !hasSupabaseKey) {
-      let tournaments: any[] = [];
-      let outcomes: any[] = [];
-      try {
-        const result = await collectTournaments();
-        tournaments = result.tournaments;
-        outcomes = result.outcomes;
-      } catch {
-        // Ignora erro de scraping; retorna vazio sem quebrar o site.
-      }
+      const { tournaments, outcomes } = await collectTournamentsFallback();
       return buildResponse(tournaments, outcomes, false);
     }
 
@@ -71,21 +72,13 @@ export async function GET(request: Request) {
     } catch (supabaseError) {
       console.error("getSupabase falhou:", supabaseError);
       // Fallback para fontes públicas se Supabase não puder ser inicializado.
-      let tournaments: any[] = [];
-      let outcomes: any[] = [];
-      try {
-        const result = await collectTournaments();
-        tournaments = result.tournaments;
-        outcomes = result.outcomes;
-      } catch {
-        // Ignora.
-      }
+      const { tournaments, outcomes } = await collectTournamentsFallback();
       return buildResponse(tournaments, outcomes, false);
     }
 
     if (refresh) {
       try {
-        const result = await collectTournaments();
+        const result = await collectTournamentsFallback();
         if (result.tournaments.length > 0) {
           await upsertTournamentsResilient(result.tournaments);
         }
@@ -111,15 +104,7 @@ export async function GET(request: Request) {
     if (error) {
       console.error("Supabase query error:", error.message);
       // Se o banco falhar, tenta fontes públicas como fallback.
-      let tournaments: any[] = [];
-      let outcomes: any[] = [];
-      try {
-        const result = await collectTournaments();
-        tournaments = result.tournaments;
-        outcomes = result.outcomes;
-      } catch {
-        // Ignora.
-      }
+      const { tournaments, outcomes } = await collectTournamentsFallback();
       return buildResponse(tournaments, outcomes, false);
     }
 
@@ -127,7 +112,7 @@ export async function GET(request: Request) {
     if (!refresh && (!data || data.length === 0)) {
       console.warn("Supabase returned empty data, falling back to public sources");
       try {
-        const result = await collectTournaments();
+        const result = await collectTournamentsFallback();
         if (result.tournaments.length > 0) {
           await upsertTournamentsResilient(result.tournaments);
         }
@@ -164,7 +149,15 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body = await request.json();
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ error: "Corpo JSON inválido." }, { status: 400 });
+    }
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return NextResponse.json({ error: "Corpo JSON inválido." }, { status: 400 });
+    }
     const {
       room,
       name,
@@ -210,6 +203,6 @@ export async function POST(request: Request) {
   } catch (error) {
     const message = error instanceof Error ? error.message : "Erro inesperado.";
     console.error("POST /api/tournaments falhou:", error);
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json({ error: message }, { status: 503 });
   }
 }
