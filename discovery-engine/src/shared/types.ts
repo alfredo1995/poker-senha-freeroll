@@ -32,6 +32,13 @@ export enum FreerollStatus {
   Cancelled = "cancelled",
 }
 
+export enum EntryType {
+  Password = "password",
+  None = "none",
+  Ticket = "ticket",
+  Invite = "invite",
+}
+
 export interface DiscoveryQuery {
   id: string;
   query: string;
@@ -80,6 +87,7 @@ export interface FreerollExtraction {
   room: string | null;
   tournamentName: string | null;
   password: string | null;
+  entryType: EntryType;
   date: string | null;
   time: string | null;
   timezone: string | null;

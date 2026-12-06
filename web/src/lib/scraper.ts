@@ -4,12 +4,17 @@ import {
   isTournamentActiveOrUpcoming,
   LATE_REG_WINDOW_MS,
 } from "./tournament-status";
-import type { PasswordStatus, PokerRoom } from "./types";
+import {
+  validateTournamentPassword,
+  type PasswordStatus,
+  type PokerRoom,
+} from "./types";
 import { POKER_ROOMS } from "./types";
 import {
   RECURRING_TOURNAMENT_CATALOG,
   classifyTournament,
   generateRecurringTournaments as generateCatalogRecurringTournaments,
+  normalizeTournamentName,
   type RecurringTournamentEntry,
 } from "./recurring-tournaments";
 
@@ -19,11 +24,7 @@ import {
  * Valid password: 4-20 alphanumeric characters
  */
 export function validatePassword(password: string | null | undefined): string | null {
-  if (!password) return null;
-  const trimmed = password.trim();
-  if (trimmed.length < 4 || trimmed.length > 20) return null;
-  if (!/^[A-Za-z0-9]+$/.test(trimmed)) return null;
-  return trimmed;
+  return validateTournamentPassword(password);
 }
 
 /**
@@ -47,7 +48,8 @@ export function isPasswordNone(value: string | null | undefined): boolean {
   if (!value) return false;
   const normalized = value.trim().toLowerCase();
   const nonePatterns = [
-    /^(no|none|open|sem senha|aberto|not required|sem|-)$/i,
+    /^(no|none|open|sem senha|aberto|not required|sem|no password|password not required|free entry|-)$/i,
+    /\b(no password|password not required|sem senha|senha não necessária)\b/i,
     /^[-–—]$/,
   ];
   return nonePatterns.some(p => p.test(normalized));
@@ -61,10 +63,15 @@ const ROOM_ALIASES: Record<string, PokerRoom> = {
   "acr poker": "ACR",
   americascardroom: "ACR",
   "americas cardroom": "ACR",
+  "america's cardroom": "ACR",
+  "gg poker": "GGPoker",
   ggpoker: "GGPoker",
   wpt: "WPT",
   "wpt global": "WPT",
+  wptglobal: "WPT",
+  "wpt global poker": "WPT",
   pokerstars: "PokerStars",
+  "poker stars": "PokerStars",
   "888poker": "888poker",
   "888 poker": "888poker",
   partypoker: "PartyPoker",
@@ -72,12 +79,15 @@ const ROOM_ALIASES: Record<string, PokerRoom> = {
   coinpoker: "CoinPoker",
   "coin poker": "CoinPoker",
   "redstar poker": "RedStar",
+  "red star poker": "RedStar",
+  "red star": "RedStar",
   redstar: "RedStar",
   pppoker: "PPPoker",
+  "pp poker": "PPPoker",
   suprema: "Suprema",
   "suprema poker": "Suprema",
   "7k poker": "7K Poker",
-  "7k": "7K Poker",
+  "7kpoker": "7K Poker",
   championpoker: "ChampionPoker",
   "champion poker": "ChampionPoker",
   kkpoker: "KKPoker",
@@ -90,14 +100,23 @@ const ROOM_ALIASES: Record<string, PokerRoom> = {
   yapoker: "YaPoker",
   "ya poker": "YaPoker",
   betonline: "BetOnline",
+  "bet online": "BetOnline",
   "betonline poker": "BetOnline",
   tigergaming: "TigerGaming",
   "tiger gaming": "TigerGaming",
   "tiger poker": "TigerGaming",
+  jackpoker: "JackPoker",
+  "jack poker": "JackPoker",
 };
 
 export function normalizeRoom(value: string, allowedRooms: readonly PokerRoom[]): PokerRoom | null {
-  const normalized = value.trim().toLowerCase();
+  const normalized = value
+    .trim()
+    .toLowerCase()
+    .replace(/['’]/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .replace(/\s+/g, " ");
   const room = ROOM_ALIASES[normalized];
   return room && allowedRooms.includes(room) ? room : null;
 }
@@ -328,9 +347,7 @@ const freerollsBrasilRooms: readonly PokerRoom[] = [
   "PartyPoker",
 ];
 
-const freerollPassRooms: readonly PokerRoom[] = [
-  "GGPoker", "ACR", "WPT", "PokerStars", "888poker", "PartyPoker", "CoinPoker", "RedStar", "PokerKing", "YaPoker", "BetOnline", "TigerGaming",
-];
+const freerollPassRooms: readonly PokerRoom[] = POKER_ROOMS;
 
 const sources: ScraperSource[] = [
   {
@@ -871,45 +888,7 @@ const sources: ScraperSource[] = [
   },
 ];
 
-const roomAliases: Record<string, PokerRoom> = {
-  acr: "ACR",
-  "acr poker": "ACR",
-  americascardroom: "ACR",
-  "americas cardroom": "ACR",
-  ggpoker: "GGPoker",
-  wpt: "WPT",
-  "wpt global": "WPT",
-  pokerstars: "PokerStars",
-  "888poker": "888poker",
-  "888 poker": "888poker",
-  partypoker: "PartyPoker",
-  "party poker": "PartyPoker",
-  coinpoker: "CoinPoker",
-  "coin poker": "CoinPoker",
-  "redstar poker": "RedStar",
-  redstar: "RedStar",
-  pppoker: "PPPoker",
-  suprema: "Suprema",
-  "suprema poker": "Suprema",
-  "7k poker": "7K Poker",
-  "7k": "7K Poker",
-  championpoker: "ChampionPoker",
-  "champion poker": "ChampionPoker",
-  kkpoker: "KKPoker",
-  "kk poker": "KKPoker",
-  pokerking: "PokerKing",
-  "poker king": "PokerKing",
-  ignition: "Ignition",
-  "ignition poker": "Ignition",
-  "ignition usa&australia": "Ignition",
-  yapoker: "YaPoker",
-  "ya poker": "YaPoker",
-  betonline: "BetOnline",
-  "betonline poker": "BetOnline",
-  tigergaming: "TigerGaming",
-  "tiger gaming": "TigerGaming",
-  "tiger poker": "TigerGaming",
-};
+const roomAliases = ROOM_ALIASES;
 
 // Abreviações de fuso horário → IANA zone, para converter horários
 // publicados em outros fusos (ex.: KYIV, MSK) para BRT antes de gerar start_at.
@@ -956,8 +935,7 @@ function roomPath(room: PokerRoom): string {
 }
 
 function getRoom(value: string, allowedRooms: readonly PokerRoom[]) {
-  const room = roomAliases[value.trim().toLowerCase()];
-  return room && allowedRooms.includes(room) ? room : undefined;
+  return normalizeRoom(value, allowedRooms) ?? undefined;
 }
 
 function makeTournament(
@@ -988,17 +966,18 @@ function makeTournament(
 
   // Detect entry type from name and source
   const nameLower = cleanName.toLowerCase();
-  const isTicketOrInvite =
-    /\b(bilhete|ticket|convite|invite|entrada via)\b/i.test(nameLower) ||
-    /\b(microfestival|#thanksgg|flipout|exclusive freeroll)\b/i.test(nameLower);
+  const accessText = `${nameLower} ${passwordText ?? ""}`.toLowerCase();
+  const isTicket =
+    /\b(bilhete|ticket|microfestival|thanksgg|flipout)\b/i.test(accessText);
+  const isInvite = /\b(convite|invite|entrada via)\b/i.test(accessText);
 
   // Use new validation utilities
   const password = validatePassword(passwordText);
   let status: PasswordStatus = "unknown";
   let entryType: EntryType = "password";
 
-  if (isTicketOrInvite) {
-    entryType = /bilhete|ticket/i.test(nameLower) ? "ticket" : "invite";
+  if (isTicket || isInvite) {
+    entryType = isTicket ? "ticket" : "invite";
     status = "none";
   } else if (isPasswordPending(passwordText)) {
     status = "pending";
@@ -2513,7 +2492,7 @@ function extractPasswordFromFreeform(text: string): string | null {
   const falseValues = new Set([
     "senha", "password", "pass", "código", "code",
     "sem", "not", "required", "freeroll", "aberto", "open",
-    "nenhuma", "não há", "nao ha", "sem password", "no password",
+    "none", "nopass", "nopassword", "nenhuma", "não há", "nao ha", "sem password", "no password",
     "sem senha", "a definir", "aguardando", "coming soon",
   ]);
   const isFalseValue = (raw: string): boolean =>
@@ -2567,7 +2546,11 @@ function extractRoomFromFreeform(text: string, allowedRooms: readonly PokerRoom[
   for (const [alias, room] of Object.entries(roomAliases)) {
     if (!allowedRooms.includes(room)) continue;
     // Match room alias as a word to avoid partial false positives (e.g. "gg" inside words).
-    const regex = new RegExp(`(^|[^a-z0-9])${escapeRegExp(alias)}([^a-z0-9]|$)`, "i");
+    const aliasPattern = alias
+      .split(/\s+/)
+      .map(escapeRegExp)
+      .join("[\\s-]+");
+    const regex = new RegExp(`(^|[^a-z0-9])${aliasPattern}([^a-z0-9]|$)`, "i");
     if (regex.test(normalized)) return room;
   }
   return null;
@@ -3166,26 +3149,43 @@ export const RECURRING_TOURNAMENTS: RecurringPattern[] = [
   },
 ];
 
-function normalizeTournamentName(name: string): string {
-  return name
-    .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, " ")
-    .replace(/\b(gtd|garantido|guaranteed)\b/g, " ")
-    .replace(/\b(freeroll|freerolls|torneio|torneios|com|br|poker)\b/g, " ")
-    .replace(/\b\d+(?:[.,]\d{3})*(?:\.\d{1,2})?\s*(usd|eur|brl|gbp)?\b/g, " ")
-    .replace(
-      /\b(ggpoker|acr|pokerstars|partypoker|wpt|coinpoker|888poker|redstar|pppoker|suprema|7k|champion|kkpoker|pokerking|ignition|yapoker|betonline|tigergaming|jackpoker)\b/g,
-      " ",
-    )
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function matchesRecurringPattern(tournament: ScrapedTournament, pattern: RecurringPattern): boolean {
+function matchesRecurringPattern(
+  tournament: Pick<ScrapedTournament, "room" | "name">,
+  pattern: RecurringPattern,
+): boolean {
   if (pattern.room && tournament.room !== pattern.room) return false;
   const normalized = normalizeTournamentName(tournament.name);
   const original = tournament.name.toLowerCase();
   return pattern.namePatterns.some((re) => re.test(normalized) || re.test(original));
+}
+
+function findDirectRecurringPattern(
+  tournament: Pick<ScrapedTournament, "room" | "name">,
+): RecurringPattern | undefined {
+  const matches = RECURRING_TOURNAMENTS.filter((pattern) =>
+    matchesRecurringPattern(tournament, pattern),
+  );
+  return matches.find((pattern) => pattern.id !== "ggpoker-community") ?? matches[0];
+}
+
+export interface HistoricalRecurringOccurrence {
+  room: string | null;
+  name: string | null;
+}
+
+function findRecurringPattern(
+  tournament: Pick<ScrapedTournament, "room" | "name">,
+  historicalAliases: ReadonlyMap<string, string>,
+): RecurringPattern | undefined {
+  const directMatch = findDirectRecurringPattern(tournament);
+  if (directMatch) return directMatch;
+
+  if (!tournament.room) return undefined;
+  const normalized = normalizeTournamentName(tournament.name);
+  const patternId = historicalAliases.get(`${tournament.room}|${normalized}`);
+  return patternId
+    ? RECURRING_TOURNAMENTS.find((pattern) => pattern.id === patternId)
+    : undefined;
 }
 
 function brazilDateKey(date: Date): string {
@@ -3217,18 +3217,40 @@ function brazilHourBucket(date: Date): number {
  */
 export function applyRecurringTournamentMatching(
   tournaments: ScrapedTournament[],
+  historicalOccurrences: readonly HistoricalRecurringOccurrence[] = [],
 ): { passwordsMatched: number } {
+  const historicalAliases = new Map<string, string>();
+  for (const occurrence of historicalOccurrences) {
+    if (!occurrence.room || !occurrence.name) continue;
+    const room = normalizeRoom(occurrence.room, POKER_ROOMS);
+    if (!room) continue;
+    const pattern = findDirectRecurringPattern({
+      room,
+      name: occurrence.name,
+    });
+    const normalized = normalizeTournamentName(occurrence.name);
+    if (pattern && normalized) {
+      historicalAliases.set(`${room}|${normalized}`, pattern.id);
+    }
+  }
+
   const groups = new Map<string, ScrapedTournament[]>();
 
   for (const tournament of tournaments) {
-    const pattern = RECURRING_TOURNAMENTS.find((p) =>
-      matchesRecurringPattern(tournament, p),
-    );
+    const pattern = findRecurringPattern(tournament, historicalAliases);
     if (!pattern) continue;
 
-    const normalized = normalizeTournamentName(tournament.name);
     const room = tournament.room ?? "";
-    const key = `${normalized}|${room}|${brazilDateKey(new Date(tournament.start_at))}|${brazilHourBucket(new Date(tournament.start_at))}`;
+    const startAt = new Date(tournament.start_at);
+    if (!Number.isFinite(startAt.getTime())) continue;
+    const normalizedName = normalizeTournamentName(tournament.name);
+    const variant =
+      pattern.id === "ggpoker-community"
+        ? normalizedName
+        : pattern.id === "wpt-cardschat-100"
+          ? tournament.name.match(/\b(bronze|silver|platinum)\b/i)?.[1]?.toLowerCase() ?? "unspecified"
+          : "";
+    const key = `${pattern.id}|${variant}|${room}|${brazilDateKey(startAt)}|${brazilHourBucket(startAt)}`;
     const bucket = groups.get(key);
     if (bucket) bucket.push(tournament);
     else groups.set(key, [tournament]);
@@ -3236,7 +3258,11 @@ export function applyRecurringTournamentMatching(
 
   let passwordsMatched = 0;
   for (const group of groups.values()) {
-    const withPassword = group.filter((t) => Boolean(t.password?.trim()));
+    const withPassword = group.filter(
+      (t) =>
+        t.password_status === "available" &&
+        validatePassword(t.password) !== null,
+    );
     const without = group.filter((t) => !Boolean(t.password?.trim()));
     if (withPassword.length === 0 || without.length === 0) continue;
 
@@ -3249,9 +3275,8 @@ export function applyRecurringTournamentMatching(
     for (const target of without) {
       // Never overwrite a password that is already filled.
       if (target.password?.trim()) continue;
-      target.password = best.password;
-      target.password_status =
-        best.password_status === "available" ? "available" : target.password_status;
+      target.password = validatePassword(best.password);
+      target.password_status = "available";
       target.source_name = best.source_name;
       target.source_url = best.source_url;
       target.updated_at = best.updated_at;
@@ -3459,7 +3484,8 @@ async function fetchDiscoveredSources(
     .eq("status", "active")
     .lte("next_check_at", now.toISOString())
     .order("relevance_score", { ascending: false })
-    .limit(50);
+    .limit(50)
+    .abortSignal(AbortSignal.timeout(2_000));
 
   if (error || !sources) {
     console.error("Failed to fetch discovered sources:", error?.message);
@@ -3474,7 +3500,6 @@ async function fetchDiscoveredSources(
           url: row.url,
           rooms: (POKER_ROOMS as readonly PokerRoom[]),
           format: "discovered-source",
-          allowNoPassword: true,
         };
 
         const response = await fetch(row.url, {
@@ -3508,6 +3533,34 @@ async function fetchDiscoveredSources(
       }
     }),
   );
+}
+
+async function fetchHistoricalRecurringOccurrences(
+  now: Date,
+): Promise<HistoricalRecurringOccurrence[]> {
+  try {
+    const { getSupabase } = await import("./supabase");
+    const { data, error } = await getSupabase()
+      .from("tournaments")
+      .select("room, name")
+      .in("room", ["GGPoker", "WPT"])
+      .gte("start_at", new Date(now.getTime() - 90 * 86_400_000).toISOString())
+      .lt("start_at", now.toISOString())
+      .order("start_at", { ascending: false })
+      .limit(500)
+      .abortSignal(AbortSignal.timeout(2_000));
+    if (error) {
+      console.warn("Could not load recurring tournament history:", error.message);
+      return [];
+    }
+    return (data ?? []) as HistoricalRecurringOccurrence[];
+  } catch (error) {
+    console.warn(
+      "Recurring tournament history is unavailable:",
+      error instanceof Error ? error.message : String(error),
+    );
+    return [];
+  }
 }
 
 export async function collectTournaments(now = new Date()) {
@@ -3606,7 +3659,11 @@ export async function collectTournaments(now = new Date()) {
 
     let passwordsMatched = 0;
     try {
-      const result = applyRecurringTournamentMatching(allTournaments);
+      const historicalOccurrences = await fetchHistoricalRecurringOccurrences(now);
+      const result = applyRecurringTournamentMatching(
+        allTournaments,
+        historicalOccurrences,
+      );
       passwordsMatched = result.passwordsMatched;
     } catch (matchingError) {
       console.error(

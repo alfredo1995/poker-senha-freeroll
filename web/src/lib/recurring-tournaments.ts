@@ -561,7 +561,7 @@ export function normalizeTournamentName(name: string): string {
     .replace(/\b(freeroll|freerolls|torneio|torneios|com|br|poker)\b/g, " ")
     .replace(/\b\d+(?:[.,]\d{3})*(?:\.\d{1,2})?\s*(usd|eur|brl|gbp)?\b/g, " ")
     .replace(
-      /\b(ggpoker|acr|pokerstars|partypoker|wpt|coinpoker|888poker|redstar|pppoker|suprema|7k|champion|kkpoker|pokerking|ignition|yapoker|betonline|tigergaming|jackpoker)\b/g,
+      /\b(gg\s*poker|ggpoker|americas\s*cardroom|acr|poker\s*stars|pokerstars|party\s*poker|partypoker|wpt\s*global|wpt|coin\s*poker|coinpoker|888\s*poker|888poker|red\s*star(?:\s*poker)?|redstar|pp\s*poker|pppoker|suprema(?:\s*poker)?|7k(?:\s*poker)?|champion\s*poker|championpoker|kk\s*poker|kkpoker|poker\s*king|pokerking|ignition(?:\s*poker)?|ya\s*poker|yapoker|bet\s*online|betonline(?:\s*poker)?|tiger\s*(?:gaming|poker)|tigergaming|jack\s*poker|jackpoker)\b/g,
       " ",
     )
     .replace(/\s+/g, " ")
@@ -582,7 +582,7 @@ export function classifyTournament(
 
   for (const entry of RECURRING_TOURNAMENT_CATALOG) {
     // Quando a entrada tem sala definida, só casa se a sala coincidir.
-    if (entry.room && tournament.room && entry.room !== tournament.room) {
+    if (entry.room && entry.room !== tournament.room) {
       continue;
     }
     const matchesName = entry.namePatterns.some(

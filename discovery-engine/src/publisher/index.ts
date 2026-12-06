@@ -2,7 +2,7 @@ import axios from "axios";
 import { config } from "../shared/config.js";
 import { logger } from "../shared/logger.js";
 import { getFreerollsForPublishing, updateFreerollStatus, logPublication, getRoomById } from "../db/supabase.js";
-import { FreerollStatus } from "../shared/types.js";
+import type { EntryType } from "../shared/types.js";
 
 const publisherLogger = logger.child({ component: "publisher" });
 
@@ -20,6 +20,7 @@ interface PublishedFreeroll {
   room_id: string | null;
   tournament_name: string | null;
   password: string | null;
+  entry_type: EntryType;
   starts_at: string | null;
   timezone: string | null;
   prize_pool: number | null;
@@ -77,9 +78,16 @@ async function publishSingleFreeroll(freeroll: PublishedFreeroll): Promise<void>
     name: freeroll.tournament_name,
     start_at: freeroll.starts_at,
     guaranteed_usd: freeroll.prize_pool,
-    password: freeroll.password,
-    password_status: freeroll.password ? "available" : "none",
-    password_available_at: freeroll.starts_at ? new Date(new Date(freeroll.starts_at).getTime() - 2 * 60 * 60 * 1000).toISOString() : null,
+    buy_in_usd: freeroll.buy_in,
+    password: freeroll.entry_type === "password" ? freeroll.password : null,
+    password_status:
+      freeroll.entry_type !== "password"
+        ? "none"
+        : freeroll.password
+          ? "available"
+          : "unknown",
+    password_available_at: null,
+    entry_type: freeroll.entry_type,
     source_name: "Auto Discovery",
     source_url: freeroll.registration_url ?? "",
   };

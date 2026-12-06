@@ -89,5 +89,9 @@ describe("Local run: geração recorrente + classificação (sem rede)", () => {
       expect(entry).not.toBeNull();
       expect(entry!.room).toBe(e.room);
     }
+
+    expect(
+      classifyTournament({ room: "WPT", name: "Exclusive Freeroll | $10,000 GTD" })?.entryType,
+    ).toBe("ticket");
   });
 });

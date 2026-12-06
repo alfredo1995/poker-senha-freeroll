@@ -58,6 +58,18 @@ export type TournamentRow = {
   updated_at: string;
 };
 
+export function validateTournamentPassword(
+  password: string | null | undefined,
+): string | null {
+  if (!password) return null;
+  const trimmed = password.trim();
+  return trimmed.length >= 4 &&
+    trimmed.length <= 20 &&
+    /^[A-Za-z0-9]+$/.test(trimmed)
+    ? trimmed
+    : null;
+}
+
 export function toTournament(row: TournamentRow): FreerollTournament {
   return {
     id: row.id,

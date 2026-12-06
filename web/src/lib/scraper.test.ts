@@ -5,12 +5,107 @@ import {
   generateRecurringTournaments,
   parseSourceHtml,
   RECURRING_TOURNAMENTS,
+  normalizeRoom,
 } from "./scraper";
+import { POKER_ROOMS } from "./types";
 import { isNoPasswordRequired } from "./tournament-status";
 
 const now = new Date("2026-11-26T12:00:00.000Z");
 
+describe("normalizeRoom", () => {
+  it("normalizes the requested room names and common aliases", () => {
+    const cases = [
+      ["PartyPoker", "PartyPoker"],
+      ["Coin Poker", "CoinPoker"],
+      ["Americas Cardroom", "ACR"],
+      ["888 Poker", "888poker"],
+      ["WPT Global", "WPT"],
+      ["Red Star Poker", "RedStar"],
+      ["Poker King", "PokerKing"],
+      ["GG Poker", "GGPoker"],
+      ["Suprema Poker", "Suprema"],
+      ["Bet Online", "BetOnline"],
+      ["Poker Stars", "PokerStars"],
+      ["7K Poker", "7K Poker"],
+      ["Champion Poker", "ChampionPoker"],
+      ["KK Poker", "KKPoker"],
+      ["Ignition Poker", "Ignition"],
+      ["Ya Poker", "YaPoker"],
+      ["Jack Poker", "JackPoker"],
+    ] as const;
+
+    for (const [alias, room] of cases) {
+      expect(normalizeRoom(alias, POKER_ROOMS)).toBe(room);
+    }
+    expect(normalizeRoom("JackPoker", POKER_ROOMS)).toBe("JackPoker");
+    expect(normalizeRoom("WPT-Global", POKER_ROOMS)).toBe("WPT");
+  });
+});
+
 describe("parseSourceHtml", () => {
+  it("extracts a discovered JackPoker freeroll and does not infer a password-free entry", async () => {
+    const [tournament] = await parseSourceHtml(
+      `<article>Jack Poker freeroll today 20:00 Prize $100</article>`,
+      {
+        name: "Discovered source",
+        url: "https://example.com/freerolls",
+        rooms: POKER_ROOMS,
+        format: "discovered-source",
+      },
+      now,
+    );
+
+    expect(tournament).toMatchObject({
+      room: "JackPoker",
+      guaranteed_usd: 100,
+      password: null,
+      password_status: "unknown",
+      entry_type: "password",
+    });
+  });
+
+  it("extracts ticket and invite entry types from access details", async () => {
+    const [ticket] = await parseSourceHtml(
+      `<article>GGPoker community freeroll ticket entry today 20:00 Prize $100</article>`,
+      {
+        name: "Discovered source",
+        url: "https://example.com/freerolls",
+        rooms: POKER_ROOMS,
+        format: "discovered-source",
+      },
+      now,
+    );
+    const [invite] = await parseSourceHtml(
+      `<article>WPT Global community freeroll invite only today 20:00 Prize $100</article>`,
+      {
+        name: "Discovered source",
+        url: "https://example.com/freerolls",
+        rooms: POKER_ROOMS,
+        format: "discovered-source",
+      },
+      now,
+    );
+
+    expect(ticket).toMatchObject({ entry_type: "ticket", password_status: "none" });
+    expect(invite).toMatchObject({ entry_type: "invite", password_status: "none" });
+  });
+
+  it("does not mistake an exclusive freeroll for an invitation", async () => {
+    const [tournament] = await parseSourceHtml(
+      `<article>WPT Global Exclusive Freeroll today 20:00 Prize $100</article>`,
+      {
+        name: "Discovered source",
+        url: "https://example.com/freerolls",
+        rooms: POKER_ROOMS,
+        format: "discovered-source",
+        allowNoPassword: true,
+      },
+      now,
+    );
+
+    expect(tournament.entry_type).not.toBe("invite");
+  });
+
   it("parses a public tournament card with a password and Brazil local time", async () => {
     const source = {
       name: "Freerolls Brasil",
@@ -265,7 +360,7 @@ describe("parseSourceHtml", () => {
 
 function makeScrapedTournament(overrides: Partial<{
   id: string;
-  room: "CoinPoker" | "GGPoker";
+  room: import("./types").PokerRoom;
   name: string;
   start_at: string;
   password: string | null;
@@ -356,6 +451,74 @@ describe("applyRecurringTournamentMatching", () => {
     const { passwordsMatched } = applyRecurringTournamentMatching(tournaments);
     expect(passwordsMatched).toBe(0);
     expect(tournaments[1].password).toBeNull();
+  });
+
+  it("matches normalized WPT Global series titles without crossing occurrence slots", () => {
+    const tournaments = [
+      makeScrapedTournament({
+        id: "published",
+        room: "WPT",
+        name: "WPT Global CardsChat $100 Bronze Freeroll",
+        password: "BRONZE123",
+        password_status: "available",
+      }),
+      makeScrapedTournament({
+        id: "candidate",
+        room: "WPT",
+        name: "$100 CardsChat Bronze Level WPT Global",
+        password: null,
+      }),
+      makeScrapedTournament({
+        id: "next-occurrence",
+        room: "WPT",
+        name: "$100 CardsChat Bronze Level WPT Global",
+        password: null,
+        start_at: "2026-11-28T20:00:00.000Z",
+      }),
+    ];
+
+    expect(applyRecurringTournamentMatching(tournaments).passwordsMatched).toBe(1);
+    expect(tournaments[1].password).toBe("BRONZE123");
+    expect(tournaments[1].password_status).toBe("available");
+    expect(tournaments[2].password).toBeNull();
+  });
+
+  it("only propagates verified passwords and keeps GGPoker communities isolated", () => {
+    const unverified = [
+      makeScrapedTournament({
+        id: "unverified",
+        room: "GGPoker",
+        name: "GGPoker Reddit Community Freeroll",
+        password: "REDDIT123",
+        password_status: "unknown",
+      }),
+      makeScrapedTournament({
+        id: "reddit-target",
+        room: "GGPoker",
+        name: "GGPoker Reddit Community Freeroll",
+        password: null,
+      }),
+    ];
+    expect(applyRecurringTournamentMatching(unverified).passwordsMatched).toBe(0);
+    expect(unverified[1].password).toBeNull();
+
+    const otherCommunity = [
+      makeScrapedTournament({
+        id: "reddit",
+        room: "GGPoker",
+        name: "GGPoker Reddit Community Freeroll",
+        password: "REDDIT123",
+        password_status: "available",
+      }),
+      makeScrapedTournament({
+        id: "creator",
+        room: "GGPoker",
+        name: "GGPoker Creator Community Freeroll",
+        password: null,
+      }),
+    ];
+    expect(applyRecurringTournamentMatching(otherCommunity).passwordsMatched).toBe(0);
+    expect(otherCommunity[1].password).toBeNull();
   });
 });
 
@@ -695,6 +858,40 @@ describe("Fix: Recurring matching across name formats + persistence", () => {
     expect(passwordsMatched).toBe(0);
     expect(tournaments[1].password).toBeNull();
   });
+
+  it("matches name variants by recurring series and rejects unverified passwords", () => {
+    const variants = [
+      makeScrapedTournament({
+        id: "password",
+        name: "CoinPoker Level Up Freeroll",
+        password: "LEVELUP123",
+        password_status: "available",
+      }),
+      makeScrapedTournament({
+        id: "listing",
+        name: "Level Up Freeroll",
+        password: null,
+      }),
+    ];
+    expect(applyRecurringTournamentMatching(variants).passwordsMatched).toBe(1);
+    expect(variants[1].password).toBe("LEVELUP123");
+
+    const unverified = [
+      makeScrapedTournament({
+        id: "unverified",
+        name: "CoinPoker Level Up Freeroll",
+        password: "LEVELUP123",
+        password_status: "unknown",
+      }),
+      makeScrapedTournament({
+        id: "target",
+        name: "Level Up Freeroll",
+        password: null,
+      }),
+    ];
+    expect(applyRecurringTournamentMatching(unverified).passwordsMatched).toBe(0);
+    expect(unverified[1].password).toBeNull();
+  });
 });
 
 describe("Gerador de torneios recorrentes abertos", () => {
@@ -926,6 +1123,52 @@ describe("Casamento automático de senhas (WPT Global e GGPoker)", () => {
     expect(tournaments[1].password).toBeNull();
   });
 
+  it("does not copy a password from a previous occurrence supplied as history", () => {
+    const current = [
+      make({
+        id: "current",
+        room: "WPT",
+        name: "PokerWired Freeroll",
+        start_at: "2026-12-05T20:00:00.000Z",
+        password: null,
+      }),
+    ];
+    const historicalOccurrence = [
+      { room: "WPT", name: "PokerWired Freeroll" },
+    ];
+    expect(
+      applyRecurringTournamentMatching(current, historicalOccurrence).passwordsMatched,
+    ).toBe(0);
+    expect(current[0].password).toBeNull();
+  });
+
+  it("uses a historical GGPoker occurrence to recognize a renamed current candidate", () => {
+    const current = [
+      make({
+        id: "published",
+        room: "GGPoker",
+        name: "Reddit Community Freeroll",
+        password: "REDIT",
+        password_status: "available",
+      }),
+      make({
+        id: "scheduled",
+        room: "GGPoker",
+        name: "Reddit Community Freeroll",
+        password: null,
+      }),
+    ];
+
+    const historicalOccurrence = [
+      { room: "GGPoker", name: "GGPoker Reddit Community Freeroll" },
+    ];
+    expect(
+      applyRecurringTournamentMatching(current, historicalOccurrence).passwordsMatched,
+    ).toBe(1);
+    expect(current[1].password).toBe("REDIT");
+    expect(current[1].password_status).toBe("available");
+  });
+
   it("nunca sobrescreve senha já salva com null em ciclo posterior", () => {
     const tournaments = [
       make({ id: "a", room: "WPT", name: "PokerWired Freeroll", password: "SENHA", password_status: "available" }),
@@ -938,5 +1181,19 @@ describe("Casamento automático de senhas (WPT Global e GGPoker)", () => {
     const r2 = applyRecurringTournamentMatching(tournaments);
     expect(r2.passwordsMatched).toBe(0);
     expect(tournaments[1].password).toBe("SENHA");
+  });
+
+  describe("scraper fallback without upstream sources or persistence", () => {
+    it("returns catalog occurrences when public fetches fail", async () => {
+      const originalFetch = globalThis.fetch;
+      globalThis.fetch = async () => new Response("", { status: 503 });
+      try {
+        const { tournaments } = await collectTournaments(now);
+        expect(tournaments.length).toBeGreaterThan(0);
+        expect(tournaments.some((tournament) => tournament.entry_type === "none")).toBe(true);
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
+    });
   });
 });

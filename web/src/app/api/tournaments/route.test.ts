@@ -73,4 +73,21 @@ describe("GET /api/tournaments response mapping", () => {
       warning,
     });
   });
+
+  it("serves scraper fallback rows in the camelCase contract without persistence", async () => {
+    const response = buildResponse(
+      [toTournament(row)],
+      [{ source: "https://example.com/freerolls", records: 1 }],
+      false,
+    );
+    const payload = await response.json();
+
+    expect(payload).toMatchObject({
+      persistenceEnabled: false,
+      sourceOutcomes: [{ source: "https://example.com/freerolls", records: 1 }],
+      tournaments: [{ startAt: row.start_at, passwordStatus: "available" }],
+    });
+    expect(payload.tournaments[0]).not.toHaveProperty("start_at");
+    expect(payload.tournaments[0]).not.toHaveProperty("password_status");
+  });
 });

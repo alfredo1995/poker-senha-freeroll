@@ -17,6 +17,7 @@ export enum PokerRoom {
   YaPoker = "YaPoker",
   BetOnline = "BetOnline",
   TigerGaming = "TigerGaming",
+  JackPoker = "JackPoker",
 }
 
 export const POKER_ROOM_ALIASES: Record<string, PokerRoom> = {
@@ -26,6 +27,8 @@ export const POKER_ROOM_ALIASES: Record<string, PokerRoom> = {
   "acr poker": PokerRoom.ACR,
   "acrpoker": PokerRoom.ACR,
   "acr": PokerRoom.ACR,
+  "americas cardroom": PokerRoom.ACR,
+  "americascardroom": PokerRoom.ACR,
   "wpt global": PokerRoom.WPT,
   "wptglobal": PokerRoom.WPT,
   "wpt": PokerRoom.WPT,
@@ -41,6 +44,7 @@ export const POKER_ROOM_ALIASES: Record<string, PokerRoom> = {
   "888poker": PokerRoom.Eight88poker,
   "888": PokerRoom.Eight88poker,
   "red star": PokerRoom.RedStar,
+  "red star poker": PokerRoom.RedStar,
   "redstar": PokerRoom.RedStar,
   "pppoker": PokerRoom.PPPoker,
   "pp poker": PokerRoom.PPPoker,
@@ -60,12 +64,23 @@ export const POKER_ROOM_ALIASES: Record<string, PokerRoom> = {
   "yapoker": PokerRoom.YaPoker,
   "bet online": PokerRoom.BetOnline,
   "betonline": PokerRoom.BetOnline,
+  "betonline poker": PokerRoom.BetOnline,
   "tiger gaming": PokerRoom.TigerGaming,
   "tigergaming": PokerRoom.TigerGaming,
+  "tiger poker": PokerRoom.TigerGaming,
+  "jack poker": PokerRoom.JackPoker,
+  "jackpoker": PokerRoom.JackPoker,
 };
 
 export function normalizeRoomName(name: string): PokerRoom | null {
-  const normalized = name.toLowerCase().trim();
+  const normalized = name
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/['’]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .replace(/\s+/g, " ");
   return POKER_ROOM_ALIASES[normalized] ?? null;
 }
 

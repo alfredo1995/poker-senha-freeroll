@@ -3,7 +3,8 @@ import { z } from "zod";
 import { config } from "../shared/config.js";
 import { logger } from "../shared/logger.js";
 import { normalizeRoomName, PokerRoom } from "../shared/poker-rooms.js";
-import { FreerollExtraction, SourceType } from "../shared/types.js";
+import { EntryType, FreerollExtraction, SourceType } from "../shared/types.js";
+import { inferEntryType } from "../shared/entry-type.js";
 import { addDeduplicateJob } from "../orchestrator/queues.js";
 import {
   upsertFreeroll,
@@ -28,6 +29,7 @@ const FreerollExtractionSchema = z.object({
   room: z.string().nullable(),
   tournament_name: z.string().nullable(),
   password: z.string().nullable(),
+  entry_type: z.enum(["password", "none", "ticket", "invite"]).optional(),
   date: z.string().nullable(),
   time: z.string().nullable(),
   timezone: z.string().nullable(),
@@ -89,6 +91,9 @@ export function sanitizePassword(raw: unknown): string | null {
   const trimmed = raw.trim();
   if (trimmed.length < 4 || trimmed.length > 20) return null;
   if (!/^[A-Za-z0-9]+$/.test(trimmed)) return null;
+  if (/^(none|nopass(?:word)?|no|open|ticket|invite|pending|unknown)$/i.test(trimmed)) {
+    return null;
+  }
   return trimmed;
 }
 
@@ -142,6 +147,7 @@ Return a JSON object with this exact schema:
       "room": "string|null",           // Poker room name (e.g., "GGPoker", "ACR", "PokerStars")
       "tournament_name": "string|null", // Tournament name
       "password": "string|null",        // Password if mentioned
+      "entry_type": "password|none|ticket|invite", // Access method
       "date": "string|null",            // Date in YYYY-MM-DD format
       "time": "string|null",            // Time in HH:MM 24-hour format
       "timezone": "string|null",        // Timezone if mentioned (e.g., "UTC", "EST", "BRT")
@@ -159,13 +165,14 @@ Rules:
 1. Only extract information explicitly present in the text. Do not hallucinate.
 2. If multiple tournaments in text, return array with multiple objects.
 3. Password must be explicitly stated - do not guess codes.
-4. Recognize poker room names and aliases (GG, GGPoker, ACR, PokerStars, PartyPoker, WPT, CoinPoker, 888poker, etc.)
+4. Recognize poker room names and aliases (GG, GGPoker, ACR, PokerStars, PartyPoker, WPT Global, CoinPoker, 888poker, RedStar, PokerKing, Suprema, BetOnline, 7K Poker, ChampionPoker, KKPoker, Ignition, YaPoker, JackPoker, etc.)
 5. Parse relative dates like "today", "tomorrow", "tonight" based on current date.
 6. Recognize timezones: UTC, GMT, EST, EDT, PST, PDT, CET, CEST, BRT, BRST, MSK.
 7. Prize pool: extract numbers with $ or currency symbols.
 8. Freerolls have buy_in = 0 or null.
-9. Confidence: 0.9+ for clear extractions, 0.5-0.8 for partial, <0.5 for uncertain.
-10. Evidence: quote the exact relevant text segment (max 200 chars).
+9. Classify access as "password" only when a password is required, "none" for open entry, "ticket" for ticket entry, or "invite" for invitation-only entry. Do not treat tickets or invitations as passwords.
+10. Confidence: 0.9+ for clear extractions, 0.5-0.8 for partial, <0.5 for uncertain.
+11. Evidence: quote the exact relevant text segment (max 200 chars).
 
 Current date: {{CURRENT_DATE}}
 Current time: {{CURRENT_TIME}} ({{TIMEZONE}})
@@ -273,6 +280,7 @@ interface DeterministicExtraction {
   room: string | null;
   tournamentName: string | null;
   password: string | null;
+  entryType: EntryType;
   date: string | null;
   time: string | null;
   timezone: string | null;
@@ -287,13 +295,13 @@ interface DeterministicExtraction {
 
 const ROOM_PATTERNS = [
   { pattern: /\b(GGPoker|GG\s*Poker)\b/gi, name: "GGPoker" },
-  { pattern: /\b(ACR|Americas\s*Cardroom)\b/gi, name: "ACR" },
+  { pattern: /\b(ACR|America'?s?\s*Cardroom)\b/gi, name: "ACR" },
   { pattern: /\b(PokerStars|Poker\s*Stars)\b/gi, name: "PokerStars" },
   { pattern: /\b(PartyPoker|Party\s*Poker)\b/gi, name: "PartyPoker" },
   { pattern: /\b(WPT|WPT\s*Global)\b/gi, name: "WPT" },
   { pattern: /\b(CoinPoker|Coin\s*Poker)\b/gi, name: "CoinPoker" },
   { pattern: /\b(888poker|888\s*Poker)\b/gi, name: "888poker" },
-  { pattern: /\b(RedStar|Red\s*Star\s*Poker)\b/gi, name: "RedStar" },
+  { pattern: /\b(RedStar|Red\s*Star(?:\s*Poker)?)\b/gi, name: "RedStar" },
   { pattern: /\b(PPPoker|PP\s*Poker)\b/gi, name: "PPPoker" },
   { pattern: /\b(Suprema|Suprema\s*Poker)\b/gi, name: "Suprema" },
   { pattern: /\b(7K\s*Poker|7K)\b/gi, name: "7K Poker" },
@@ -304,6 +312,7 @@ const ROOM_PATTERNS = [
   { pattern: /\b(YaPoker|Ya\s*Poker)\b/gi, name: "YaPoker" },
   { pattern: /\b(BetOnline|Bet\s*Online)\b/gi, name: "BetOnline" },
   { pattern: /\b(TigerGaming|Tiger\s*Gaming)\b/gi, name: "TigerGaming" },
+  { pattern: /\b(JackPoker|Jack\s*Poker)\b/gi, name: "JackPoker" },
 ];
 
 const PASSWORD_PATTERNS = [
@@ -409,6 +418,12 @@ export function deterministicParse(text: string): DeterministicExtraction[] {
   const dates = extractDates(text);
   const times = extractTimes(text);
   const tournamentName = extractTournamentName(text);
+  const entryType = inferEntryType(
+    tournamentName,
+    text,
+    undefined,
+    passwords.length > 0,
+  );
 
   if (passwords.length > 0 || room || tournamentName) {
     // Calculate confidence based on available signals
@@ -422,7 +437,8 @@ export function deterministicParse(text: string): DeterministicExtraction[] {
     results.push({
       room,
       tournamentName,
-      password: passwords[0] ?? null,
+      password: entryType === EntryType.Password ? passwords[0] ?? null : null,
+      entryType,
       date: dates[0] ?? null,
       time: times[0] ?? null,
       timezone: null,
@@ -449,13 +465,21 @@ function validateAndConvertExtraction(ext: ValidatedExtraction, sourceUrl: strin
     return null;
   }
 
-  // Sanitize password
-  const password = sanitizePassword(ext.password);
+  const sanitizedPassword = sanitizePassword(ext.password);
+  const entryType = inferEntryType(
+    ext.tournament_name,
+    ext.evidence,
+    ext.entry_type as EntryType | undefined,
+    Boolean(sanitizedPassword),
+  );
+  const password =
+    entryType === EntryType.Password ? sanitizedPassword : null;
 
   return {
     room: ext.room,
     tournamentName: ext.tournament_name,
     password,
+    entryType,
     date: ext.date,
     time: ext.time,
     timezone: ext.timezone,
@@ -572,6 +596,7 @@ export async function extractFreerolls(
           roomId,
           tournamentName: ext.tournamentName,
           password: ext.password,
+          entryType: ext.entryType,
           startsAt,
           timezone: ext.timezone,
           prizePool: ext.prizePool,
@@ -586,7 +611,7 @@ export async function extractFreerolls(
         parserLogger.debug({ freerollId: id, isNew, confidence: ext.confidence }, "Freeroll processed");
 
         // If password found, store in password history
-        if (ext.password && ext.password.trim()) {
+        if (ext.entryType === EntryType.Password && ext.password?.trim()) {
           validPasswords++;
           await insertTournamentPassword({
             freerollId: id,
@@ -657,6 +682,7 @@ async function extractWithDeterministicParser(
         roomId,
         tournamentName: ext.tournamentName,
         password: ext.password,
+        entryType: ext.entryType,
         startsAt,
         timezone: ext.timezone,
         prizePool: ext.prizePool,
@@ -670,7 +696,7 @@ async function extractWithDeterministicParser(
 
       parserLogger.debug({ freerollId: id, isNew, confidence: ext.confidence }, "Deterministic freeroll processed");
 
-      if (ext.password && ext.password.trim()) {
+      if (ext.entryType === EntryType.Password && ext.password?.trim()) {
         validPasswords++;
         await insertTournamentPassword({
           freerollId: id,

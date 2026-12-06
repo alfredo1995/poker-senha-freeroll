@@ -1,6 +1,7 @@
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import { config } from "../shared/config.js";
 import { logger } from "../shared/logger.js";
+import type { EntryType } from "../shared/types.js";
 
 const dbLogger = logger.child({ component: "database" });
 
@@ -356,6 +357,7 @@ export interface FreerollRow {
   room_id: string | null;
   tournament_name: string | null;
   password: string | null;
+  entry_type: EntryType;
   starts_at: string | null;
   timezone: string | null;
   prize_pool: number | null;
@@ -374,6 +376,7 @@ export async function upsertFreeroll(freeroll: {
   roomId: string | null;
   tournamentName: string | null;
   password: string | null;
+  entryType: EntryType;
   startsAt: Date | null;
   timezone: string | null;
   prizePool: number | null;
@@ -390,7 +393,7 @@ export async function upsertFreeroll(freeroll: {
   // Check for existing by fingerprint
   const { data: existing, error: checkError } = await client
     .from("freerolls")
-    .select("id, password, confidence")
+    .select("id, password, confidence, entry_type")
     .eq("fingerprint", freeroll.fingerprint)
     .maybeSingle();
 
@@ -401,7 +404,8 @@ export async function upsertFreeroll(freeroll: {
   if (existing) {
     // Update if new data is better (higher confidence or new password)
     const shouldUpdate = freeroll.confidence > (existing.confidence ?? 0) ||
-      (freeroll.password && !existing.password);
+      (freeroll.password && !existing.password) ||
+      freeroll.entryType !== existing.entry_type;
 
     if (shouldUpdate) {
       const { error } = await client
@@ -410,6 +414,7 @@ export async function upsertFreeroll(freeroll: {
           room_id: freeroll.roomId,
           tournament_name: freeroll.tournamentName,
           password: freeroll.password,
+          entry_type: freeroll.entryType,
           starts_at: freeroll.startsAt?.toISOString() ?? null,
           timezone: freeroll.timezone,
           prize_pool: freeroll.prizePool,
@@ -438,6 +443,7 @@ export async function upsertFreeroll(freeroll: {
       room_id: freeroll.roomId,
       tournament_name: freeroll.tournamentName,
       password: freeroll.password,
+      entry_type: freeroll.entryType,
       starts_at: freeroll.startsAt?.toISOString() ?? null,
       timezone: freeroll.timezone,
       prize_pool: freeroll.prizePool,

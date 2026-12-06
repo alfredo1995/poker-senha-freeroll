@@ -101,6 +101,10 @@ The system runs searches in multiple languages:
 - **Portuguese**: "senha freeroll", "senha torneio poker", "freeroll hoje senha"
 - **Spanish**: "contraseña freeroll", "password poker gratis"
 - **Room-specific**: "GGPoker freeroll password", "ACR freeroll password", etc.
+- Recurring GGPoker and WPT Global partner-event queries are seeded separately.
+  Passwords are matched by room, normalized event identity, and occurrence
+  date/time; an extracted password from an earlier date is not treated as
+  available for a later occurrence.
 
 Queries are stored in `discovery_queries` table and scheduled via BullMQ.
 

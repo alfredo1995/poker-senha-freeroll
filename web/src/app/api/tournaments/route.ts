@@ -1,7 +1,13 @@
 import { NextResponse } from "next/server";
 import { getSupabase, upsertTournamentsResilient } from "@/lib/supabase";
 import { hasPasswordBeforeStart, LATE_REG_WINDOW_MS } from "@/lib/tournament-status";
-import { toTournament, type FreerollTournament, type TournamentRow } from "@/lib/types";
+import {
+  toTournament,
+  validateTournamentPassword,
+  type EntryType,
+  type FreerollTournament,
+  type TournamentRow,
+} from "@/lib/types";
 import type { SourceOutcome } from "@/lib/scraper";
 import { randomUUID } from "node:crypto";
 
@@ -83,6 +89,12 @@ export async function GET(request: Request) {
       return buildResponse(tournaments, outcomes, false);
     }
 
+    let fallbackResult: Awaited<ReturnType<typeof collectTournamentsFallback>> | null = null;
+    const collectFallbackOnce = async () => {
+      fallbackResult ??= await collectTournamentsFallback();
+      return fallbackResult;
+    };
+
     // Com Supabase: tenta ler do banco primeiro.
     let supabase: ReturnType<typeof getSupabase>;
     try {
@@ -90,7 +102,7 @@ export async function GET(request: Request) {
     } catch (supabaseError) {
       console.error("getSupabase falhou:", supabaseError);
       // Fallback para fontes públicas se Supabase não puder ser inicializado.
-      const { tournaments, outcomes } = await collectTournamentsFallback();
+      const { tournaments, outcomes } = await collectFallbackOnce();
       return buildResponse(
         tournaments,
         outcomes,
@@ -101,7 +113,7 @@ export async function GET(request: Request) {
 
     if (refresh) {
       try {
-        const result = await collectTournamentsFallback();
+        const result = await collectFallbackOnce();
         if (result.tournaments.length > 0) {
           await upsertTournamentsResilient(result.tournaments);
         }
@@ -127,7 +139,7 @@ export async function GET(request: Request) {
     if (error) {
       console.error("Supabase query error:", error.message);
       // Se o banco falhar, tenta fontes públicas como fallback.
-      const { tournaments, outcomes } = await collectTournamentsFallback();
+      const { tournaments, outcomes } = await collectFallbackOnce();
       return buildResponse(
         tournaments,
         outcomes,
@@ -142,7 +154,7 @@ export async function GET(request: Request) {
     if (!refresh && (!data || data.length === 0)) {
       console.warn("Supabase returned empty data, falling back to public sources");
       try {
-        const result = await collectTournamentsFallback();
+        const result = await collectFallbackOnce();
         if (result.tournaments.length > 0) {
           await upsertTournamentsResilient(result.tournaments);
         }
@@ -159,13 +171,22 @@ export async function GET(request: Request) {
       }
     }
 
+    if (!data || data.length === 0) {
+      const emptyResult = await collectFallbackOnce();
+      return buildResponse(
+        emptyResult.tournaments,
+        emptyResult.outcomes,
+        persistenceEnabled,
+        warning ?? "Supabase query returned no tournament rows; serving public-source results.",
+      );
+    }
+
     let tournaments: FreerollTournament[];
     try {
       tournaments = ((data ?? []) as TournamentRow[]).map(toTournament);
     } catch (mappingError) {
       console.error("Falha ao mapear torneios do Supabase:", mappingError);
-      const { tournaments: fallbackTournaments, outcomes } =
-        await collectTournamentsFallback();
+      const { tournaments: fallbackTournaments, outcomes } = await collectFallbackOnce();
       return buildResponse(
         fallbackTournaments,
         outcomes,
@@ -221,12 +242,42 @@ export async function POST(request: Request) {
       password,
       password_status,
       password_available_at,
+      entry_type,
       source_name,
       source_url,
     } = body;
 
     if (!room || !name) {
       return NextResponse.json({ error: "Missing required fields: room, name" }, { status: 400 });
+    }
+
+    if (password !== undefined && password !== null && typeof password !== "string") {
+      return NextResponse.json({ error: "Senha inválida." }, { status: 400 });
+    }
+    const validPassword = validateTournamentPassword(password);
+    if (password && !validPassword) {
+      return NextResponse.json({ error: "Senha inválida." }, { status: 400 });
+    }
+
+    const entryTypes: EntryType[] = ["password", "none", "ticket", "invite"];
+    const resolvedEntryType = entry_type ?? (validPassword ? "password" : "none");
+    if (!entryTypes.includes(resolvedEntryType)) {
+      return NextResponse.json({ error: "Tipo de entrada inválido." }, { status: 400 });
+    }
+
+    const passwordStatuses = ["available", "pending", "none", "unknown"] as const;
+    const resolvedPasswordStatus =
+      password_status ??
+      (validPassword
+        ? "available"
+        : resolvedEntryType === "password"
+          ? "unknown"
+          : "none");
+    if (
+      !passwordStatuses.includes(resolvedPasswordStatus) ||
+      (resolvedPasswordStatus === "available" && !validPassword)
+    ) {
+      return NextResponse.json({ error: "Status da senha inválido." }, { status: 400 });
     }
 
     const tournament = {
@@ -236,10 +287,10 @@ export async function POST(request: Request) {
       start_at: start_at || new Date().toISOString(),
       guaranteed_usd: guaranteed_usd || 0,
       buy_in_usd: buy_in_usd ?? null,
-      password: password || null,
-      password_status: password_status || (password ? "available" : "none"),
+      password: validPassword,
+      password_status: resolvedPasswordStatus,
       password_available_at: password_available_at || null,
-      entry_type: "password",
+      entry_type: resolvedEntryType,
       source_name: source_name || "Auto Discovery",
       source_url: source_url || "",
       updated_at: new Date().toISOString(),
