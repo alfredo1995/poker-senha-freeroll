@@ -972,21 +972,24 @@ function makeTournament(
   const isInvite = /\b(convite|invite|entrada via)\b/i.test(accessText);
 
   // Use new validation utilities
-  const password = validatePassword(passwordText);
+  let password =
+    validatePassword(passwordText) ??
+    extractPasswordFromFreeform(passwordText ?? "");
   let status: PasswordStatus = "unknown";
   let entryType: EntryType = "password";
 
   if (isTicket || isInvite) {
+    password = null;
     entryType = isTicket ? "ticket" : "invite";
     status = "none";
+  } else if (password) {
+    status = "available";
+    entryType = "password";
   } else if (isPasswordPending(passwordText)) {
     status = "pending";
   } else if (isPasswordNone(passwordText) || (source.allowNoPassword && password === null)) {
     status = "none";
     entryType = "none";
-  } else if (password) {
-    status = "available";
-    entryType = "password";
   } else {
     status = "unknown";
     entryType = "password";
@@ -2493,18 +2496,22 @@ function extractPasswordFromFreeform(text: string): string | null {
     "senha", "password", "pass", "código", "code",
     "sem", "not", "required", "freeroll", "aberto", "open",
     "none", "nopass", "nopassword", "nenhuma", "não há", "nao ha", "sem password", "no password",
-    "sem senha", "a definir", "aguardando", "coming soon",
+    "sem senha", "a definir", "aguardando", "coming soon", "telegram", "discord",
+    "ticket", "bilhete", "invite", "convite", "pending", "unknown", "tbd",
+    "soon", "coming", "will", "posted", "published", "shared", "later", "available",
   ]);
   const isFalseValue = (raw: string): boolean =>
     falseValues.has(raw.trim().toLowerCase());
 
   const patterns = [
+    // Password table cells may contain a code followed by its publication note.
+    /^\s*([A-Za-z0-9]{4,20})\b(?=\s*(?:\(|[-–—,]|$))/gi,
     // Emoji key format: "🔑 : senha" or "🔑senha"
     /🔑\s*[:–-]?\s*([A-Za-z0-9]{4,20})\b/gi,
     // Label + colon: "Senha: X", "Password: X", etc.
-    /(?:senha|password|pass|código|code|senha do torneio)\s*[:–-]\s*([A-Za-z0-9]{4,20})\b/gi,
+    /(?:senha(?:\s+do\s+torneio)?|password|pass(?:word)?|passcode|pwd|código(?:\s+de\s+acesso)?|code)\s*[:–-]\s*([A-Za-z0-9]{4,20})\b/gi,
     // Label + space: "Senha X", "Password X"
-    /(?:senha|password|pass)\s+([A-Za-z0-9]{4,20})\b/gi,
+    /(?:senha|password|pass(?:word)?|passcode|pwd|código|code)\s+([A-Za-z0-9]{4,20})\b/gi,
     // Quoted: "X"
     /["']([A-Za-z0-9]{6,20})["']/g,
   ];
@@ -2575,8 +2582,8 @@ function stripFreeformSegments(
     }
   }
   // Remove password segments
-  result = result.replace(/(?:senha|password|pass|código|code|senha do torneio)\s*[:–-]\s*[A-Za-z0-9]{4,20}\b/gi, " ");
-  result = result.replace(/(?:senha|password|pass)\s+[A-Za-z0-9]{4,20}\b/gi, " ");
+  result = result.replace(/(?:senha(?:\s+do\s+torneio)?|password|pass(?:word)?|passcode|pwd|código(?:\s+de\s+acesso)?|code)\s*[:–-]\s*[A-Za-z0-9]{4,20}\b/gi, " ");
+  result = result.replace(/(?:senha|password|pass(?:word)?|passcode|pwd|código|code)\s+[A-Za-z0-9]{4,20}\b/gi, " ");
   result = result.replace(/["'][A-Za-z0-9]{6,20}["']/g, " ");
   // Remove prize segments
   result = result.replace(/(?:prize|premio|premiação|gtd|garantido)\s*[:–-]?\s*(?:R?\s*\$|€|£)?\s*\d+(?:[.,]\d{3})*(?:\.\d{1,2})?/gi, " ");

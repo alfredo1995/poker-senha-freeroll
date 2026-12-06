@@ -6,6 +6,7 @@ import {
   parseSourceHtml,
   RECURRING_TOURNAMENTS,
   normalizeRoom,
+  validatePassword,
 } from "./scraper";
 import { POKER_ROOMS } from "./types";
 import { isNoPasswordRequired } from "./tournament-status";
@@ -40,9 +41,132 @@ describe("normalizeRoom", () => {
     expect(normalizeRoom("JackPoker", POKER_ROOMS)).toBe("JackPoker");
     expect(normalizeRoom("WPT-Global", POKER_ROOMS)).toBe("WPT");
   });
+
+  it("extracts a labeled tournament candidate for every requested poker room", async () => {
+    const rooms = [
+      ["PartyPoker", "Party Poker"],
+      ["CoinPoker", "Coin Poker"],
+      ["ACR", "Americas Cardroom"],
+      ["888poker", "888 Poker"],
+      ["WPT", "WPT Global"],
+      ["RedStar", "Red Star Poker"],
+      ["PokerKing", "Poker King"],
+      ["GGPoker", "GG Poker"],
+      ["Suprema", "Suprema Poker"],
+      ["BetOnline", "Bet Online"],
+      ["PokerStars", "Poker Stars"],
+      ["7K Poker", "7K Poker"],
+      ["ChampionPoker", "Champion Poker"],
+      ["KKPoker", "KK Poker"],
+      ["Ignition", "Ignition Poker"],
+      ["YaPoker", "Ya Poker"],
+      ["JackPoker", "Jack Poker"],
+    ] as const;
+
+    for (const [room, alias] of rooms) {
+      const buyInText = room === "PartyPoker" ? "" : " — Buy-in: $0";
+      const [tournament] = await parseSourceHtml(
+        `<article>${alias} Partner Freeroll today 20:00 BRT — Password: ROOMPASS123 — Prize $50 GTD${buyInText}</article>`,
+        {
+          name: "Discovered partner source",
+          url: "https://example.com/freerolls",
+          rooms: POKER_ROOMS,
+          format: "discovered-source",
+        },
+        now,
+      );
+
+      expect(tournament, alias).toMatchObject({
+        room,
+        password: "ROOMPASS123",
+        password_status: "available",
+        entry_type: "password",
+        guaranteed_usd: 50,
+        buy_in_usd: room === "PartyPoker" ? null : 0,
+      });
+    }
+  });
+
+  it.each(["none", "open", "ticket", "invite", "comingsoon", "telegram"])(
+    "rejects access placeholders as passwords: %s",
+    (placeholder) => {
+      expect(validatePassword(placeholder)).toBeNull();
+    },
+  );
 });
 
 describe("parseSourceHtml", () => {
+  it("keeps an explicit password available when its field mentions Telegram", async () => {
+    const tournaments = await parseSourceHtml(
+      `<p>Poker Room: GGPoker<br>Date: December 7, 2026<br>Time: 20:00 BRT<br>Prize Pool: $100<br>Name: GGPoker Community Freeroll<br>Password: GGVALID12 (posted on Telegram)</p>`,
+      {
+        name: "Partner listing",
+        url: "https://example.com/gg",
+        rooms: ["GGPoker"],
+        format: "labeled-posts",
+      },
+      now,
+    );
+
+    expect(tournaments[0]).toMatchObject({
+      password: "GGVALID12",
+      password_status: "available",
+      entry_type: "password",
+    });
+  });
+
+  it("keeps future-publication markers pending instead of treating them as passwords", async () => {
+    const [tournament] = await parseSourceHtml(
+      `<p>Poker Room: GGPoker<br>Date: December 7, 2026<br>Time: 20:00 BRT<br>Prize Pool: $50<br>Name: GGPoker Community Freeroll<br>Password: coming soon</p>`,
+      {
+        name: "Partner listing",
+        url: "https://example.com/gg",
+        rooms: POKER_ROOMS,
+        format: "labeled-posts",
+      },
+      now,
+    );
+
+    expect(tournament).toMatchObject({
+      password: null,
+      password_status: "pending",
+    });
+  });
+
+  it("does not expose passwords on ticket or invite entries", async () => {
+    const [ticket] = await parseSourceHtml(
+      `<article>GGPoker microFestival ticket entry today 20:00 BRT Password: TICKET123 Prize $100</article>`,
+      {
+        name: "Partner listing",
+        url: "https://example.com/gg",
+        rooms: POKER_ROOMS,
+        format: "discovered-source",
+      },
+      now,
+    );
+    const [invite] = await parseSourceHtml(
+      `<article>WPT Global invite only community freeroll today 20:00 BRT Password: INVITE123 Prize $100</article>`,
+      {
+        name: "Partner listing",
+        url: "https://example.com/wpt",
+        rooms: POKER_ROOMS,
+        format: "discovered-source",
+      },
+      now,
+    );
+
+    expect(ticket).toMatchObject({
+      password: null,
+      password_status: "none",
+      entry_type: "ticket",
+    });
+    expect(invite).toMatchObject({
+      password: null,
+      password_status: "none",
+      entry_type: "invite",
+    });
+  });
+
   it("extracts a discovered JackPoker freeroll and does not infer a password-free entry", async () => {
     const [tournament] = await parseSourceHtml(
       `<article>Jack Poker freeroll today 20:00 Prize $100</article>`,
@@ -1257,16 +1381,16 @@ describe("Casamento automático de senhas (WPT Global e GGPoker)", () => {
 
   it("nunca sobrescreve senha já salva com null em ciclo posterior", () => {
     const tournaments = [
-      make({ id: "a", room: "WPT", name: "PokerWired Freeroll", password: "SENHA", password_status: "available" }),
+      make({ id: "a", room: "WPT", name: "PokerWired Freeroll", password: "TESTPASS", password_status: "available" }),
       make({ id: "b", room: "WPT", name: "PokerWired Freeroll", password: null }),
     ];
     const r1 = applyRecurringTournamentMatching(tournaments);
     expect(r1.passwordsMatched).toBe(1);
-    expect(tournaments[1].password).toBe("SENHA");
+    expect(tournaments[1].password).toBe("TESTPASS");
 
     const r2 = applyRecurringTournamentMatching(tournaments);
     expect(r2.passwordsMatched).toBe(0);
-    expect(tournaments[1].password).toBe("SENHA");
+    expect(tournaments[1].password).toBe("TESTPASS");
   });
 
   describe("scraper fallback without upstream sources or persistence", () => {

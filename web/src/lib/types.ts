@@ -63,11 +63,17 @@ export function validateTournamentPassword(
 ): string | null {
   if (!password) return null;
   const trimmed = password.trim();
-  return trimmed.length >= 4 &&
-    trimmed.length <= 20 &&
-    /^[A-Za-z0-9]+$/.test(trimmed)
-    ? trimmed
-    : null;
+  if (
+    trimmed.length < 4 ||
+    trimmed.length > 20 ||
+    !/^[A-Za-z0-9]+$/.test(trimmed) ||
+    /^(none|no|open|nopass(?:word)?|password|senha|sem|aberto|ticket|bilhete|invite|convite|pending|unknown|tbd|soon|coming|comingsoon|will|posted|published|shared|later|available|telegram|discord)$/i.test(
+      trimmed,
+    )
+  ) {
+    return null;
+  }
+  return trimmed;
 }
 
 export function toTournament(row: TournamentRow): FreerollTournament {
