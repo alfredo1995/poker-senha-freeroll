@@ -13,6 +13,11 @@ import {
 import type { FreerollTournament, PokerRoom } from "@/lib/types";
 import { POKER_ROOMS } from "@/lib/types";
 import { translate, type Lang } from "@/lib/i18n";
+import {
+  parseTournamentCache,
+  parseTournamentList,
+  TOURNAMENTS_CACHE_KEY,
+} from "@/lib/tournament-cache";
 
 const TELEGRAM_BOT_URL = "https://t.me/SenhaFreerollPokerBot";
 
@@ -25,7 +30,7 @@ type GridPokerRoom = (typeof POKER_ROOMS)[number];
 type GridTournament = Omit<FreerollTournament, "room"> & { room: GridPokerRoom };
 
 type ApiResponse = {
-  tournaments?: FreerollTournament[];
+  tournaments?: unknown;
   persistenceEnabled?: boolean;
   error?: string;
 };
@@ -37,6 +42,25 @@ type PasswordFilter = "all" | "available" | "none" | undefined;
 const GRID_ROOMS = POKER_ROOMS.filter((room) => room !== "TigerGaming");
 
 const DONATION_AMOUNTS = [5, 10, 20, 50, 100] as const;
+
+function formatCacheTimestamp(value: string, lang: Lang) {
+  const locale = lang === "pt" ? "pt-BR" : lang === "es" ? "es-ES" : "en-US";
+  return new Intl.DateTimeFormat(locale, {
+    dateStyle: "short",
+    timeStyle: "short",
+  }).format(new Date(value));
+}
+
+function readCachedTournamentList() {
+  try {
+    return parseTournamentCache(
+      window.localStorage.getItem(TOURNAMENTS_CACHE_KEY),
+    );
+  } catch (storageError) {
+    console.warn("Não foi possível ler o cache local da agenda:", storageError);
+    return null;
+  }
+}
 
 const roomLabels: Record<GridPokerRoom, string> = {
   GGPoker: "GGPoker",
@@ -173,67 +197,100 @@ const [now, setNow] = useState(() => new Date());
   const [donationModal, setDonationModal] = useState<{ open: boolean; step: "form" | "pix"; data?: { pixCopiaECola: string; qrcodeBase64: string; value: number } }>({ open: false, step: "form" });
   const [customAmount, setCustomAmount] = useState("");
   const [showCustom, setShowCustom] = useState(false);
-
-  const [apiFallbackUsed, setApiFallbackUsed] = useState(false);
+  const [cacheFallbackUsed, setCacheFallbackUsed] = useState(false);
+  const [cacheUpdatedAt, setCacheUpdatedAt] = useState<string | null>(null);
 
   const loadTournaments = useCallback(async (refresh = false) => {
-    if (refresh) setRefreshing(true);
-    else setLoading(true);
+    const cachedBeforeRequest = refresh ? null : readCachedTournamentList();
+
+    if (cachedBeforeRequest) {
+      setTournaments(cachedBeforeRequest.tournaments);
+      setPersistenceEnabled(cachedBeforeRequest.persistenceEnabled);
+      setCacheFallbackUsed(true);
+      setCacheUpdatedAt(cachedBeforeRequest.updatedAt);
+      setLoading(false);
+      setRefreshing(true);
+    } else if (refresh) {
+      setRefreshing(true);
+    } else {
+      setLoading(true);
+    }
     setError("");
 
-    // 1) Tenta a API
     try {
       const response = await fetch(
         refresh ? "/api/tournaments?refresh=1" : "/api/tournaments",
-        { cache: "no-store" },
+        { cache: "no-store", signal: AbortSignal.timeout(10_000) },
       );
       const text = await response.text();
       let result: ApiResponse;
       try {
-        result = JSON.parse(text) as ApiResponse;
+        const parsed: unknown = JSON.parse(text);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+          throw new Error("Resposta JSON não é um objeto.");
+        }
+        result = parsed as ApiResponse;
       } catch {
-        // API retornou HTML (erro 500 etc.) - não quebra o site
         throw new Error(
           `API retornou resposta inválida (HTTP ${response.status})`,
         );
       }
       if (!response.ok) throw new Error(result.error ?? "Não foi possível carregar os torneios.");
-      setTournaments(result.tournaments ?? []);
-      setPersistenceEnabled(result.persistenceEnabled !== false);
-      setApiFallbackUsed(false);
-      // Cacheia para fallback offline
+
+      const currentTournaments = parseTournamentList(result.tournaments);
+      if (!currentTournaments) {
+        throw new Error("A API retornou uma lista de torneios inválida.");
+      }
+
+      const cached = cachedBeforeRequest ?? readCachedTournamentList();
+
+      if (currentTournaments.length === 0 && cached) {
+        setTournaments(cached.tournaments);
+        setPersistenceEnabled(cached.persistenceEnabled);
+        setCacheFallbackUsed(true);
+        setCacheUpdatedAt(cached.updatedAt);
+        return;
+      }
+
+      const persistenceEnabled = result.persistenceEnabled !== false;
+      setTournaments(currentTournaments);
+      setPersistenceEnabled(persistenceEnabled);
+      setCacheFallbackUsed(false);
+
+      if (currentTournaments.length === 0) {
+        setCacheUpdatedAt(null);
+        return;
+      }
+
+      const updatedAt = new Date().toISOString();
+      setCacheUpdatedAt(updatedAt);
       try {
         window.localStorage.setItem(
-          "freeroll:tournaments-cache",
+          TOURNAMENTS_CACHE_KEY,
           JSON.stringify({
-            tournaments: result.tournaments ?? [],
-            fetchedAt: Date.now(),
-            persistenceEnabled: result.persistenceEnabled !== false,
+            tournaments: currentTournaments,
+            updatedAt,
+            persistenceEnabled,
           }),
         );
-      } catch {
-        // ignore storage errors
+      } catch (storageError) {
+        console.warn("Não foi possível salvar o cache local da agenda:", storageError);
       }
       return;
     } catch (loadError) {
-      // 2) Fallback: tenta cache local
-      try {
-        const cached = window.localStorage.getItem("freeroll:tournaments-cache");
-        if (cached) {
-          const parsed = JSON.parse(cached);
-          const tournaments = parsed.tournaments ?? [];
-          if (tournaments.length > 0) {
-            setTournaments(tournaments);
-            setPersistenceEnabled(parsed.persistenceEnabled !== false);
-            setApiFallbackUsed(true);
-            setLoading(false);
-            setRefreshing(false);
-            return;
-          }
-        }
-      } catch {
-        // ignore corrupt cache
+      const cached = cachedBeforeRequest ?? readCachedTournamentList();
+
+      if (cached) {
+        setTournaments(cached.tournaments);
+        setPersistenceEnabled(cached.persistenceEnabled);
+        setCacheFallbackUsed(true);
+        setCacheUpdatedAt(cached.updatedAt);
+        setError("");
+        return;
       }
+
+      setCacheFallbackUsed(false);
+      setCacheUpdatedAt(null);
       setError(
         loadError instanceof Error ? loadError.message : "Erro ao carregar torneios.",
       );
@@ -709,7 +766,15 @@ useEffect(() => {
             <span>{t("checkEnv")}</span>
           </div>
         )}
-        {!persistenceEnabled && (
+        {cacheFallbackUsed && cacheUpdatedAt && (
+          <div className="notice warning-notice" role="status">
+            <span>{t("localCacheNotice")}</span>
+            <time dateTime={cacheUpdatedAt}>
+              {formatCacheTimestamp(cacheUpdatedAt, lang)}
+            </time>
+          </div>
+        )}
+        {!persistenceEnabled && !cacheFallbackUsed && (
           <div className="notice warning-notice" role="status">
             {t("fallbackNotice")}
           </div>
