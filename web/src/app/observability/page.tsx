@@ -157,7 +157,7 @@ export default function ObservabilityPage() {
     <main className="page-shell">
       <header className="topbar" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "1rem" }}>
         <a className="brand" href="/" aria-label={`${t("brand")} - início`}>
-          <span className="brand-mark">♠</span>
+          <img className="brand-mark" src="/icons/icon-192.png" alt="" aria-hidden="true" width="30" height="30" />
           <span>{t("brand")}</span>
         </a>
         <div ref={langRef} style={{ position: "relative", marginLeft: "auto" }}>
