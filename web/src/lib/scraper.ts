@@ -3551,7 +3551,16 @@ export async function collectTournaments(now = new Date()) {
 
   // Busca fontes descobertas dinamicamente (Discovery Engine, Brave Search, etc.)
   // para não depender apenas da lista estática de fontes.
-  await fetchDiscoveredSources(now, collected, outcomes);
+  // Wrap em try/catch: se a tabela discovered_sources não existir no banco
+  // (migration não aplicada), o sistema continua com as fontes estáticas.
+  try {
+    await fetchDiscoveredSources(now, collected, outcomes);
+  } catch (discoveryError) {
+    console.error(
+      "Dynamic source discovery failed; continuing with static sources only:",
+      discoveryError instanceof Error ? discoveryError.message : String(discoveryError),
+    );
+  }
 
   // Inclui os torneios recorrentes (abertos, com senha e bilhete) gerados
   // deterministically antes do casamento de senhas, para que ocorrências
