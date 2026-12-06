@@ -1,0 +1,76 @@
+import { describe, expect, it } from "vitest";
+import { buildResponse } from "./route";
+import { toTournament, type TournamentRow } from "@/lib/types";
+
+const row: TournamentRow = {
+  id: "supabase-tournament-1",
+  room: "ACR",
+  name: "ACR Freeroll",
+  start_at: "2026-12-07T22:00:00.000Z",
+  guaranteed_usd: 100,
+  buy_in_usd: null,
+  password: "ACRTEST1",
+  password_status: "available",
+  password_available_at: null,
+  entry_type: "password",
+  source_name: "Test source",
+  source_url: "https://example.com/freerolls",
+  updated_at: "2026-12-06T00:00:00.000Z",
+};
+
+describe("GET /api/tournaments response mapping", () => {
+  it("preserves Supabase rows after converting snake_case fields to camelCase", async () => {
+    const response = buildResponse([toTournament(row)], [], true);
+    const payload = await response.json();
+
+    expect(payload.tournaments).toHaveLength(1);
+    expect(payload.tournaments[0]).toMatchObject({
+      id: row.id,
+      room: row.room,
+      name: row.name,
+      startAt: row.start_at,
+      password: row.password,
+      passwordStatus: row.password_status,
+      sourceName: row.source_name,
+    });
+    expect(payload).toMatchObject({
+      queriedCount: 1,
+      filteredCount: 1,
+      persistenceEnabled: true,
+      sourceOutcomes: [],
+    });
+    expect(payload.warning).toBeUndefined();
+  });
+
+  it("uses the mapped room and name when deciding whether a freeroll needs a password", async () => {
+    const openFreeroll = toTournament({
+      ...row,
+      room: "CoinPoker",
+      name: "Level Up Freeroll",
+      password: null,
+      password_status: "unknown",
+    });
+    const response = buildResponse([openFreeroll], [], true);
+    const payload = await response.json();
+
+    expect(payload.tournaments).toHaveLength(1);
+    expect(payload.tournaments[0]).toMatchObject({
+      room: "CoinPoker",
+      name: "Level Up Freeroll",
+      passwordStatus: "unknown",
+    });
+  });
+
+  it("keeps a diagnostic warning when Supabase returns no rows", async () => {
+    const warning = "Supabase query returned no tournament rows.";
+    const response = buildResponse([], [], true, warning);
+    const payload = await response.json();
+
+    expect(payload).toMatchObject({
+      tournaments: [],
+      queriedCount: 0,
+      filteredCount: 0,
+      warning,
+    });
+  });
+});

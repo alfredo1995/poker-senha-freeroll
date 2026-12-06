@@ -1,38 +1,57 @@
 import { NextResponse } from "next/server";
 import { getSupabase, upsertTournamentsResilient } from "@/lib/supabase";
 import { hasPasswordBeforeStart, LATE_REG_WINDOW_MS } from "@/lib/tournament-status";
-import { toTournament, type TournamentRow } from "@/lib/types";
+import { toTournament, type FreerollTournament, type TournamentRow } from "@/lib/types";
+import type { SourceOutcome } from "@/lib/scraper";
 import { randomUUID } from "node:crypto";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-function buildResponse(tournaments: any[], outcomes: any[], persistenceEnabled: boolean) {
+function diagnosticMessage(error: unknown) {
+  const message =
+    error instanceof Error
+      ? error.message
+      : error &&
+          typeof error === "object" &&
+          "message" in error &&
+          typeof error.message === "string"
+        ? error.message
+        : String(error);
+  return message.slice(0, 200);
+}
+
+export function buildResponse(
+  tournaments: FreerollTournament[],
+  outcomes: SourceOutcome[],
+  persistenceEnabled: boolean,
+  warning?: string,
+) {
+  const filteredTournaments = tournaments.filter(hasPasswordBeforeStart);
+
   return NextResponse.json(
     {
-      tournaments: tournaments
-        .filter((tournament) => hasPasswordBeforeStart({
-          startAt: tournament.start_at,
-          password: tournament.password,
-          passwordStatus: tournament.password_status,
-          passwordAvailableAt: tournament.password_available_at,
-        }))
-        .map((tournament) => ({
-          id: tournament.id,
-          room: tournament.room,
-          name: tournament.name,
-          startAt: tournament.start_at,
-          guaranteedUsd: tournament.guaranteed_usd,
-          password: tournament.password,
-          passwordStatus: tournament.password_status,
-          passwordAvailableAt: tournament.password_available_at,
-          sourceName: tournament.source_name,
-          sourceUrl: tournament.source_url,
-          updatedAt: tournament.updated_at,
-        })),
+      tournaments: filteredTournaments.map((tournament) => ({
+        id: tournament.id,
+        room: tournament.room,
+        name: tournament.name,
+        startAt: tournament.startAt,
+        guaranteedUsd: tournament.guaranteedUsd,
+        buyInUsd: tournament.buyInUsd,
+        password: tournament.password,
+        passwordStatus: tournament.passwordStatus,
+        passwordAvailableAt: tournament.passwordAvailableAt,
+        entryType: tournament.entryType,
+        sourceName: tournament.sourceName,
+        sourceUrl: tournament.sourceUrl,
+        updatedAt: tournament.updatedAt,
+      })),
       sourceOutcomes: outcomes,
       persistenceEnabled,
+      queriedCount: tournaments.length,
+      filteredCount: filteredTournaments.length,
+      ...(warning ? { warning } : {}),
     },
     { headers: { "Cache-Control": "no-store" } },
   );
@@ -41,7 +60,11 @@ function buildResponse(tournaments: any[], outcomes: any[], persistenceEnabled: 
 async function collectTournamentsFallback() {
   try {
     const { collectTournaments } = await import("@/lib/scraper");
-    return await collectTournaments();
+    const result = await collectTournaments();
+    return {
+      tournaments: result.tournaments.map(toTournament),
+      outcomes: result.outcomes,
+    };
   } catch (error) {
     console.error("Fallback de scraping indisponível:", error);
     return { tournaments: [], outcomes: [] };
@@ -49,11 +72,6 @@ async function collectTournamentsFallback() {
 }
 
 export async function GET(request: Request) {
-  // Versão 2026-12-06-08:15 - API resiliente: nunca retorna 500/HTML.
-  // Sempre retorna JSON válido, mesmo em caso de falha total.
-  const emergencyFallback = () =>
-    buildResponse([], [], false);
-
   try {
     const refresh = new URL(request.url).searchParams.get("refresh") === "1";
     const hasSupabaseUrl = Boolean(process.env.SUPABASE_URL);
@@ -73,7 +91,12 @@ export async function GET(request: Request) {
       console.error("getSupabase falhou:", supabaseError);
       // Fallback para fontes públicas se Supabase não puder ser inicializado.
       const { tournaments, outcomes } = await collectTournamentsFallback();
-      return buildResponse(tournaments, outcomes, false);
+      return buildResponse(
+        tournaments,
+        outcomes,
+        false,
+        `Supabase initialization failed: ${diagnosticMessage(supabaseError)}`,
+      );
     }
 
     if (refresh) {
@@ -105,10 +128,17 @@ export async function GET(request: Request) {
       console.error("Supabase query error:", error.message);
       // Se o banco falhar, tenta fontes públicas como fallback.
       const { tournaments, outcomes } = await collectTournamentsFallback();
-      return buildResponse(tournaments, outcomes, false);
+      return buildResponse(
+        tournaments,
+        outcomes,
+        false,
+        `Supabase query failed: ${diagnosticMessage(error)}`,
+      );
     }
 
     // Seed vazio do banco a partir de fontes públicas na primeira visita.
+    let warning: string | undefined;
+    let persistenceEnabled = true;
     if (!refresh && (!data || data.length === 0)) {
       console.warn("Supabase returned empty data, falling back to public sources");
       try {
@@ -119,24 +149,48 @@ export async function GET(request: Request) {
         ({ data, error } = await loadSavedTournaments());
         if (error) {
           console.error("Supabase query error after seed:", error.message);
-          return emergencyFallback();
+          warning = `Supabase query failed after fallback seeding: ${diagnosticMessage(error)}`;
+          persistenceEnabled = false;
         }
       } catch (seedError) {
         console.error("Falha ao seedar do banco:", seedError);
-        return emergencyFallback();
+        warning = `Fallback seeding failed: ${diagnosticMessage(seedError)}`;
+        persistenceEnabled = false;
       }
     }
 
-    const tournaments = (data as TournamentRow[])
-      .map(toTournament)
-      .filter(hasPasswordBeforeStart);
+    let tournaments: FreerollTournament[];
+    try {
+      tournaments = ((data ?? []) as TournamentRow[]).map(toTournament);
+    } catch (mappingError) {
+      console.error("Falha ao mapear torneios do Supabase:", mappingError);
+      const { tournaments: fallbackTournaments, outcomes } =
+        await collectTournamentsFallback();
+      return buildResponse(
+        fallbackTournaments,
+        outcomes,
+        false,
+        `Supabase tournament mapping failed: ${diagnosticMessage(mappingError)}`,
+      );
+    }
+    if (tournaments.length === 0 && !warning) {
+      warning = "Supabase query returned no tournament rows.";
+    }
 
-    console.info("Tournaments loaded from Supabase", { count: tournaments.length, refresh });
+    console.info("Tournaments loaded from Supabase", {
+      queriedCount: tournaments.length,
+      refresh,
+    });
 
-    return buildResponse(tournaments, [], true);
+    return buildResponse(tournaments, [], persistenceEnabled, warning);
   } catch (error) {
     console.error("GET /api/tournaments erro inesperado:", error);
-    return emergencyFallback();
+    return buildResponse(
+      [],
+      [],
+      false,
+      `Tournament request failed: ${diagnosticMessage(error)}`,
+    );
   }
 }
 
