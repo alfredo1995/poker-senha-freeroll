@@ -12,6 +12,7 @@ import {
   markSourceLinkProcessed,
 } from "../db/supabase.js";
 import { SourceType, DiscoveryQueryCategory } from "../shared/types.js";
+import { scoreDiscoveredSourceLink } from "../scoring.js";
 
 const discoveryLogger = logger.child({ component: "discovery" });
 
@@ -207,6 +208,15 @@ const ROOM_QUERIES = {
     "CoinPoker freeroll password",
     "888poker freeroll password",
     "RedStar freeroll password",
+    "PokerKing freeroll password",
+    "Suprema freeroll password",
+    "BetOnline freeroll password",
+    "7K Poker freeroll password",
+    "ChampionPoker freeroll password",
+    "KKPoker freeroll password",
+    "Ignition freeroll password",
+    "YaPoker freeroll password",
+    "JackPoker freeroll password",
     "PPPoker freeroll password",
   ],
   pt: [
@@ -306,7 +316,9 @@ export function generateDiscoveryQueries(): Array<{
   // Add room-specific queries
   for (const [lang, queryList] of Object.entries(ROOM_QUERIES)) {
     for (const query of queryList) {
-      const roomMatch = query.match(/^(GGPoker|ACR|PokerStars|PartyPoker|WPT|CoinPoker|888poker|RedStar|PPPoker)/i);
+      const roomMatch = query.match(
+        /^(GGPoker|ACR|PokerStars|PartyPoker|WPT(?:\s+Global)?|CoinPoker|888poker|RedStar|PokerKing|Suprema|BetOnline|7K\s+Poker|ChampionPoker|KKPoker|Ignition|YaPoker|JackPoker|PPPoker)/i,
+      );
       queries.push({
         query,
         language: lang,
@@ -476,6 +488,15 @@ export async function runSourceExpansion(): Promise<void> {
 
   for (const link of links) {
     try {
+      const relevanceScore = scoreDiscoveredSourceLink(
+        link.discovered_url,
+        link.classification,
+      );
+      if (relevanceScore < config.discovery.minRelevanceScore) {
+        await markSourceLinkProcessed(link.id);
+        continue;
+      }
+
       const urlObj = new URL(link.discovered_url);
       const domain = urlObj.hostname.replace("www.", "");
 
@@ -487,22 +508,14 @@ export async function runSourceExpansion(): Promise<void> {
         sourceType = SourceType.RSS;
       }
 
-      // Simple relevance scoring based on classification
-      let relevanceScore = 5;
-      if (link.classification === "poker") relevanceScore = 25;
-      else if (link.classification === "freeroll") relevanceScore = 35;
-      else if (link.classification === "password") relevanceScore = 40;
-
-      if (relevanceScore >= config.discovery.minRelevanceScore) {
-        await upsertSource({
-          url: link.discovered_url,
-          domain,
-          sourceType,
-          discoveryOrigin: `expansion:${link.source_document_id}`,
-          relevanceScore,
-          checkIntervalMinutes: relevanceScore > 30 ? 30 : 120,
-        });
-      }
+      await upsertSource({
+        url: link.discovered_url,
+        domain,
+        sourceType,
+        discoveryOrigin: `expansion:${link.source_document_id}`,
+        relevanceScore,
+        checkIntervalMinutes: relevanceScore >= 50 ? 30 : 120,
+      });
 
       await markSourceLinkProcessed(link.id);
     } catch (error) {

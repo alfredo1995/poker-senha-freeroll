@@ -1,6 +1,7 @@
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import { ISourceRepository, Source } from "../../../domain";
 import { DomainError } from "../../../shared/errors";
+import { computeSourceCheckState } from "../../../scoring.js";
 
 export class SupabaseSourceRepository implements ISourceRepository {
   private readonly client: SupabaseClient;
@@ -53,7 +54,7 @@ export class SupabaseSourceRepository implements ISourceRepository {
     const { data, error } = await this.client
       .from("sources")
       .select("*")
-      .eq("status", "active")
+      .in("status", ["active", "failed"])
       .lte("next_check_at", now)
       .order("relevance_score", { ascending: false })
       .limit(limit);
@@ -75,29 +76,23 @@ export class SupabaseSourceRepository implements ISourceRepository {
       .eq("id", sourceId)
       .single();
 
-    const newFailureCount = success ? 0 : (current?.failure_count ?? 0) + 1;
     const newRelevance = Math.max(0, Math.min(100, (current?.relevance_score ?? 0) + relevanceDelta));
-    let newInterval = current?.check_interval_minutes ?? 60;
-
-    if (!success && newFailureCount > 3) {
-      newInterval = Math.min(newInterval * 2, 1440);
-    } else if (success && newFailureCount === 0) {
-      newInterval = Math.max(15, Math.floor(newInterval * 0.9));
-    }
-
-    const nextCheckAt = new Date(now.getTime() + newInterval * 60 * 1000);
-    let status = "active";
-    if (newFailureCount >= 10) status = "failed";
+    const checkState = computeSourceCheckState(
+      current?.failure_count ?? 0,
+      current?.check_interval_minutes ?? 60,
+      success,
+      now,
+    );
 
     const { error } = await this.client
       .from("sources")
       .update({
         last_checked_at: now.toISOString(),
-        next_check_at: nextCheckAt.toISOString(),
-        failure_count: newFailureCount,
+        next_check_at: checkState.nextCheckAt.toISOString(),
+        failure_count: checkState.failureCount,
         relevance_score: newRelevance,
-        check_interval_minutes: newInterval,
-        status,
+        check_interval_minutes: checkState.intervalMinutes,
+        status: checkState.status,
         updated_at: now.toISOString(),
       })
       .eq("id", sourceId);

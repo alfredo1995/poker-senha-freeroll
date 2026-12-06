@@ -121,6 +121,105 @@ export function normalizeRoom(value: string, allowedRooms: readonly PokerRoom[])
   return room && allowedRooms.includes(room) ? room : null;
 }
 
+export type DiscoveredCandidateLink = { url: string; score: number };
+
+export function isPublicWebUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    const hostname = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+    return (
+      (url.protocol === "https:" || url.protocol === "http:") &&
+      !url.username &&
+      !url.password &&
+      hostname.includes(".") &&
+      !hostname.endsWith(".localhost") &&
+      !hostname.endsWith(".local") &&
+      !hostname.endsWith(".internal") &&
+      !/^\d+(?:\.\d+){3}$/.test(hostname) &&
+      !hostname.includes(":")
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function scoreDiscoveredCandidate(value: string): number {
+  const text = value.toLowerCase();
+  const hasFreeroll = /\bfree[\s-]?rolls?\b/.test(text);
+  const hasPassword = /\b(password|passcode|senha|contraseña)\b/.test(text);
+  const hasPoker = /\bpoker\b/.test(text);
+  const hasTournament = /\b(tournament|torneio|eventos?)\b/.test(text);
+  const hasSchedule = /\b(schedule|agenda|daily|weekly|di[aá]rio|semanal)\b/.test(text);
+  if (
+    !hasFreeroll &&
+    !(hasPassword && (hasPoker || hasTournament)) &&
+    !(hasTournament && hasPoker && hasSchedule)
+  ) {
+    return 0;
+  }
+
+  return (
+    (hasFreeroll ? 8 : 0) +
+    (hasPassword ? 5 : 0) +
+    (hasPoker ? 3 : 0) +
+    (hasTournament ? 3 : 0) +
+    (hasSchedule ? 2 : 0)
+  );
+}
+
+export function findDiscoveredCandidateLinks(
+  html: string,
+  baseUrl: string,
+  limit = 2,
+): DiscoveredCandidateLink[] {
+  if (!isPublicWebUrl(baseUrl) || !Number.isInteger(limit) || limit < 1) return [];
+
+  const base = new URL(baseUrl);
+  base.hash = "";
+  const $ = load(html);
+  const candidates = new Map<string, number>();
+  $("a[href]").each((_, element) => {
+    const anchor = $(element);
+    const href = anchor.attr("href");
+    if (!href) return;
+
+    try {
+      const target = new URL(href, base);
+      if (!isPublicWebUrl(target.href)) return;
+      if (/\/(?:login|sign-in|signin|register|signup|account|auth)(?:\/|$)/i.test(target.pathname)) {
+        return;
+      }
+      target.hash = "";
+      if (target.href === base.href) return;
+
+      const parent = anchor.parent();
+      const parentTag = parent.get(0)?.tagName ?? "";
+      const localContext =
+        parent.find("a").length === 1 &&
+        ["li", "td", "th", "p", "h1", "h2", "h3", "h4"].includes(parentTag)
+          ? parent.text().slice(0, 320)
+          : "";
+      const text = [
+        anchor.text(),
+        anchor.attr("title") ?? "",
+        target.pathname,
+        localContext,
+      ].join(" ");
+      const score = scoreDiscoveredCandidate(text);
+      if (score >= 8 && (target.origin === base.origin || score >= 13)) {
+        candidates.set(target.href, Math.max(score, candidates.get(target.href) ?? 0));
+      }
+    } catch {
+      // Ignore malformed page links.
+    }
+  });
+
+  return [...candidates.entries()]
+    .map(([url, score]) => ({ url, score }))
+    .sort((a, b) => b.score - a.score || a.url.localeCompare(b.url))
+    .slice(0, limit);
+}
+
 /**
  * Parse money value to USD
  */
@@ -2509,9 +2608,9 @@ function extractPasswordFromFreeform(text: string): string | null {
     // Emoji key format: "🔑 : senha" or "🔑senha"
     /🔑\s*[:–-]?\s*([A-Za-z0-9]{4,20})\b/gi,
     // Label + colon: "Senha: X", "Password: X", etc.
-    /(?:senha(?:\s+do\s+torneio)?|password|pass(?:word)?|passcode|pwd|código(?:\s+de\s+acesso)?|code)\s*[:–-]\s*([A-Za-z0-9]{4,20})\b/gi,
+    /(?:senha(?:\s+do\s+torneio)?|password|pass(?:word)?|passcode|pwd|pw|código(?:\s+de\s+acesso)?|(?:tournament\s+)?access\s+code|code)\s*[:–-]\s*([A-Za-z0-9]{4,20})\b/gi,
     // Label + space: "Senha X", "Password X"
-    /(?:senha|password|pass(?:word)?|passcode|pwd|código|code)\s+([A-Za-z0-9]{4,20})\b/gi,
+    /(?:senha|password|pass(?:word)?|passcode|pwd|pw|código|code)\s+([A-Za-z0-9]{4,20})\b/gi,
     // Quoted: "X"
     /["']([A-Za-z0-9]{6,20})["']/g,
   ];
@@ -2582,8 +2681,8 @@ function stripFreeformSegments(
     }
   }
   // Remove password segments
-  result = result.replace(/(?:senha(?:\s+do\s+torneio)?|password|pass(?:word)?|passcode|pwd|código(?:\s+de\s+acesso)?|code)\s*[:–-]\s*[A-Za-z0-9]{4,20}\b/gi, " ");
-  result = result.replace(/(?:senha|password|pass(?:word)?|passcode|pwd|código|code)\s+[A-Za-z0-9]{4,20}\b/gi, " ");
+  result = result.replace(/(?:senha(?:\s+do\s+torneio)?|password|pass(?:word)?|passcode|pwd|pw|código(?:\s+de\s+acesso)?|(?:tournament\s+)?access\s+code|code)\s*[:–-]\s*[A-Za-z0-9]{4,20}\b/gi, " ");
+  result = result.replace(/(?:senha|password|pass(?:word)?|passcode|pwd|pw|código|code)\s+[A-Za-z0-9]{4,20}\b/gi, " ");
   result = result.replace(/["'][A-Za-z0-9]{6,20}["']/g, " ");
   // Remove prize segments
   result = result.replace(/(?:prize|premio|premiação|gtd|garantido)\s*[:–-]?\s*(?:R?\s*\$|€|£)?\s*\d+(?:[.,]\d{3})*(?:\.\d{1,2})?/gi, " ");
@@ -2631,6 +2730,20 @@ function parseFreeformDate(text: string, now: Date): Date | undefined {
     h: number,
     mi: number,
   ): Date => zonedLocalToUtc(timeZone, y, m, d, h, mi);
+
+  const englishDate = text.match(
+    /\b(January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.?\s+(\d{1,2})(?:,?\s+(\d{4}))?\b/i,
+  );
+  if (englishDate) {
+    const dateYear = Number(englishDate[3] ?? year);
+    const dateMonth = new Date(`${englishDate[1]} 1, 2000`).getMonth() + 1;
+    const dateDay = Number(englishDate[2]);
+    let candidate = toUtc(dateYear, dateMonth, dateDay, clock.hour, clock.minute);
+    if (!englishDate[3] && candidate.getTime() < now.getTime() - 7 * 86_400_000) {
+      candidate = toUtc(dateYear + 1, dateMonth, dateDay, clock.hour, clock.minute);
+    }
+    return candidate;
+  }
 
   // Absolute date: 27/11 or 27/11/2026
   const abs = text.match(/\b(\d{1,2})[./](\d{1,2})(?:[./](\d{4}))?\b/);
@@ -3004,10 +3117,14 @@ function parseDiscoveredSource(
   const allowed = source.rooms.length ? source.rooms : (POKER_ROOMS as readonly PokerRoom[]);
 
   $.root()
-    .find("article, .freeroll, .tournament, .card, .post, .item, li, p, div")
+    .find("article, tr, .freeroll, .tournament, .event, .card, .post, .item, [data-tournament], li, p, div")
     .each((_, element) => {
       const card = $(element);
-      const text = card.text().replace(/\s+/g, " ").trim();
+      const cells = card.find("td, th").toArray();
+      const text = (cells.length
+        ? cells.map((cell) => $(cell).text().trim()).join(" | ")
+        : card.text()
+      ).replace(/\s+/g, " ").trim();
       if (!text || text.length < 5) return;
 
       const room = extractRoomFromFreeform(text, allowed);
@@ -3570,6 +3687,79 @@ export async function parsePublicTournamentPages(
  * Isso permite que o sistema encontre freerolls em novas fontes sem depender
  * apenas da lista estática de `sources`.
  */
+export function getDiscoveredSourceCheckState(
+  currentFailureCount: number,
+  checkIntervalMinutes: number,
+  success: boolean,
+  now = new Date(),
+) {
+  const interval = Number.isFinite(checkIntervalMinutes)
+    ? Math.max(15, Math.min(24 * 60, checkIntervalMinutes))
+    : 60;
+  const failureCount = success ? 0 : Math.max(0, currentFailureCount) + 1;
+  const delayMinutes = success
+    ? interval
+    : Math.min(24 * 60, interval * 2 ** Math.min(failureCount - 1, 5));
+
+  return {
+    failureCount,
+    status: !success && failureCount >= 5 ? "quarantined" : "active",
+    nextCheckAt: new Date(now.getTime() + delayMinutes * 60_000).toISOString(),
+  };
+}
+
+async function readHtmlWithLimit(response: Response, maxBytes = 1_000_000): Promise<string> {
+  const contentLength = Number(response.headers.get("content-length"));
+  if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+    throw new Error("HTML response exceeds the discovery size limit.");
+  }
+  if (!response.body) return "";
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let html = "";
+  let bytesRead = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) {
+        html += decoder.decode();
+        return html;
+      }
+      bytesRead += value.byteLength;
+      if (bytesRead > maxBytes) {
+        await reader.cancel();
+        throw new Error("HTML response exceeds the discovery size limit.");
+      }
+      html += decoder.decode(value, { stream: true });
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+async function fetchDiscoveredHtml(url: string): Promise<string> {
+  if (!isPublicWebUrl(url)) throw new Error("Source URL is not a public HTTP(S) URL.");
+
+  const response = await fetch(url, {
+    cache: "no-store",
+    redirect: "manual",
+    headers: {
+      "User-Agent":
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+      "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.8",
+      Accept: "text/html,application/xhtml+xml",
+    },
+    signal: AbortSignal.timeout(4_000),
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const contentType = response.headers.get("content-type") ?? "";
+  if (contentType && !/text\/html|application\/xhtml\+xml/i.test(contentType)) {
+    throw new Error(`Unsupported content type: ${contentType.slice(0, 80)}`);
+  }
+  return readHtmlWithLimit(response);
+}
+
 async function fetchDiscoveredSources(
   now: Date,
   collected: Map<string, ScrapedTournament>,
@@ -3588,10 +3778,10 @@ async function fetchDiscoveredSources(
   const { data: sources, error } = await supabase
     .from("discovered_sources")
     .select("*")
-    .eq("status", "active")
+    .in("status", ["active", "failed", "quarantined"])
     .lte("next_check_at", now.toISOString())
     .order("relevance_score", { ascending: false })
-    .limit(50)
+    .limit(8)
     .abortSignal(AbortSignal.timeout(2_000));
 
   if (error || !sources) {
@@ -3599,8 +3789,11 @@ async function fetchDiscoveredSources(
     return;
   }
 
+  let candidateFetchBudget = 6;
   await Promise.all(
     sources.map(async (row) => {
+      let success = false;
+      let recordCount = 0;
       try {
         const source: ScraperSource = {
           name: `Descoberta: ${row.domain}`,
@@ -3609,34 +3802,85 @@ async function fetchDiscoveredSources(
           format: "discovered-source",
         };
 
-        const response = await fetch(row.url, {
-          cache: "no-store",
-          headers: {
-            "User-Agent":
-              "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-            "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.8",
-          },
-          signal: AbortSignal.timeout(10_000),
-        });
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`);
+        const pages = [{ url: row.url, html: await fetchDiscoveredHtml(row.url) }];
+        const candidates = findDiscoveredCandidateLinks(pages[0].html, row.url, 2);
+        for (const candidate of candidates) {
+          if (candidateFetchBudget <= 0) break;
+          candidateFetchBudget -= 1;
+
+          try {
+            const candidateUrl = new URL(candidate.url);
+            const { error: candidateUpsertError } = await supabase
+              .from("discovered_sources")
+              .upsert(
+                {
+                  url: candidate.url,
+                  domain: candidateUrl.hostname.replace(/^www\./i, ""),
+                  source_type: "web",
+                  discovery_origin: `expansion:${row.id}`,
+                  relevance_score: candidate.score,
+                  status: "active",
+                  next_check_at: new Date(now.getTime() + 5 * 60_000).toISOString(),
+                  check_interval_minutes: 60,
+                  failure_count: 0,
+                  metadata: { parent_url: row.url, candidate_score: candidate.score },
+                  updated_at: now.toISOString(),
+                },
+                { onConflict: "url", ignoreDuplicates: true },
+              );
+            if (candidateUpsertError) {
+              console.warn("Could not persist discovered candidate:", candidateUpsertError.message);
+            }
+
+            pages.push({ url: candidate.url, html: await fetchDiscoveredHtml(candidate.url) });
+          } catch (candidateError) {
+            outcomes.push({
+              source: candidate.url,
+              records: 0,
+              error: candidateError instanceof Error ? candidateError.message : "Erro desconhecido",
+            });
+          }
         }
 
-        const tournaments = await parseSourceHtml(await response.text(), source, now);
-        for (const tournament of tournaments) {
-          const current = collected.get(tournament.id);
-          collected.set(
-            tournament.id,
-            current ? mergeTournament(current, tournament) : tournament,
-          );
+        for (const page of pages) {
+          const tournaments = await parseSourceHtml(page.html, { ...source, url: page.url }, now);
+          recordCount += tournaments.length;
+          for (const tournament of tournaments) {
+            const current = collected.get(tournament.id);
+            collected.set(
+              tournament.id,
+              current ? mergeTournament(current, tournament) : tournament,
+            );
+          }
         }
-        outcomes.push({ source: row.url, records: tournaments.length });
+        success = true;
+        outcomes.push({ source: row.url, records: recordCount });
       } catch (error) {
         outcomes.push({
           source: row.url,
           records: 0,
           error: error instanceof Error ? error.message : "Erro desconhecido",
         });
+      } finally {
+        const checkState = getDiscoveredSourceCheckState(
+          Number(row.failure_count) || 0,
+          Number(row.check_interval_minutes) || 60,
+          success,
+          now,
+        );
+        const { error: updateError } = await supabase
+          .from("discovered_sources")
+          .update({
+            last_checked_at: now.toISOString(),
+            next_check_at: checkState.nextCheckAt,
+            failure_count: checkState.failureCount,
+            status: checkState.status,
+            updated_at: now.toISOString(),
+          })
+          .eq("id", row.id);
+        if (updateError) {
+          console.warn("Could not update discovered source check state:", updateError.message);
+        }
       }
     }),
   );
@@ -3677,6 +3921,7 @@ async function fetchHistoricalRecurringOccurrences(
 export async function collectTournaments(now = new Date()) {
   const outcomes: SourceOutcome[] = [];
   const collected = new Map<string, ScrapedTournament>();
+  let staticCandidateFetchBudget = 3;
 
   try {
     await Promise.all(
@@ -3695,7 +3940,8 @@ export async function collectTournaments(now = new Date()) {
             throw new Error(`HTTP ${response.status}`);
           }
 
-          const tournaments = await parseSourceHtml(await response.text(), source, now);
+          const html = await response.text();
+          const tournaments = await parseSourceHtml(html, source, now);
           for (const tournament of tournaments) {
             const current = collected.get(tournament.id);
             collected.set(
@@ -3704,6 +3950,47 @@ export async function collectTournaments(now = new Date()) {
             );
           }
           outcomes.push({ source: source.url, records: tournaments.length });
+
+          if (staticCandidateFetchBudget > 0) {
+            const pageUrl = response.url || source.url;
+            const [candidate] = findDiscoveredCandidateLinks(html, pageUrl, 1);
+            if (candidate) {
+              staticCandidateFetchBudget -= 1;
+              try {
+                const candidateHtml = await fetchDiscoveredHtml(candidate.url);
+                const candidateSource: ScraperSource = {
+                  name: `Descoberta relacionada: ${source.name}`,
+                  url: candidate.url,
+                  rooms: source.rooms,
+                  format: "discovered-source",
+                };
+                const candidateTournaments = await parseSourceHtml(
+                  candidateHtml,
+                  candidateSource,
+                  now,
+                );
+                for (const tournament of candidateTournaments) {
+                  const current = collected.get(tournament.id);
+                  collected.set(
+                    tournament.id,
+                    current ? mergeTournament(current, tournament) : tournament,
+                  );
+                }
+                outcomes.push({
+                  source: candidate.url,
+                  records: candidateTournaments.length,
+                });
+              } catch (candidateError) {
+                outcomes.push({
+                  source: candidate.url,
+                  records: 0,
+                  error: candidateError instanceof Error
+                    ? candidateError.message
+                    : "Erro desconhecido",
+                });
+              }
+            }
+          }
         } catch (error) {
           outcomes.push({
             source: source.url,

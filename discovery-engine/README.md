@@ -102,13 +102,21 @@ The system runs searches in multiple languages:
 - **English**: "freeroll password", "poker freeroll password", "daily freeroll password"
 - **Portuguese**: "senha freeroll", "senha torneio poker", "freeroll hoje senha"
 - **Spanish**: "contraseña freeroll", "password poker gratis"
-- **Room-specific**: "GGPoker freeroll password", "ACR freeroll password", etc.
+- **Room-specific**: searches cover the 17 requested poker rooms, including
+  GGPoker, WPT Global, PartyPoker, CoinPoker, ACR, 888poker, PokerStars,
+  RedStar, PokerKing, Suprema, BetOnline, 7K Poker, ChampionPoker, KKPoker,
+  Ignition, YaPoker, and JackPoker.
 - Recurring GGPoker and WPT Global partner-event queries are seeded separately.
   Passwords are matched by room, normalized event identity, and occurrence
   date/time; an extracted password from an earlier date is not treated as
   available for a later occurrence.
 
 Queries are stored in `discovery_queries` table and scheduled via BullMQ.
+The lightweight web fallback also checks a bounded set of public, same-host
+candidate pages and strongly relevant cross-references; it prioritizes links
+with freeroll, tournament, schedule, or password signals. Dynamic-source
+requests reject redirects, non-HTTP URLs, and oversized responses. The crawler
+does not attempt authenticated pages or bypass access controls.
 
 ## Source Scoring
 
@@ -122,6 +130,9 @@ Sources earn relevance score based on:
 - Recurring failures: -15
 
 High-score sources (>50) checked every 15 min, medium (30-50) every 2h, low (<30) every 12h.
+Repeated failures increase the retry interval up to 24 hours. Failed and
+quarantined sources remain eligible for a later probe and return to active
+status after a successful check.
 
 ## AI Extraction Schema
 

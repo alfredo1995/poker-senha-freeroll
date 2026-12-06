@@ -65,21 +65,24 @@ export class CheerioCrawler implements ICrawler {
         if (!href) return;
         try {
           const absoluteUrl = new URL(href, url).href;
-          const linkText = $(el).text().toLowerCase();
+          const parsedUrl = new URL(absoluteUrl);
+          const linkText = `${$(el).text()} ${parsedUrl.pathname}`.toLowerCase();
           let classification: string | null = null;
           if (
-            linkText.includes("freeroll") ||
+            /free[\s-]?roll/.test(linkText) ||
             linkText.includes("password") ||
-            linkText.includes("senha")
+            linkText.includes("senha") ||
+            linkText.includes("passcode")
           ) {
             classification = "freeroll";
           } else if (
             linkText.includes("poker") ||
-            linkText.includes("tournament")
+            linkText.includes("tournament") ||
+            linkText.includes("torneio")
           ) {
             classification = "poker";
           }
-          links.push({ url: absoluteUrl, classification });
+          if (classification) links.push({ url: absoluteUrl, classification });
         } catch {
           // Invalid URL, skip
         }

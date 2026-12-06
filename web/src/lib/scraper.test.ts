@@ -2,10 +2,14 @@ import { describe, expect, it } from "vitest";
 import {
   applyRecurringTournamentMatching,
   collectTournaments,
+  findDiscoveredCandidateLinks,
   generateRecurringTournaments,
+  getDiscoveredSourceCheckState,
+  isPublicWebUrl,
   parseSourceHtml,
   RECURRING_TOURNAMENTS,
   normalizeRoom,
+  scoreDiscoveredCandidate,
   validatePassword,
 } from "./scraper";
 import { POKER_ROOMS } from "./types";
@@ -95,6 +99,39 @@ describe("normalizeRoom", () => {
   );
 });
 
+describe("discovered source triage", () => {
+  it("prioritizes same-host freeroll pages and excludes unrelated or external links", () => {
+    const html = `
+      <article>
+        <a href="/schedule">Poker freeroll password schedule</a>
+        <a href="/about">About the site</a>
+        <a href="https://other.example/freeroll">Poker freeroll password page</a>
+        <a href="/account/freerolls">Poker freeroll password account</a>
+      </article>`;
+
+    expect(findDiscoveredCandidateLinks(html, "https://poker.example/", 2)).toEqual([
+      { url: "https://poker.example/schedule", score: 18 },
+      { url: "https://other.example/freeroll", score: 16 },
+    ]);
+    expect(scoreDiscoveredCandidate("about poker news")).toBe(0);
+    expect(isPublicWebUrl("https://poker.example/freerolls")).toBe(true);
+    expect(isPublicWebUrl("http://127.0.0.1/admin")).toBe(false);
+    expect(isPublicWebUrl("file:///etc/passwd")).toBe(false);
+  });
+
+  it("backs off repeated failures but allows quarantined sources to be retried", () => {
+    const state = getDiscoveredSourceCheckState(4, 60, false, now);
+    expect(state).toMatchObject({ failureCount: 5, status: "quarantined" });
+    expect(Date.parse(state.nextCheckAt) - now.getTime()).toBe(16 * 60 * 60_000);
+
+    expect(getDiscoveredSourceCheckState(5, 60, true, now)).toMatchObject({
+      failureCount: 0,
+      status: "active",
+      nextCheckAt: new Date(now.getTime() + 60 * 60_000).toISOString(),
+    });
+  });
+});
+
 describe("parseSourceHtml", () => {
   it("keeps an explicit password available when its field mentions Telegram", async () => {
     const tournaments = await parseSourceHtml(
@@ -110,6 +147,28 @@ describe("parseSourceHtml", () => {
 
     expect(tournaments[0]).toMatchObject({
       password: "GGVALID12",
+      password_status: "available",
+      entry_type: "password",
+    });
+  });
+
+  it("extracts a freeroll from a nonstandard table with an English date and passcode label", async () => {
+    const [tournament] = await parseSourceHtml(
+      `<table><tbody><tr><td>WPT Global</td><td>Community Freeroll</td><td>Dec 7, 2026 20:00 BRT</td><td>Prize $125 GTD</td><td>Passcode: WPTPASS66</td></tr></tbody></table>`,
+      {
+        name: "New public source",
+        url: "https://poker.example/events",
+        rooms: POKER_ROOMS,
+        format: "discovered-source",
+      },
+      now,
+    );
+
+    expect(tournament).toMatchObject({
+      room: "WPT",
+      start_at: "2026-12-07T23:00:00.000Z",
+      guaranteed_usd: 125,
+      password: "WPTPASS66",
       password_status: "available",
       entry_type: "password",
     });
@@ -1401,6 +1460,35 @@ describe("Casamento automático de senhas (WPT Global e GGPoker)", () => {
         const { tournaments } = await collectTournaments(now);
         expect(tournaments.length).toBeGreaterThan(0);
         expect(tournaments.some((tournament) => tournament.entry_type === "none")).toBe(true);
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
+    });
+
+    it("parses a relevant public subpage even when persistence is unavailable", async () => {
+      const originalFetch = globalThis.fetch;
+      globalThis.fetch = async (input) => {
+        const url = new URL(String(input));
+        if (url.pathname === "/candidate-freeroll") {
+          return new Response(
+            `<article>ACR GGPoker Community Freeroll today 20:00 BRT Password: CANDIDATE123 Prize $50</article>`,
+            { status: 200, headers: { "content-type": "text/html" } },
+          );
+        }
+        return new Response(
+          `<a href="/candidate-freeroll">Poker freeroll password schedule</a>`,
+          { status: 200, headers: { "content-type": "text/html" } },
+        );
+      };
+      try {
+        const { tournaments } = await collectTournaments(now);
+        expect(
+          tournaments.some(
+            (tournament) =>
+              tournament.password === "CANDIDATE123" &&
+              tournament.password_status === "available",
+          ),
+        ).toBe(true);
       } finally {
         globalThis.fetch = originalFetch;
       }
