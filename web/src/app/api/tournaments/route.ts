@@ -9,52 +9,88 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
+function buildResponse(tournaments: any[], outcomes: any[], persistenceEnabled: boolean) {
+  return NextResponse.json(
+    {
+      tournaments: tournaments
+        .filter((tournament) => hasPasswordBeforeStart({
+          startAt: tournament.start_at,
+          password: tournament.password,
+          passwordStatus: tournament.password_status,
+          passwordAvailableAt: tournament.password_available_at,
+        }))
+        .map((tournament) => ({
+          id: tournament.id,
+          room: tournament.room,
+          name: tournament.name,
+          startAt: tournament.start_at,
+          guaranteedUsd: tournament.guaranteed_usd,
+          password: tournament.password,
+          passwordStatus: tournament.password_status,
+          passwordAvailableAt: tournament.password_available_at,
+          sourceName: tournament.source_name,
+          sourceUrl: tournament.source_url,
+          updatedAt: tournament.updated_at,
+        })),
+      sourceOutcomes: outcomes,
+      persistenceEnabled,
+    },
+    { headers: { "Cache-Control": "no-store" } },
+  );
+}
+
 export async function GET(request: Request) {
+  // Último recurso: nunca derruba o site. Sempre retorna JSON válido.
+  const emergencyFallback = () =>
+    buildResponse([], [], false);
+
   try {
     const refresh = new URL(request.url).searchParams.get("refresh") === "1";
     const hasSupabaseUrl = Boolean(process.env.SUPABASE_URL);
     const hasSupabaseKey = Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY);
 
-    if (!hasSupabaseUrl && !hasSupabaseKey) {
-      const { tournaments, outcomes } = await collectTournaments();
-      return NextResponse.json(
-        {
-          tournaments: tournaments.filter((tournament) => hasPasswordBeforeStart({
-            startAt: tournament.start_at,
-            password: tournament.password,
-            passwordStatus: tournament.password_status,
-            passwordAvailableAt: tournament.password_available_at,
-          })).map((tournament) => ({
-            id: tournament.id,
-            room: tournament.room,
-            name: tournament.name,
-            startAt: tournament.start_at,
-            guaranteedUsd: tournament.guaranteed_usd,
-            password: tournament.password,
-            passwordStatus: tournament.password_status,
-            passwordAvailableAt: tournament.password_available_at,
-            sourceName: tournament.source_name,
-            sourceUrl: tournament.source_url,
-            updatedAt: tournament.updated_at,
-          })),
-          sourceOutcomes: outcomes,
-          persistenceEnabled: false,
-        },
-        { headers: { "Cache-Control": "no-store" } },
-      );
+    // Sem Supabase configurado: usa apenas fontes públicas.
+    if (!hasSupabaseUrl || !hasSupabaseKey) {
+      let tournaments: any[] = [];
+      let outcomes: any[] = [];
+      try {
+        const result = await collectTournaments();
+        tournaments = result.tournaments;
+        outcomes = result.outcomes;
+      } catch {
+        // Ignora erro de scraping; retorna vazio sem quebrar o site.
+      }
+      return buildResponse(tournaments, outcomes, false);
     }
 
-    const supabase = getSupabase();
-    let sourceOutcomes:
-      | Awaited<ReturnType<typeof collectTournaments>>["outcomes"]
-      | undefined;
+    // Com Supabase: tenta ler do banco primeiro.
+    let supabase: ReturnType<typeof getSupabase>;
+    try {
+      supabase = getSupabase();
+    } catch (supabaseError) {
+      console.error("getSupabase falhou:", supabaseError);
+      // Fallback para fontes públicas se Supabase não puder ser inicializado.
+      let tournaments: any[] = [];
+      let outcomes: any[] = [];
+      try {
+        const result = await collectTournaments();
+        tournaments = result.tournaments;
+        outcomes = result.outcomes;
+      } catch {
+        // Ignora.
+      }
+      return buildResponse(tournaments, outcomes, false);
+    }
 
     if (refresh) {
-      const result = await collectTournaments();
-      sourceOutcomes = result.outcomes;
-
-      if (result.tournaments.length > 0) {
-        await upsertTournamentsResilient(result.tournaments);
+      try {
+        const result = await collectTournaments();
+        if (result.tournaments.length > 0) {
+          await upsertTournamentsResilient(result.tournaments);
+        }
+      } catch (refreshError) {
+        console.error("Falha ao refrescar torneios:", refreshError);
+        // Continua com dados salvos no banco mesmo se refresh falhar.
       }
     }
 
@@ -72,22 +108,36 @@ export async function GET(request: Request) {
 
     let { data, error } = await loadSavedTournaments();
     if (error) {
-      console.error("Supabase query error:", { message: error.message, code: error.code, details: error.details, hint: error.hint });
-      throw new Error(`Falha ao consultar torneios: ${error.message}`);
+      console.error("Supabase query error:", error.message);
+      // Se o banco falhar, tenta fontes públicas como fallback.
+      let tournaments: any[] = [];
+      let outcomes: any[] = [];
+      try {
+        const result = await collectTournaments();
+        tournaments = result.tournaments;
+        outcomes = result.outcomes;
+      } catch {
+        // Ignora.
+      }
+      return buildResponse(tournaments, outcomes, false);
     }
 
-    // Seed an empty database from public sources on the first page visit.
+    // Seed vazio do banco a partir de fontes públicas na primeira visita.
     if (!refresh && (!data || data.length === 0)) {
       console.warn("Supabase returned empty data, falling back to public sources");
-      const result = await collectTournaments();
-      sourceOutcomes = result.outcomes;
-      if (result.tournaments.length > 0) {
-        await upsertTournamentsResilient(result.tournaments);
-      }
-      ({ data, error } = await loadSavedTournaments());
-      if (error) {
-        console.error("Supabase query error after seed:", { message: error.message, code: error.code, details: error.details, hint: error.hint });
-        throw new Error(`Falha ao consultar torneios após seed: ${error.message}`);
+      try {
+        const result = await collectTournaments();
+        if (result.tournaments.length > 0) {
+          await upsertTournamentsResilient(result.tournaments);
+        }
+        ({ data, error } = await loadSavedTournaments());
+        if (error) {
+          console.error("Supabase query error after seed:", error.message);
+          return emergencyFallback();
+        }
+      } catch (seedError) {
+        console.error("Falha ao seedar do banco:", seedError);
+        return emergencyFallback();
       }
     }
 
@@ -97,14 +147,10 @@ export async function GET(request: Request) {
 
     console.info("Tournaments loaded from Supabase", { count: tournaments.length, refresh });
 
-    return NextResponse.json(
-      { tournaments, sourceOutcomes, persistenceEnabled: true },
-      { headers: { "Cache-Control": "no-store" } },
-    );
+    return buildResponse(tournaments, [], true);
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Erro inesperado.";
-    console.error("GET /api/tournaments falhou:", error);
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("GET /api/tournaments erro inesperado:", error);
+    return emergencyFallback();
   }
 }
 

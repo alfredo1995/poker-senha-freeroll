@@ -3514,103 +3514,132 @@ export async function collectTournaments(now = new Date()) {
   const outcomes: SourceOutcome[] = [];
   const collected = new Map<string, ScrapedTournament>();
 
-  await Promise.all(
-    sources.map(async (source) => {
-      try {
-        const response = await fetch(source.url, {
-          cache: "no-store",
-          headers: {
-            "User-Agent":
-              "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-            "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.8",
-          },
-          signal: AbortSignal.timeout(8_000),
-        });
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`);
-        }
-
-        const tournaments = await parseSourceHtml(await response.text(), source, now);
-        for (const tournament of tournaments) {
-          const current = collected.get(tournament.id);
-          collected.set(
-            tournament.id,
-            current ? mergeTournament(current, tournament) : tournament,
-          );
-        }
-        outcomes.push({ source: source.url, records: tournaments.length });
-      } catch (error) {
-        outcomes.push({
-          source: source.url,
-          records: 0,
-          error: error instanceof Error ? error.message : "Erro desconhecido",
-        });
-      }
-    }),
-  );
-
-  // Busca fontes descobertas dinamicamente (Discovery Engine, Brave Search, etc.)
-  // para não depender apenas da lista estática de fontes.
-  // Wrap em try/catch: se a tabela discovered_sources não existir no banco
-  // (migration não aplicada), o sistema continua com as fontes estáticas.
   try {
-    await fetchDiscoveredSources(now, collected, outcomes);
-  } catch (discoveryError) {
-    console.error(
-      "Dynamic source discovery failed; continuing with static sources only:",
-      discoveryError instanceof Error ? discoveryError.message : String(discoveryError),
+    await Promise.all(
+      sources.map(async (source) => {
+        try {
+          const response = await fetch(source.url, {
+            cache: "no-store",
+            headers: {
+              "User-Agent":
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+              "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.8",
+            },
+            signal: AbortSignal.timeout(8_000),
+          });
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+          }
+
+          const tournaments = await parseSourceHtml(await response.text(), source, now);
+          for (const tournament of tournaments) {
+            const current = collected.get(tournament.id);
+            collected.set(
+              tournament.id,
+              current ? mergeTournament(current, tournament) : tournament,
+            );
+          }
+          outcomes.push({ source: source.url, records: tournaments.length });
+        } catch (error) {
+          outcomes.push({
+            source: source.url,
+            records: 0,
+            error: error instanceof Error ? error.message : "Erro desconhecido",
+          });
+        }
+      }),
     );
-  }
 
-  // Inclui os torneios recorrentes (abertos, com senha e bilhete) gerados
-  // deterministically antes do casamento de senhas, para que ocorrências
-  // raspadas de fontes externas mesclem com as ocorrências geradas pelo
-  // mesmo id (sala + nome canônico + início). Nunca duplica registros.
-  for (const recurring of generateCatalogRecurringTournaments(now)) {
-    const current = collected.get(recurring.id);
-    collected.set(recurring.id, current ? mergeTournament(current, recurring) : recurring);
-  }
-
-  const allTournaments = [...collected.values()];
-
-  // Classifica torneios raspados contra o catálogo recorrente para definir
-  // o entry_type e password_status corretos antes do casamento de senhas.
-  // Torneios "open" nunca pedem senha; "ticket"/"invite" também não;
-  // "password" ficam com status "pending" até a senha ser encontrada.
-  for (const t of allTournaments) {
-    const entry = classifyTournament({ room: t.room, name: t.name });
-    if (!entry) continue;
-    t.entry_type = entry.entryType;
-    if (entry.category === "open") {
-      t.password_status = "none";
-      t.password = null;
-    } else if (entry.category === "password" && !t.password) {
-      t.password_status = "pending";
-    } else if (entry.category === "ticket" || entry.category === "invite") {
-      t.password_status = "none";
-      t.password = null;
+    // Busca fontes descobertas dinamicamente (Discovery Engine, Brave Search, etc.)
+    // para não depender apenas da lista estática de fontes.
+    // Wrap em try/catch: se a tabela discovered_sources não existir no banco
+    // (migration não aplicada), o sistema continua com as fontes estáticas.
+    try {
+      await fetchDiscoveredSources(now, collected, outcomes);
+    } catch (discoveryError) {
+      console.error(
+        "Dynamic source discovery failed; continuing with static sources only:",
+        discoveryError instanceof Error ? discoveryError.message : String(discoveryError),
+      );
     }
+
+    // Inclui os torneios recorrentes (abertos, com senha e bilhete) gerados
+    // deterministically antes do casamento de senhas, para que ocorrências
+    // raspadas de fontes externas mesclem com as ocorrências geradas pelo
+    // mesmo id (sala + nome canônico + início). Nunca duplica registros.
+    try {
+      for (const recurring of generateCatalogRecurringTournaments(now)) {
+        const current = collected.get(recurring.id);
+        collected.set(recurring.id, current ? mergeTournament(current, recurring) : recurring);
+      }
+    } catch (recurringError) {
+      console.error(
+        "Recurring tournament generation failed; continuing without recorrentes:",
+        recurringError instanceof Error ? recurringError.message : String(recurringError),
+      );
+    }
+
+    const allTournaments = [...collected.values()];
+
+    // Classifica torneios raspados contra o catálogo recorrente para definir
+    // o entry_type e password_status corretos antes do casamento de senhas.
+    // Torneios "open" nunca pedem senha; "ticket"/"invite" também não;
+    // "password" ficam com status "pending" até a senha ser encontrada.
+    for (const t of allTournaments) {
+      try {
+        const entry = classifyTournament({ room: t.room, name: t.name });
+        if (!entry) continue;
+        t.entry_type = entry.entryType;
+        if (entry.category === "open") {
+          t.password_status = "none";
+          t.password = null;
+        } else if (entry.category === "password" && !t.password) {
+          t.password_status = "pending";
+        } else if (entry.category === "ticket" || entry.category === "invite") {
+          t.password_status = "none";
+          t.password = null;
+        }
+      } catch {
+        // Ignora erro de classificação de um torneio individual.
+      }
+    }
+
+    let passwordsMatched = 0;
+    try {
+      const result = applyRecurringTournamentMatching(allTournaments);
+      passwordsMatched = result.passwordsMatched;
+    } catch (matchingError) {
+      console.error(
+        "Recurring tournament matching failed; continuing without match:",
+        matchingError instanceof Error ? matchingError.message : String(matchingError),
+      );
+    }
+
+    const recordsTotal = allTournaments.length;
+    const sourcesWithErrors = outcomes.filter((o) => Boolean(o.error));
+    console.log(
+      JSON.stringify({
+        event: "cron-scan-complete",
+        sourcesScanned: outcomes.length,
+        recordsTotal,
+        passwordsMatched,
+        sourcesWithErrors: sourcesWithErrors.length,
+        errors: sourcesWithErrors.map((o) => ({ source: o.source, error: o.error })),
+      }),
+    );
+
+    return {
+      tournaments: allTournaments.sort(
+        (a, b) => Date.parse(a.start_at) - Date.parse(b.start_at),
+      ),
+      outcomes: outcomes.sort((a, b) => a.source.localeCompare(b.source)),
+    };
+  } catch (outerError) {
+    // Último recurso: nunca deixa collectTournaments lançar erro não capturado.
+    console.error("collectTournaments erro inesperado:", outerError);
+    return {
+      tournaments: [],
+      outcomes: [{ source: "collectTournaments", records: 0, error: outerError instanceof Error ? outerError.message : String(outerError) }],
+    };
   }
-
-  const { passwordsMatched } = applyRecurringTournamentMatching(allTournaments);
-
-  const recordsTotal = allTournaments.length;
-  const sourcesWithErrors = outcomes.filter((o) => Boolean(o.error));
-  console.log(
-    JSON.stringify({
-      event: "cron-scan-complete",
-      sourcesScanned: outcomes.length,
-      recordsTotal,
-      passwordsMatched,
-      sourcesWithErrors: sourcesWithErrors.length,
-      errors: sourcesWithErrors.map((o) => ({ source: o.source, error: o.error })),
-    }),
-  );
-
-  return {
-    tournaments: allTournaments.sort(
-      (a, b) => Date.parse(a.start_at) - Date.parse(b.start_at),
-    ),
-    outcomes: outcomes.sort((a, b) => a.source.localeCompare(b.source)),
-  };
 }
