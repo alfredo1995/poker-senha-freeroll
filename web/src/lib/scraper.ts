@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { load } from "cheerio";
+import { load } from "cheerio/slim";
 import {
   isTournamentActiveOrUpcoming,
   LATE_REG_WINDOW_MS,
@@ -256,7 +256,7 @@ export function parseStartAt(dateText: string, timeText: string, now: Date): Dat
 export function extractText(html: string): string {
   const $ = load(html);
   $("script, style, noscript, svg").remove();
-  const bodyHtml = $("body").html() ?? html;
+  const bodyHtml = $.root().html() ?? html;
   const withBreaks = bodyHtml
     .replace(/<br\b[^>]*>/gi, "\n")
     .replace(/<\/(?:p|div|li|h[1-6]|article|section|tr)>/gi, "\n");
@@ -2996,39 +2996,41 @@ function parseDiscoveredSource(
   // parser as Telegram preview: extract room, name, password, time from text.
   const allowed = source.rooms.length ? source.rooms : (POKER_ROOMS as readonly PokerRoom[]);
 
-  $("body").find("article, .freeroll, .tournament, .card, .post, .item, li, p, div").each((_, element) => {
-    const card = $(element);
-    const text = card.text().replace(/\s+/g, " ").trim();
-    if (!text || text.length < 5) return;
+  $.root()
+    .find("article, .freeroll, .tournament, .card, .post, .item, li, p, div")
+    .each((_, element) => {
+      const card = $(element);
+      const text = card.text().replace(/\s+/g, " ").trim();
+      if (!text || text.length < 5) return;
 
-    const room = extractRoomFromFreeform(text, allowed);
-    if (!room) return;
+      const room = extractRoomFromFreeform(text, allowed);
+      if (!room) return;
 
-    const clock = extractClock(text);
-    if (!clock) return;
+      const clock = extractClock(text);
+      if (!clock) return;
 
-    const startAt = parseFreeformDate(text, now);
-    if (!startAt) return;
+      const startAt = parseFreeformDate(text, now);
+      if (!startAt) return;
 
-    const password = extractPasswordFromFreeform(text);
-    const prize = extractPrizeFromFreeform(text);
-    const buyInUsd = detectBuyIn(text);
-    const name = stripFreeformSegments(text, { room, password, prize }) || "Freeroll";
+      const password = extractPasswordFromFreeform(text);
+      const prize = extractPrizeFromFreeform(text);
+      const buyInUsd = detectBuyIn(text);
+      const name = stripFreeformSegments(text, { room, password, prize }) || "Freeroll";
 
-    const tournament = makeTournament(
-      source,
-      room,
-      name,
-      "",
-      "",
-      prize,
-      password ?? undefined,
-      now,
-      startAt,
-      buyInUsd,
-    );
-    if (tournament) results.push(tournament);
-  });
+      const tournament = makeTournament(
+        source,
+        room,
+        name,
+        "",
+        "",
+        prize,
+        password ?? undefined,
+        now,
+        startAt,
+        buyInUsd,
+      );
+      if (tournament) results.push(tournament);
+    });
 
   return results;
 }
