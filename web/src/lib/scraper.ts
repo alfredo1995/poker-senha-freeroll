@@ -291,7 +291,8 @@ type ScraperSource = {
     | "findpokertournaments-coinpoker"
     | "telegram-preview"
     | "cardschat-pt"
-    | "cardschat-freerolls";
+    | "cardschat-freerolls"
+    | "discovered-source";
   allowNoPassword?: boolean;
 };
 
@@ -2994,8 +2995,59 @@ export async function parseSourceHtml(
       return parseCardschatPT(html, source, now);
     case "cardschat-freerolls":
       return parseCardschatFreerolls(html, source, now);
+    case "discovered-source":
+      return parseDiscoveredSource(html, source, now);
   }
   return [];
+}
+
+function parseDiscoveredSource(
+  html: string,
+  source: ScraperSource,
+  now: Date,
+): ScrapedTournament[] {
+  const $ = load(html);
+  const results: ScrapedTournament[] = [];
+
+  // Discover sources are free-form HTML. Use the same deterministic text
+  // parser as Telegram preview: extract room, name, password, time from text.
+  const allowed = source.rooms.length ? source.rooms : (POKER_ROOMS as readonly PokerRoom[]);
+
+  $("body").find("article, .freeroll, .tournament, .card, .post, .item, li, p, div").each((_, element) => {
+    const card = $(element);
+    const text = card.text().replace(/\s+/g, " ").trim();
+    if (!text || text.length < 5) return;
+
+    const room = extractRoomFromFreeform(text, allowed);
+    if (!room) return;
+
+    const clock = extractClock(text);
+    if (!clock) return;
+
+    const startAt = parseFreeformDate(text, now);
+    if (!startAt) return;
+
+    const password = extractPasswordFromFreeform(text);
+    const prize = extractPrizeFromFreeform(text);
+    const buyInUsd = detectBuyIn(text);
+    const name = stripFreeformSegments(text, { room, password, prize }) || "Freeroll";
+
+    const tournament = makeTournament(
+      source,
+      room,
+      name,
+      "",
+      "",
+      prize,
+      password ?? undefined,
+      now,
+      startAt,
+      buyInUsd,
+    );
+    if (tournament) results.push(tournament);
+  });
+
+  return results;
 }
 
 function mergeTournament(
@@ -3377,6 +3429,87 @@ export async function parsePublicTournamentPages(
   };
 }
 
+/**
+ * Busca fontes descobertas dinamicamente (via Discovery Engine, Brave Search,
+ * etc.) que estão ativas e precisam ser verificadas. Converte cada uma em um
+ * ScraperSource com format "discovered-source" para que sejam raspadas e
+ * parseadas pelo parser determinístico de texto livre.
+ *
+ * Isso permite que o sistema encontre freerolls em novas fontes sem depender
+ * apenas da lista estática de `sources`.
+ */
+async function fetchDiscoveredSources(
+  now: Date,
+  collected: Map<string, ScrapedTournament>,
+  outcomes: SourceOutcome[],
+): Promise<void> {
+  let supabase: ReturnType<typeof import("./supabase").getSupabase> | null = null;
+  try {
+    const { getSupabase } = await import("./supabase");
+    supabase = getSupabase();
+  } catch {
+    // Supabase not configured or server-only module unavailable in tests;
+    // skip dynamic source discovery.
+    return;
+  }
+
+  const { data: sources, error } = await supabase
+    .from("discovered_sources")
+    .select("*")
+    .eq("status", "active")
+    .lte("next_check_at", now.toISOString())
+    .order("relevance_score", { ascending: false })
+    .limit(50);
+
+  if (error || !sources) {
+    console.error("Failed to fetch discovered sources:", error?.message);
+    return;
+  }
+
+  await Promise.all(
+    sources.map(async (row) => {
+      try {
+        const source: ScraperSource = {
+          name: `Descoberta: ${row.domain}`,
+          url: row.url,
+          rooms: (POKER_ROOMS as readonly PokerRoom[]),
+          format: "discovered-source",
+          allowNoPassword: true,
+        };
+
+        const response = await fetch(row.url, {
+          cache: "no-store",
+          headers: {
+            "User-Agent":
+              "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+            "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.8",
+          },
+          signal: AbortSignal.timeout(10_000),
+        });
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+
+        const tournaments = await parseSourceHtml(await response.text(), source, now);
+        for (const tournament of tournaments) {
+          const current = collected.get(tournament.id);
+          collected.set(
+            tournament.id,
+            current ? mergeTournament(current, tournament) : tournament,
+          );
+        }
+        outcomes.push({ source: row.url, records: tournaments.length });
+      } catch (error) {
+        outcomes.push({
+          source: row.url,
+          records: 0,
+          error: error instanceof Error ? error.message : "Erro desconhecido",
+        });
+      }
+    }),
+  );
+}
+
 export async function collectTournaments(now = new Date()) {
   const outcomes: SourceOutcome[] = [];
   const collected = new Map<string, ScrapedTournament>();
@@ -3415,6 +3548,10 @@ export async function collectTournaments(now = new Date()) {
       }
     }),
   );
+
+  // Busca fontes descobertas dinamicamente (Discovery Engine, Brave Search, etc.)
+  // para não depender apenas da lista estática de fontes.
+  await fetchDiscoveredSources(now, collected, outcomes);
 
   // Inclui os torneios recorrentes (abertos, com senha e bilhete) gerados
   // deterministically antes do casamento de senhas, para que ocorrências
