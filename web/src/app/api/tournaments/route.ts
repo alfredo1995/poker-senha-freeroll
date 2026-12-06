@@ -40,7 +40,8 @@ function buildResponse(tournaments: any[], outcomes: any[], persistenceEnabled: 
 }
 
 export async function GET(request: Request) {
-  // Último recurso: nunca derruba o site. Sempre retorna JSON válido.
+  // Versão 2026-12-06-08:15 - API resiliente: nunca retorna 500/HTML.
+  // Sempre retorna JSON válido, mesmo em caso de falha total.
   const emergencyFallback = () =>
     buildResponse([], [], false);
 
