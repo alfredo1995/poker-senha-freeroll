@@ -58,7 +58,9 @@ Required:
 
 ### 3. Run Database Migrations
 
-Execute `migrations/001_initial_schema.sql` in Supabase SQL Editor.
+Execute `migrations/001_initial_schema.sql` in Supabase SQL Editor. For an
+existing database, apply migrations `006_jackpoker_room.sql`,
+`007_recurring_password_searches.sql`, and `008_add_freeroll_entry_type.sql`.
 
 ### 4. Start Services
 
