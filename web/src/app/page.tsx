@@ -174,22 +174,69 @@ const [now, setNow] = useState(() => new Date());
   const [customAmount, setCustomAmount] = useState("");
   const [showCustom, setShowCustom] = useState(false);
 
+  const [apiFallbackUsed, setApiFallbackUsed] = useState(false);
+
   const loadTournaments = useCallback(async (refresh = false) => {
     if (refresh) setRefreshing(true);
     else setLoading(true);
     setError("");
 
+    // 1) Tenta a API
     try {
       const response = await fetch(
         refresh ? "/api/tournaments?refresh=1" : "/api/tournaments",
         { cache: "no-store" },
       );
-      const result = (await response.json()) as ApiResponse;
+      const text = await response.text();
+      let result: ApiResponse;
+      try {
+        result = JSON.parse(text) as ApiResponse;
+      } catch {
+        // API retornou HTML (erro 500 etc.) - não quebra o site
+        throw new Error(
+          `API retornou resposta inválida (HTTP ${response.status})`,
+        );
+      }
       if (!response.ok) throw new Error(result.error ?? "Não foi possível carregar os torneios.");
       setTournaments(result.tournaments ?? []);
       setPersistenceEnabled(result.persistenceEnabled !== false);
+      setApiFallbackUsed(false);
+      // Cacheia para fallback offline
+      try {
+        window.localStorage.setItem(
+          "freeroll:tournaments-cache",
+          JSON.stringify({
+            tournaments: result.tournaments ?? [],
+            fetchedAt: Date.now(),
+            persistenceEnabled: result.persistenceEnabled !== false,
+          }),
+        );
+      } catch {
+        // ignore storage errors
+      }
+      return;
     } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : "Erro ao carregar torneios.");
+      // 2) Fallback: tenta cache local
+      try {
+        const cached = window.localStorage.getItem("freeroll:tournaments-cache");
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          const tournaments = parsed.tournaments ?? [];
+          if (tournaments.length > 0) {
+            setTournaments(tournaments);
+            setPersistenceEnabled(parsed.persistenceEnabled !== false);
+            setApiFallbackUsed(true);
+            setLoading(false);
+            setRefreshing(false);
+            return;
+          }
+        }
+      } catch {
+        // ignore corrupt cache
+      }
+      setError(
+        loadError instanceof Error ? loadError.message : "Erro ao carregar torneios.",
+      );
     } finally {
       setLoading(false);
       setRefreshing(false);
