@@ -1123,50 +1123,136 @@ describe("Casamento automático de senhas (WPT Global e GGPoker)", () => {
     expect(tournaments[1].password).toBeNull();
   });
 
-  it("does not copy a password from a previous occurrence supplied as history", () => {
+  it("does not copy a historical occurrence without an explicitly available password", () => {
     const current = [
       make({
         id: "current",
         room: "WPT",
         name: "PokerWired Freeroll",
-        start_at: "2026-12-05T20:00:00.000Z",
+        start_at: "2026-12-11T20:00:00.000Z",
         password: null,
       }),
     ];
     const historicalOccurrence = [
-      { room: "WPT", name: "PokerWired Freeroll" },
+      {
+        room: "WPT",
+        name: "PokerWired Freeroll",
+        start_at: "2026-12-04T20:00:00.000Z",
+        password: "OLDPASS",
+        password_status: "unknown" as const,
+        entry_type: "password" as const,
+        source_name: "PokerWired",
+        source_url: "https://example.com",
+      },
     ];
     expect(
-      applyRecurringTournamentMatching(current, historicalOccurrence).passwordsMatched,
+      applyRecurringTournamentMatching(
+        current,
+        historicalOccurrence,
+        new Date("2026-12-06T12:00:00.000Z"),
+      ).passwordsMatched,
     ).toBe(0);
     expect(current[0].password).toBeNull();
   });
 
-  it("uses a historical GGPoker occurrence to recognize a renamed current candidate", () => {
+  it("reuses a recent available password for a matching weekly GGPoker occurrence", () => {
     const current = [
       make({
         id: "published",
         room: "GGPoker",
         name: "Reddit Community Freeroll",
-        password: "REDIT",
-        password_status: "available",
+        password: null,
+        start_at: "2026-12-11T20:00:00.000Z",
       }),
       make({
         id: "scheduled",
         room: "GGPoker",
         name: "Reddit Community Freeroll",
         password: null,
+        start_at: "2026-12-11T20:00:00.000Z",
       }),
     ];
 
     const historicalOccurrence = [
-      { room: "GGPoker", name: "GGPoker Reddit Community Freeroll" },
+      {
+        room: "GGPoker",
+        name: "GGPoker Reddit Community Freeroll",
+        start_at: "2026-12-04T20:00:00.000Z",
+        password: "REDIT",
+        password_status: "available" as const,
+        entry_type: "password" as const,
+        source_name: "Public community",
+        source_url: "https://example.com/gg",
+      },
     ];
     expect(
-      applyRecurringTournamentMatching(current, historicalOccurrence).passwordsMatched,
-    ).toBe(1);
+      applyRecurringTournamentMatching(
+        current,
+        historicalOccurrence,
+        new Date("2026-12-06T12:00:00.000Z"),
+      ).passwordsMatched,
+    ).toBe(2);
+    expect(current[0]).toMatchObject({
+      password: "REDIT",
+      password_status: "available",
+      source_name: "Public community",
+      source_url: "https://example.com/gg",
+    });
     expect(current[1].password).toBe("REDIT");
-    expect(current[1].password_status).toBe("available");
+  });
+
+  it("does not reuse a password across different weekly slots, partner variants, or stale history", () => {
+    const now = new Date("2026-12-06T12:00:00.000Z");
+    const historicalOccurrence = {
+      room: "WPT",
+      name: "CardsChat $100 Bronze Freeroll",
+      start_at: "2026-12-04T20:00:00.000Z",
+      password: "BRONZE123",
+      password_status: "available" as const,
+      entry_type: "password" as const,
+      source_name: "CardsChat",
+      source_url: "https://example.com/cardschat",
+    };
+    const differentWeekday = [
+      make({
+        room: "WPT",
+        name: "CardsChat $100 Bronze Freeroll",
+        start_at: "2026-12-12T20:00:00.000Z",
+      }),
+    ];
+    const differentPartnerVariant = [
+      make({
+        room: "WPT",
+        name: "CardsChat $100 Silver Freeroll",
+        start_at: "2026-12-11T20:00:00.000Z",
+      }),
+    ];
+    const staleOccurrence = [
+      make({
+        room: "WPT",
+        name: "CardsChat $100 Bronze Freeroll",
+        start_at: "2026-12-18T20:00:00.000Z",
+      }),
+    ];
+
+    expect(
+      applyRecurringTournamentMatching(differentWeekday, [historicalOccurrence], now)
+        .passwordsMatched,
+    ).toBe(0);
+    expect(
+      applyRecurringTournamentMatching(differentPartnerVariant, [historicalOccurrence], now)
+        .passwordsMatched,
+    ).toBe(0);
+    expect(
+      applyRecurringTournamentMatching(
+        staleOccurrence,
+        [{ ...historicalOccurrence, start_at: "2026-11-20T20:00:00.000Z" }],
+        now,
+      ).passwordsMatched,
+    ).toBe(0);
+    expect(differentWeekday[0].password).toBeNull();
+    expect(differentPartnerVariant[0].password).toBeNull();
+    expect(staleOccurrence[0].password).toBeNull();
   });
 
   it("nunca sobrescreve senha já salva com null em ciclo posterior", () => {
