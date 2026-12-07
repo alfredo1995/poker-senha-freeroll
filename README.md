@@ -122,6 +122,7 @@ O sistema monitora **30+ fontes públicas** de freerolls, extrai senhas e horár
 | **Docker** | Worker .NET legado e Discovery Engine |
 | **Telegram Bot API** | Alertas automáticos com banners por sala |
 | **Asaas** | Gateway de doações via PIX |
+| **Domínio e DNS** | (Hostinger + Vercel) | Configure as variaveis publica na Vercel e GitHub para `senhafreeroll.com`
 
 ---
 
@@ -264,18 +265,6 @@ git add -A
 git commit -m "feat: descrição da alteração"
 git push origin main
 ```
-
----
-
-## 🌐 Domínio e DNS (Hostinger + Vercel)
-
-1. Na Vercel: **Settings → Domains** → adicione `www.senhafreeroll.com` e `senhafreeroll.com`; defina o `www` como principal e redirecione o apex para ele.
-2. Na Hostinger: crie os registros DNS conforme os valores exibidos pela Vercel (não copie de outro projeto).
-3. Não remova registros MX/TXT de e-mail; só remova os que conflitam com os registros web.
-4. Após a propagação, confira verificação, HTTPS, `/robots.txt` e `/sitemap.xml`.
-
-Configure `NEXT_PUBLIC_SITE_URL=https://www.senhafreeroll.com` na Vercel e `PUBLISHER_API_URL` nos secrets do GitHub.
-
 ---
 
 ## 🕷️ Fontes de freerolls (scraper)
