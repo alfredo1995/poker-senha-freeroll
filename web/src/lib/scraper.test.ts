@@ -1110,15 +1110,12 @@ describe("Gerador de torneios recorrentes abertos", () => {
     expect(at17!.guaranteed_usd).toBe(200.2);
   });
 
-  it("gera Sunday Party aos domingos às 17:00 BRT (prêmio em tickets, sem senha)", () => {
+  it("não gera Sunday Party (entrada via bilhete/ticket, removido da listagem)", () => {
     const tournaments = generateRecurringTournaments(now);
     const sp = tournaments.filter(
       (t) => t.room === "PartyPoker" && t.name === "Sunday Party Freeroll: $2,000 Gtd in tickets",
     );
-    const sunday = sp.find((t) => t.start_at === "2026-11-29T20:00:00.000Z"); // domingo, 17:00 BRT
-    expect(sunday).toBeDefined();
-    expect(sunday!.password_status).toBe("none");
-    expect(sunday!.guaranteed_usd).toBe(2000);
+    expect(sp).toHaveLength(0);
   });
 
   it("gera Level Up da CoinPoker de hora em hora (buy-in 0, sem senha)", () => {

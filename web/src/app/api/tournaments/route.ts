@@ -34,7 +34,11 @@ export function buildResponse(
   persistenceEnabled: boolean,
   warning?: string,
 ) {
-  const filteredTournaments = tournaments.filter(hasPasswordBeforeStart);
+  // PartyPoker: nunca exibir torneios com entrada via bilhete/ticket.
+  const visibleTournaments = tournaments.filter(
+    (tournament) => !(tournament.room === "PartyPoker" && tournament.entryType === "ticket"),
+  );
+  const filteredTournaments = visibleTournaments.filter(hasPasswordBeforeStart);
 
   return NextResponse.json(
     {

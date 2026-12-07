@@ -72,8 +72,17 @@ export async function upsertTournamentsResilient(
   const supabase = getSupabase();
   if (rows.length === 0) return { saved: 0, skipped: 0 };
 
+  // PartyPoker: torneios com entrada via bilhete/ticket nunca são salvos.
+  const rowsToSave = rows.filter(
+    (row) => !(row.room === "PartyPoker" && row.entry_type === "ticket"),
+  );
+  const skippedTickets = rows.length - rowsToSave.length;
+  if (rowsToSave.length === 0) {
+    return { saved: 0, skipped: skippedTickets };
+  }
+
   // Preserve existing valid passwords so password-less re-scrapes don't wipe them.
-  const ids = rows.map((row) => row.id).filter(Boolean) as string[];
+  const ids = rowsToSave.map((row) => row.id).filter(Boolean) as string[];
   const existingById = new Map<string, { password: string | null; password_status: string | null }>();
   if (ids.length > 0) {
     const { data: existing } = await supabase
@@ -88,7 +97,7 @@ export async function upsertTournamentsResilient(
     }
   }
 
-  const normalizedRows = rows.map((row) => {
+  const normalizedRows = rowsToSave.map((row) => {
     const id = String(row.id ?? "");
     const existing = existingById.get(id);
     const incomingPassword = row.password as string | null;
@@ -106,11 +115,11 @@ export async function upsertTournamentsResilient(
   const { error } = await supabase
     .from("tournaments")
     .upsert(normalizedRows, { onConflict: "id" });
-  if (!error) return { saved: normalizedRows.length, skipped: 0 };
+  if (!error) return { saved: normalizedRows.length, skipped: skippedTickets };
 
   // Bulk failed (likely a check constraint). Retry row-by-row, skipping bad rows.
   let saved = 0;
-  let skipped = 0;
+  let skipped = skippedTickets;
   for (const row of normalizedRows) {
     const { error: rowError } = await supabase
       .from("tournaments")

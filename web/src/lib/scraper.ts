@@ -1100,6 +1100,11 @@ function makeTournament(
     entryType = "none";
   }
 
+  // PartyPoker: torneios com entrada via bilhete/ticket não são exibidos.
+  if (room === "PartyPoker" && entryType === "ticket") {
+    return undefined;
+  }
+
   const passwordProvidedLater =
     /available|dispon[ií]vel|will be available/i.test(passwordText ?? "") &&
     ["freerollpass", "freerollsdb", "freeroll-today"].includes(source.format);
@@ -3542,13 +3547,6 @@ const RECURRING_OPEN_TOURNAMENTS: RecurringTournamentSpec[] = [
     prizeText: "$200.20",
     buyInUsd: 0,
     schedule: "daily-17",
-  },
-  {
-    room: "PartyPoker",
-    name: "Sunday Party Freeroll: $2,000 Gtd in tickets",
-    prizeText: "$2,000 em tickets",
-    buyInUsd: 0,
-    schedule: "weekly-sunday-17",
   },
   {
     room: "CoinPoker",
