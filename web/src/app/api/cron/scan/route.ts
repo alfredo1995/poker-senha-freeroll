@@ -64,6 +64,19 @@ export async function GET(request: Request) {
       return NextResponse.json({ botUsername: me.result?.username, configuredChatId: process.env.TELEGRAM_CHAT_ID, updatesOk: updates.ok, chats, webhookConfigured: Boolean(webhook.result?.url), webhookPending: webhook.result?.pending_update_count });
     }
 
+    const token = process.env.TELEGRAM_BOT_TOKEN;
+    const chatId = process.env.TELEGRAM_CHAT_ID;
+    const telegramConfigOk = Boolean(token && chatId);
+
+    if (!telegramConfigOk) {
+      const missing: string[] = [];
+      if (!token) missing.push("TELEGRAM_BOT_TOKEN");
+      if (!chatId) missing.push("TELEGRAM_CHAT_ID");
+      return NextResponse.json(
+        { error: `Variáveis de ambiente ausentes: ${missing.join(", ")}. Configure na Vercel (Produção).` },
+        { status: 503 },
+      );
+    }
     const lead = alertLeadMinutes();
     const supabase = getSupabase();
     const { tournaments: scraped, outcomes } = await collectTournaments();
@@ -295,6 +308,8 @@ export async function GET(request: Request) {
       passwordAlertsSent,
       passwordAlertsFailed,
       donationRequested,
+      telegramConfigOk,
+      telegramFailures: [...dailyErrors, ...(failed > 0 ? [`${failed} alerta(s) falharam (ver logs)`] : [])],
     });
   } catch (error) {
     console.error("GET /api/cron/scan falhou:", error);

@@ -171,7 +171,10 @@ export async function sendTelegramMessage(text: string) {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   const chatId = process.env.TELEGRAM_CHAT_ID;
   if (!token || !chatId) {
-    throw new Error("Configure TELEGRAM_BOT_TOKEN e TELEGRAM_CHAT_ID nas variáveis de ambiente.");
+    const missing: string[] = [];
+    if (!token) missing.push("TELEGRAM_BOT_TOKEN");
+    if (!chatId) missing.push("TELEGRAM_CHAT_ID");
+    throw new Error(`Variáveis de ambiente ausentes: ${missing.join(", ")}. Configure na Vercel (Produção).`);
   }
   return sendTelegramMessageTo(chatId, text);
 }
@@ -179,7 +182,7 @@ export async function sendTelegramMessage(text: string) {
 export async function sendTelegramMessageTo(chatId: string, text: string) {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   if (!token) {
-    throw new Error("Configure TELEGRAM_BOT_TOKEN nas variáveis de ambiente.");
+    throw new Error("TELEGRAM_BOT_TOKEN ausente nas variáveis de ambiente.");
   }
 
   const response = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
@@ -192,9 +195,12 @@ export async function sendTelegramMessageTo(chatId: string, text: string) {
     ok?: boolean;
     description?: string;
     result?: { message_id?: number };
+    error_code?: number;
   };
   if (!response.ok || !body.ok || !body.result?.message_id) {
-    throw new Error(`Telegram recusou a mensagem: ${body.description ?? `HTTP ${response.status}`}`);
+    throw new Error(
+      `Telegram recusou a mensagem (HTTP ${response.status}, error_code ${body.error_code ?? "n/a"}): ${body.description ?? "sem descrição"}`,
+    );
   }
   return body.result.message_id;
 }
@@ -203,7 +209,10 @@ async function sendTelegramPhoto(photo: string, caption: string) {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   const chatId = process.env.TELEGRAM_CHAT_ID;
   if (!token || !chatId) {
-    throw new Error("Configure TELEGRAM_BOT_TOKEN e TELEGRAM_CHAT_ID nas variáveis de ambiente.");
+    const missing: string[] = [];
+    if (!token) missing.push("TELEGRAM_BOT_TOKEN");
+    if (!chatId) missing.push("TELEGRAM_CHAT_ID");
+    throw new Error(`Variáveis de ambiente ausentes: ${missing.join(", ")}. Configure na Vercel (Produção).`);
   }
 
   const response = await fetch(`https://api.telegram.org/bot${token}/sendPhoto`, {
@@ -221,9 +230,12 @@ async function sendTelegramPhoto(photo: string, caption: string) {
     ok?: boolean;
     description?: string;
     result?: { message_id?: number };
+    error_code?: number;
   };
   if (!response.ok || !body.ok || !body.result?.message_id) {
-    throw new Error(`Telegram recusou a foto: ${body.description ?? `HTTP ${response.status}`}`);
+    throw new Error(
+      `Telegram recusou a foto (HTTP ${response.status}, error_code ${body.error_code ?? "n/a"}): ${body.description ?? "sem descrição"}`,
+    );
   }
   return body.result.message_id;
 }
