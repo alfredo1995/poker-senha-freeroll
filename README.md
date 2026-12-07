@@ -1,6 +1,6 @@
 ﻿<div align="center">
 
-# ♠️ Agenda web automatizada de freerolls de poker com senhas públicas
+# ♠️ Agenda web automatizada de freerolls de poker com senhas
 
 Crawlers autônomos + Discovery Engine com LLM · GitHub Actions · Supabase · Alertas no Telegram
 
@@ -12,7 +12,7 @@ Crawlers autônomos + Discovery Engine com LLM · GitHub Actions · Supabase · 
 [![Supabase](https://img.shields.io/badge/Supabase-3FCF8E?style=flat-square&logo=supabase&logoColor=black)](https://supabase.com)
 [![Vercel](https://img.shields.io/badge/Vercel-000000?style=flat-square&logo=vercel&logoColor=white)](https://vercel.com)
 [![Vitest](https://img.shields.io/badge/Vitest-6E9F18?style=flat-square&logo=vitest&logoColor=white)](https://vitest.dev)
-[🌐 senhafreeroll.com](https://www.senhafreeroll.com) 
+[🌐](https://www.senhafreeroll.com) 
 
 </div>
 
