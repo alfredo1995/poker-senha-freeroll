@@ -520,7 +520,7 @@ const sources: ScraperSource[] = [
     url: "https://gipsyteam.com.br/freerolls",
     rooms: ["GGPoker", "ACR", "WPT", "PokerStars", "888poker", "PartyPoker", "CoinPoker", "RedStar", "PokerKing", "YaPoker", "BetOnline", "TigerGaming"],
     format: "gipsyteam",
-    allowNoPassword: true,
+    allowNoPassword: false,
   },
   {
     name: "FreerollPasswords.com",
