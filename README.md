@@ -198,6 +198,19 @@ npm run build        # build de produção
 
 ---
 
+## 🌐 Domínio e DNS (Hostinger + Vercel)
+
+O domínio `senhafreeroll.com` é gerenciado na Hostinger, enquanto a aplicação Next.js e suas rotas de API são hospedadas na Vercel. A Hostinger é usada para administrar o domínio e o DNS; não é necessário enviar os arquivos do site para a hospedagem web da Hostinger.
+
+1. No projeto da Vercel, abra **Settings → Domains** e adicione `www.senhafreeroll.com` e `senhafreeroll.com`. Defina `www.senhafreeroll.com` como domínio principal e configure o redirecionamento do domínio sem `www` para ele.
+2. Na Hostinger, abra o gerenciamento de DNS do domínio e crie ou ajuste os registros conforme os valores mostrados pela Vercel para esses domínios. Os valores podem variar por projeto; use os apresentados em **Vercel → Settings → Domains**, em vez de copiar registros de outro projeto.
+3. Evite substituir registros MX/TXT usados por e-mail ou outros serviços. Remova apenas registros que conflitem com os registros web solicitados pela Vercel.
+4. Após a propagação do DNS, confirme na Vercel que ambos os domínios estão verificados e que o certificado HTTPS está ativo. Confira também `https://www.senhafreeroll.com`, `/robots.txt` e `/sitemap.xml`.
+
+Configure `NEXT_PUBLIC_SITE_URL=https://www.senhafreeroll.com` nas variáveis da Vercel e `PUBLISHER_API_URL=https://www.senhafreeroll.com` nos secrets do GitHub Actions usados pelo Discovery Engine.
+
+---
+
 ## 🔐 Variáveis de ambiente
 
 Configure estas variáveis no painel da Vercel (Settings → Environment Variables) antes do deploy do site, e no `.env` do Discovery Engine.
