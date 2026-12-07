@@ -34,27 +34,27 @@ O sistema monitora **30+ fontes públicas** de freerolls, extrai senhas e horár
 
 ```text
 ┌──────────────────────────────────────────────────────────────────┐
-│                        GITHUB ACTIONS                             │
-│  cron-scan.yml (*/20 min)          discovery-engine.yml (*/35 min)│
-│  Python 3.11 + curl_cffi           Node 22 + TS (one-shot)        │
+│                        GITHUB ACTIONS                            │
+│  cron-scan.yml (*/20 min)          discovery-engine.yml (*/35min)│
+│  Python 3.11 + curl_cffi           Node 22 + TS (one-shot)       │
 └────────────┬────────────────────────────────┬────────────────────┘
              │ POST /api/cron/scan             │ Brave Search → LLM
              ▼                                 ▼
 ┌──────────────────────────────────────────────────────────────────┐
-│                     WEB (Next.js 16 · Vercel)                     │
-│  /api/tournaments ......... lista e publica torneios (API pública)│
-│  /api/cron/scan ........... varredura + upsert + alertas Telegram │
+│                     WEB (Next.js 16 · Vercel)                    │
+│  /api/tournaments ......... lista e publica torneios (API )      │
+│  /api/cron/scan ........... varredura + upsert + alertas Telegram│
 │  /api/donations ........... cobrança PIX via Asaas               │
 │  /api/status · /api/push · /api/discovered-sources · webhooks    │
-└────────────┬──────────────────────────────────────────────────────┘
+└────────────┬─────────────────────────────────────────────────────┘
              │ upsert resiliente                    ▲
              ▼                                      │ publica
 ┌──────────────────────────┐        ┌──────────────────────────────┐
-│   SUPABASE (PostgreSQL)  │        │      DISCOVERY ENGINE         │
+│   SUPABASE (PostgreSQL)  │        │      DISCOVERY ENGINE        │
 │  tournaments             │◄───────│  Busca (Brave) → Crawl       │
-│  alert_deliveries        │        │  (Cheerio) → LLM (Groq/OpenAI)│
-│  sources · documents     │        │  → Score → Publisher          │
-│  RLS + índice start_at   │        │  BullMQ + workers + Redis     │
+│  alert_deliveries        │        │  Cheerio → LLM (Groq/OpenAI) │
+│  sources · documents     │        │  → Score → Publisher         │
+│  RLS + índice start_at   │        │  BullMQ + workers + Redis    │
 └──────────────────────────┘        └──────────────────────────────┘
 ```
 
