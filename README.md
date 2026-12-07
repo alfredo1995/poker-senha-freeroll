@@ -38,8 +38,8 @@ O sistema monitora **30+ fontes públicas** de freerolls, extrai senhas e horár
 │  cron-scan.yml (*/20 min)          discovery-engine.yml (*/35min)│
 │  Python 3.11 + curl_cffi           Node 22 + TS (one-shot)       │
 └────────────┬────────────────────────────────┬────────────────────┘
-             │ POST /api/cron/scan             │ Brave Search → LLM
-             ▼                                 ▼
+             │ POST /api/cron/scan            │ Brave Search → LLM
+             ▼                                ▼
 ┌──────────────────────────────────────────────────────────────────┐
 │                     WEB (Next.js 16 · Vercel)                    │
 │  /api/tournaments ......... lista e publica torneios (API )      │
