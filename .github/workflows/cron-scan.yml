@@ -42,7 +42,7 @@ jobs:
           python -c "import curl_cffi; print('curl_cffi', curl_cffi.__version__)"
       - name: Collect public FreerollPass schedules
         env:
-          VERCEL_ENDPOINT: https://senha-freeroll-poker.vercel.app/api/cron/scan
+          VERCEL_ENDPOINT: https://www.senhafreeroll.com/api/cron/scan
           PROXY_URL: ${{ secrets.PROXY_URL }}
         run: python web/scripts/fetch-freerollpass.py
       - name: Diagnose Telegram chat
@@ -50,7 +50,7 @@ jobs:
         run: |
           curl --fail-with-body --silent --show-error \
             --header "Authorization: Bearer ${CRON_SECRET}" \
-            "https://senha-freeroll-poker.vercel.app/api/cron/scan?telegramDiagnostic=1"
+            "https://www.senhafreeroll.com/api/cron/scan?telegramDiagnostic=1"
       - name: Scan and deliver alerts
         run: |
           curl \
@@ -59,4 +59,4 @@ jobs:
             --show-error \
             --max-time 180 \
             --header "Authorization: Bearer ${CRON_SECRET}" \
-            "https://senha-freeroll-poker.vercel.app/api/cron/scan"
+            "https://www.senhafreeroll.com/api/cron/scan"

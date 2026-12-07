@@ -10,7 +10,7 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
-const pageTitle = "SENHA FREEROLL POKER";
+const pageTitle = "Senhas e Horários de Freerolls de Poker | Senha Freeroll";
 const pageDescription =
   "Encontre senhas e horários de freerolls de GGPoker, ACR, WPT, PokerStars, 888poker, PartyPoker, ChampionPoker, KKPoker, PokerKing, Ignition, YaPoker, BetOnline e Tiger Poker.";
 const canIndex = process.env.VERCEL_ENV === "production";
@@ -28,10 +28,7 @@ export const metadata: Metadata = {
       { rel: "apple-touch-icon", sizes: "180x180", url: "/icons/icon-192.png" },
     ],
   },
-  title: {
-    default: pageTitle,
-    template: "%s | SENHA FREEROLL POKER",
-  },
+  title: { default: pageTitle, template: "%s | Senha Freeroll" },
   description: pageDescription,
   verification: {
     google: "Ydek8cdGbWUKBS03DiOfvS1qKZNMOXevSCsKV5ofZ8A",
@@ -53,7 +50,7 @@ export const metadata: Metadata = {
     "senha freeroll BetOnline",
     "senha freeroll Tiger Poker",
   ],
-  alternates: { canonical: "/" },
+  alternates: { canonical: SITE_URL },
   openGraph: {
     type: "website",
     locale: "pt_BR",
@@ -103,11 +100,7 @@ export default function RootLayout({
     name: "SENHA FREEROLL POKER",
     url: SITE_URL,
     description: pageDescription,
-    potentialAction: {
-      "@type": "SearchAction",
-      target: `${SITE_URL}/?q={search_term_string}`,
-      "query-input": "required name=search_term_string",
-    },
+    inLanguage: "pt-BR",
   };
 
   return (

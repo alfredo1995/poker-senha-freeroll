@@ -4,7 +4,7 @@ import { SITE_URL } from "@/lib/site";
 export const metadata: Metadata = {
   title: "Política de Privacidade",
   description: "Política de Privacidade do SENHA FREEROLL POKER - Como coletamos, usamos e protegemos seus dados.",
-  alternates: { canonical: "/privacidade" },
+  alternates: { canonical: `${SITE_URL}/privacidade` },
   openGraph: {
     type: "website",
     locale: "pt_BR",
@@ -12,6 +12,11 @@ export const metadata: Metadata = {
     title: "Política de Privacidade",
     description: "Política de Privacidade do SENHA FREEROLL POKER",
     url: `${SITE_URL}/privacidade`,
+  },
+  twitter: {
+    card: "summary",
+    title: "Política de Privacidade | Senha Freeroll",
+    description: "Política de Privacidade do SENHA FREEROLL POKER.",
   },
 };
 
@@ -315,7 +320,7 @@ export default function Privacidade() {
       ))}
       <hr style={{ borderColor: "#374151", margin: "2rem 0" }} />
       <p style={{ color: "#9ca3af", fontSize: "0.9rem" }}>
-        Esta política se aplica ao site <strong>senha-freeroll-poker.vercel.app</strong> e ao app instalado via PWA/TWA.
+        Esta política se aplica ao site <strong>www.senhafreeroll.com</strong> e ao app instalado via PWA/TWA.
       </p>
     </main>
   );

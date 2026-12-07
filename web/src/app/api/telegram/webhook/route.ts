@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getSupabase } from "@/lib/supabase";
 import { sendTelegramMessageTo, buildDonationRequestText } from "@/lib/telegram";
 import { POKER_ROOMS } from "@/lib/types";
+import { SITE_URL } from "@/lib/site";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -13,7 +14,7 @@ interface TelegramUpdate {
   };
 }
 
-const DONATION_URL = `${process.env.NEXT_PUBLIC_SITE_URL ?? "https://senha-freeroll-poker.vercel.app"}/#apoiar`;
+const DONATION_URL = `${SITE_URL}/#apoiar`;
 const VALID_ROOMS = new Set<string>(POKER_ROOMS);
 // Premium is configured but OFF by default: everything stays free until there is an audience.
 // Set TELEGRAM_PREMIUM_ENABLED=true (and wire billing) to turn it on.

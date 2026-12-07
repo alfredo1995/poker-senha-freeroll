@@ -202,6 +202,8 @@ npm run build        # build de produção
 
 Configure estas variáveis no painel da Vercel (Settings → Environment Variables) antes do deploy do site, e no `.env` do Discovery Engine.
 
+O domínio oficial é `https://www.senhafreeroll.com`. Na Vercel, configure `NEXT_PUBLIC_SITE_URL` com esse endereço e faça um novo deploy para atualizar os metadados. No GitHub Actions, configure os secrets indicados abaixo em **Settings → Secrets and variables → Actions**.
+
 ### Site web (`web/`)
 
 | Variável | Obrigatória | Descrição | Exemplo / Padrão |
@@ -212,13 +214,21 @@ Configure estas variáveis no painel da Vercel (Settings → Environment Variabl
 | `TELEGRAM_CHAT_ID` | Sim | Chat/canal de destino dos alertas | `-1001234567890` |
 | `CRON_SECRET` | Sim | Segredo para proteger `/api/cron/scan` | — |
 | `ALERT_LEAD_MINUTES` | Não | Antecedência dos alertas Telegram (min) | `10` |
-| `NEXT_PUBLIC_SITE_URL` | Não | URL pública do site | `https://senha-freeroll-poker.vercel.app` |
+| `NEXT_PUBLIC_SITE_URL` | Recomendado | Domínio oficial usado nos metadados, sitemap e links do site | `https://www.senhafreeroll.com` |
 | `ASAAS_ACCESS_TOKEN` | Sim (pagamentos) | Token de acesso da Asaas | `$aact_prod_...` |
 | `ASAAS_API_URL` | Não | URL da API da Asaas | `https://api.asaas.com/v3` |
 | `TZ` | Não | Fuso horário do container | `America/Sao_Paulo` |
 | `PUBLISHER_API_KEY` | Não | Chave para proteger POST `/api/tournaments` (Discovery Engine) | — |
 
 > **Dica:** variáveis como `VERCEL_*`, `TURBO_*` e `NX_DAEMON` são injetadas automaticamente pela Vercel e não precisam ser preenchidas manualmente.
+
+### GitHub Actions (secrets do repositório)
+
+| Secret | Workflow | Valor |
+|---|---|---|
+| `PUBLISHER_API_URL` | `discovery-engine.yml` | `https://www.senhafreeroll.com` |
+| `PUBLISHER_API_KEY` | `discovery-engine.yml` | A mesma chave configurada na Vercel |
+| `CRON_SECRET` | `cron-scan.yml` e `cron-vecel.yml` | O mesmo segredo configurado na Vercel |
 
 ### Discovery Engine (`discovery-engine/`)
 
@@ -234,7 +244,7 @@ Configure estas variáveis no painel da Vercel (Settings → Environment Variabl
 | `LLM_API_KEY` | Sim | Chave da LLM (OpenAI/Groq) | — |
 | `LLM_BASE_URL` | Não | Base URL da LLM | `https://api.openai.com/v1` |
 | `LLM_MODEL` | Não | Modelo LLM | `gpt-4o-mini` |
-| `PUBLISHER_API_URL` | Sim | URL da API do site principal | — |
+| `PUBLISHER_API_URL` | Sim | URL da API do site principal | `https://www.senhafreeroll.com` |
 | `PUBLISHER_API_KEY` | Sim | Chave de autenticação do publisher | — |
 | `TIMEZONE` | Não | Fuso horário | `America/Sao_Paulo` |
 | `LOG_LEVEL` | Não | Nível de log | `info` |

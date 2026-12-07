@@ -1,10 +1,9 @@
 import type { FreerollTournament } from "./types";
 import { hasPasswordBeforeStart, isNoPasswordRequired, isRegionRestricted } from "./tournament-status";
+import { SITE_URL } from "./site";
 
 const TZ = "America/Sao_Paulo";
 const TZ_LABEL = "BRT";
-const SITE_URL =
-  process.env.NEXT_PUBLIC_SITE_URL ?? "https://senha-freeroll-poker.vercel.app";
 // Deep link that auto-opens the PIX donation generator on the site.
 const DONATION_URL = `${SITE_URL}/#apoiar`;
 
