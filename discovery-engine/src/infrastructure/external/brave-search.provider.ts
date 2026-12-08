@@ -1,6 +1,6 @@
-import { config } from "../../../shared/config";
-import { logger } from "../../../shared/logger";
-import { ISearchProvider, SearchResult } from "../../../domain";
+import { config } from "../../shared/config";
+import { logger } from "../../shared/logger";
+import { ISearchProvider, SearchResult } from "../../domain";
 
 const searchLogger = logger.child({ component: "brave-search" });
 

@@ -397,12 +397,12 @@ function extractTimes(text: string): string[] {
 function extractTournamentName(text: string): string | null {
   // Try to find tournament name patterns
   const patterns = [
-    /(?:tournament|torneio|freeroll)[:\s]+([^.\n]{5,80})/gi,
-    /(?:name|nome)[:\s]+([^.\n]{5,80})/gi,
-    /["']([^"']{5,80}freeroll[^"']*)["']/gi,
+    /(?:tournament|torneio|freeroll)[:\s]+([^.\n]{5,80})/i,
+    /(?:name|nome)[:\s]+([^.\n]{5,80})/i,
+    /["']([^"']{5,80}freeroll[^"']*)["']/i,
   ];
   for (const pattern of patterns) {
-    const match = text.match(pattern);
+    const match = pattern.exec(text);
     if (match) return match[1].trim();
   }
   return null;

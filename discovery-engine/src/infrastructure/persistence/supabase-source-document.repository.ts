@@ -2,8 +2,8 @@ import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import {
   ISourceDocumentRepository,
   ISourceLinkRepository,
-} from "../../../domain";
-import { DomainError } from "../../../shared/errors";
+} from "../../domain";
+import { DomainError } from "../../shared/errors";
 
 export class SupabaseSourceDocumentRepository implements ISourceDocumentRepository {
   private readonly client: SupabaseClient;

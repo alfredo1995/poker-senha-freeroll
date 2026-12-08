@@ -43,7 +43,28 @@ if (config.admin.apiKey) {
 
 // Health check
 fastify.get("/health", async () => {
-  return { status: "ok", timestamp: new Date().toISOString() };
+  const checks: Record<string, { status: "ok" | "degraded"; latencyMs?: number; error?: string }> = {};
+
+  // Supabase connectivity check
+  const supabaseStart = Date.now();
+  try {
+    const client = getSupabase();
+    await client.from("sources").select("id").limit(1);
+    checks.supabase = { status: "ok", latencyMs: Date.now() - supabaseStart };
+  } catch (error) {
+    checks.supabase = {
+      status: "degraded",
+      latencyMs: Date.now() - supabaseStart,
+      error: error instanceof Error ? error.message : String(error),
+    };
+  }
+
+  const allOk = Object.values(checks).every((c) => c.status === "ok");
+  return {
+    status: allOk ? "ok" : "degraded",
+    timestamp: new Date().toISOString(),
+    checks,
+  };
 });
 
 // Queue stats

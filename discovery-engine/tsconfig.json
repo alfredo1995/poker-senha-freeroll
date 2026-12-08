@@ -35,7 +35,11 @@
     "src/parser/**/*",
     "src/publisher/**/*",
     "src/db/**/*",
-    "src/admin/**/*"
+    "src/admin/**/*",
+    "src/application/**/*",
+    "src/domain/**/*",
+    "src/infrastructure/**/*",
+    "src/presentation/**/*"
   ],
-  "exclude": ["node_modules", "dist", "tests", "src/application", "src/domain", "src/infrastructure", "src/presentation"]
+  "exclude": ["node_modules", "dist", "tests"]
 }

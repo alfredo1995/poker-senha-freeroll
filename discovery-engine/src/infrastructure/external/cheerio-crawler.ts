@@ -1,11 +1,11 @@
-import { config } from "../../../shared/config";
-import { logger } from "../../../shared/logger";
+import { config } from "../../shared/config";
+import { logger } from "../../shared/logger";
 import { createHash } from "node:crypto";
 import { load } from "cheerio";
 import {
   ICrawler,
   CrawlResult,
-} from "../../../domain";
+} from "../../domain";
 
 const crawlerLogger = logger.child({ component: "cheerio-crawler" });
 

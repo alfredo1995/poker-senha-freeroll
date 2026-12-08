@@ -1,6 +1,6 @@
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
-import { IDiscoveryQueryRepository, DiscoveryQuery } from "../../../domain";
-import { DomainError } from "../../../shared/errors";
+import { IDiscoveryQueryRepository, DiscoveryQuery } from "../../domain";
+import { DomainError } from "../../shared/errors";
 
 export class SupabaseDiscoveryQueryRepository implements IDiscoveryQueryRepository {
   private readonly client: SupabaseClient;

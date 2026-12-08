@@ -3,8 +3,8 @@ import {
   IFreerollRepository,
   ITournamentPasswordRepository,
   Freeroll,
-} from "../../../domain";
-import { DomainError } from "../../../shared/errors";
+} from "../../domain";
+import { DomainError } from "../../shared/errors";
 
 export class SupabaseFreerollRepository implements IFreerollRepository, ITournamentPasswordRepository {
   private readonly client: SupabaseClient;

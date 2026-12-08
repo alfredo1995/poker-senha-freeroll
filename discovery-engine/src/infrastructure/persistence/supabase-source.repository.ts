@@ -1,7 +1,7 @@
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
-import { ISourceRepository, Source } from "../../../domain";
-import { DomainError } from "../../../shared/errors";
-import { computeSourceCheckState } from "../../../scoring.js";
+import { ISourceRepository, Source } from "../../domain";
+import { DomainError } from "../../shared/errors";
+import { computeSourceCheckState } from "../../scoring";
 
 export class SupabaseSourceRepository implements ISourceRepository {
   private readonly client: SupabaseClient;

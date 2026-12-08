@@ -1,6 +1,7 @@
 export * from "./entities/freeroll";
 export * from "./entities/source";
 export * from "./entities/discovery-query";
+export * from "./entities/freeroll-extraction";
 export * from "./value-objects/fingerprint";
 export * from "./value-objects/url";
 export * from "./repositories/ifreeroll-repository";

@@ -19,13 +19,21 @@ export const dynamic = "force-dynamic";
 function hasValidSecret(request: Request) {
   const secret = process.env.CRON_SECRET;
   const provided = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
-  if (!secret || !provided) return false;
-  const expectedBuffer = Buffer.from(secret);
-  const providedBuffer = Buffer.from(provided);
-  return (
-    expectedBuffer.length === providedBuffer.length &&
-    timingSafeEqual(expectedBuffer, providedBuffer)
-  );
+
+  // Quando CRON_SECRET está configurado, exige Authorization: Bearer <secret>.
+  // O cabeçalho x-vercel-cron: 1 isoladamente NÃO é suficiente para autenticar.
+  if (secret) {
+    if (!provided) return false;
+    const expectedBuffer = Buffer.from(secret);
+    const providedBuffer = Buffer.from(provided);
+    return (
+      expectedBuffer.length === providedBuffer.length &&
+      timingSafeEqual(expectedBuffer, providedBuffer)
+    );
+  }
+
+  // Sem CRON_SECRET configurado: fallback para x-vercel-cron (não recomendado em produção).
+  return request.headers.get("x-vercel-cron") === "1";
 }
 
 function alertLeadMinutes() {
