@@ -5,6 +5,7 @@ import { initializeDiscoveryQueries, runDiscoveryCycle, runSourceExpansion } fro
 import { crawlStaticPage, crawlRSSFeed, getCrawlMetrics, getCrawlAggregates, getCrawlSuccessRate } from "../crawler/index.js";
 import { extractFreerolls } from "../parser/index.js";
 import { publishFreerolls } from "../publisher/index.js";
+import { closeQueues } from "../orchestrator/queues.js";
 import {
   getSourcesForMonitoring,
   upsertSourceDocument,
@@ -73,7 +74,7 @@ async function runOnce(): Promise<void> {
 
     // 3. Crawl sources synchronously
     mainLogger.info("Fetching sources for monitoring...");
-    const sources = await getSourcesForMonitoring(50);
+    const sources = await getSourcesForMonitoring(3);
     mainLogger.info({ count: sources.length }, "Sources to crawl");
 
     let totalNewDocs = 0;
@@ -310,12 +311,14 @@ async function runOnce(): Promise<void> {
     }
 
     mainLogger.info("One-shot execution completed successfully");
+    await closeQueues();
     process.exit(0);
   } catch (error) {
     mainLogger.fatal(
       { err: error instanceof Error ? { message: error.message, stack: error.stack } : error },
       "One-shot execution failed"
     );
+    try { await closeQueues(); } catch {}
     process.exit(1);
   }
 }

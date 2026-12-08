@@ -384,7 +384,7 @@ export async function upsertFreeroll(freeroll: {
   // Check for existing by fingerprint
   const { data: existing, error: checkError } = await client
     .from("freerolls")
-    .select("id, password, confidence, entry_type")
+    .select("id, password, confidence")
     .eq("fingerprint", freeroll.fingerprint)
     .maybeSingle();
 
@@ -395,8 +395,7 @@ export async function upsertFreeroll(freeroll: {
   if (existing) {
     // Update if new data is better (higher confidence or new password)
     const shouldUpdate = freeroll.confidence > (existing.confidence ?? 0) ||
-      (freeroll.password && !existing.password) ||
-      freeroll.entryType !== existing.entry_type;
+      (freeroll.password && !existing.password);
 
     if (shouldUpdate) {
       const { error } = await client
@@ -405,7 +404,6 @@ export async function upsertFreeroll(freeroll: {
           room_id: freeroll.roomId,
           tournament_name: freeroll.tournamentName,
           password: freeroll.password,
-          entry_type: freeroll.entryType,
           starts_at: freeroll.startsAt?.toISOString() ?? null,
           timezone: freeroll.timezone,
           prize_pool: freeroll.prizePool,
@@ -434,7 +432,6 @@ export async function upsertFreeroll(freeroll: {
       room_id: freeroll.roomId,
       tournament_name: freeroll.tournamentName,
       password: freeroll.password,
-      entry_type: freeroll.entryType,
       starts_at: freeroll.startsAt?.toISOString() ?? null,
       timezone: freeroll.timezone,
       prize_pool: freeroll.prizePool,
