@@ -13,131 +13,9 @@ import {
 } from "../db/supabase.js";
 import { SourceType, DiscoveryQueryCategory } from "../shared/types.js";
 import { scoreDiscoveredSourceLink } from "../scoring.js";
+import { searchWeb } from "../infrastructure/external/free-search-hub.provider.js";
 
 const discoveryLogger = logger.child({ component: "discovery" });
-
-// Brave Search API client
-interface BraveSearchResult {
-  type: string;
-  url: string;
-  title: string;
-  description: string;
-  age?: string;
-  language?: string;
-  family_friendly?: boolean;
-}
-
-interface BraveSearchResponse {
-  web?: {
-    results: BraveSearchResult[];
-  };
-  videos?: {
-    results: BraveSearchResult[];
-  };
-}
-
-class BraveSearchClient {
-  private baseUrl: string;
-  private apiKey: string;
-  private rateLimitPerSecond: number;
-  private lastRequestTime: number = 0;
-
-  constructor() {
-    this.baseUrl = config.brave.baseUrl;
-    this.apiKey = config.brave.apiKey;
-    this.rateLimitPerSecond = config.brave.rateLimitPerSecond;
-  }
-
-  async search(query: string, count: number = 20): Promise<BraveSearchResult[]> {
-    // Rate limiting
-    const now = Date.now();
-    const minInterval = 1000 / this.rateLimitPerSecond;
-    const timeSinceLastRequest = now - this.lastRequestTime;
-
-    if (timeSinceLastRequest < minInterval) {
-      await new Promise(resolve => setTimeout(resolve, minInterval - timeSinceLastRequest));
-    }
-
-    this.lastRequestTime = Date.now();
-
-    const url = new URL(`${this.baseUrl}/res/v1/web/search`);
-    url.searchParams.set("q", query);
-    url.searchParams.set("count", Math.min(count, 20).toString());
-    url.searchParams.set("safesearch", "moderate");
-    url.searchParams.set("text_decorations", "false");
-
-    try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 15000);
-
-      const response = await fetch(url.toString(), {
-        headers: {
-          "Accept": "application/json",
-          "X-Subscription-Token": this.apiKey,
-        },
-        signal: controller.signal,
-      });
-
-      clearTimeout(timeoutId);
-
-      if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(`Brave Search API error: ${response.status} - ${errorText}`);
-      }
-
-      const data: BraveSearchResponse = await response.json();
-      return data.web?.results ?? [];
-    } catch (error) {
-      discoveryLogger.error({ error: error instanceof Error ? { message: error.message, stack: error.stack } : error, query }, "Brave search failed");
-      throw error;
-    }
-  }
-
-  async searchVideos(query: string, count: number = 10): Promise<BraveSearchResult[]> {
-    const now = Date.now();
-    const minInterval = 1000 / this.rateLimitPerSecond;
-    const timeSinceLastRequest = now - this.lastRequestTime;
-
-    if (timeSinceLastRequest < minInterval) {
-      await new Promise(resolve => setTimeout(resolve, minInterval - timeSinceLastRequest));
-    }
-
-    this.lastRequestTime = Date.now();
-
-    const url = new URL(`${this.baseUrl}/res/v1/videos/search`);
-    url.searchParams.set("q", query);
-    url.searchParams.set("count", Math.min(count, 20).toString());
-    url.searchParams.set("safesearch", "moderate");
-
-    try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 15000);
-
-      const response = await fetch(url.toString(), {
-        headers: {
-          "Accept": "application/json",
-          "X-Subscription-Token": this.apiKey,
-        },
-        signal: controller.signal,
-      });
-
-      clearTimeout(timeoutId);
-
-      if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(`Brave Video Search API error: ${response.status} - ${errorText}`);
-      }
-
-      const data: BraveSearchResponse = await response.json();
-      return data.videos?.results ?? [];
-    } catch (error) {
-      discoveryLogger.error({ error: error instanceof Error ? { message: error.message, stack: error.stack } : error, query }, "Brave video search failed");
-      throw error;
-    }
-  }
-}
-
-const braveClient = new BraveSearchClient();
 
 // Query generator
 const BASE_QUERIES = {
@@ -389,7 +267,7 @@ export async function runDiscoveryCycle(): Promise<void> {
     try {
       discoveryLogger.debug({ query: query.query, language: query.language }, "Executing search");
 
-      const results = await braveClient.search(query.query, config.discovery.maxResultsPerQuery);
+      const results = await searchWeb(query.query, config.discovery.maxResultsPerQuery);
 
       discoveryLogger.debug({ query: query.query, results: results.length }, "Search completed");
 

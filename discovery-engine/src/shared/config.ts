@@ -16,9 +16,10 @@ const ConfigSchema = z.object({
     db: z.number().int().default(0),
   }),
 
-  // Brave Search API
+  // Brave Search API (optional — only needed for the legacy provider or as
+  // fallback; the FREE SEARCH HUB works without it via free providers)
   brave: z.object({
-    apiKey: z.string().min(1),
+    apiKey: z.string().optional(),
     baseUrl: z.string().url().default("https://api.search.brave.com"),
     rateLimitPerSecond: z.number().default(1),
     rateLimitPerMonth: z.number().default(2000),
@@ -50,6 +51,15 @@ const ConfigSchema = z.object({
     respectRobotsTxt: z.boolean().default(true),
     maxDepth: z.number().default(2),
     maxPagesPerDomain: z.number().default(50),
+  }),
+
+  // Search provider selection
+  // "hub"   → FREE SEARCH HUB (DuckDuckGo/Jina/Brave fallback, free-first)
+  // "brave" → legacy Brave Search API only (requires BRAVE_API_KEY)
+  search: z.object({
+    provider: z.enum(["hub", "brave"]).default("hub"),
+    fallbackToBrave: z.boolean().default(true),
+    hubDatabaseUrl: z.string().optional(),
   }),
 
   // Discovery settings
@@ -111,8 +121,10 @@ function loadConfig(): Config {
       db: process.env.REDIS_DB ? parseInt(process.env.REDIS_DB, 10) : undefined,
     },
     brave: {
-      apiKey: process.env.BRAVE_API_KEY,
-      baseUrl: process.env.BRAVE_BASE_URL,
+      // Empty strings (e.g. unset GitHub secrets expand to "") must behave as
+      // unset, otherwise zod rejects "" for url/enum fields below.
+      apiKey: process.env.BRAVE_API_KEY || undefined,
+      baseUrl: process.env.BRAVE_BASE_URL || undefined,
       rateLimitPerSecond: process.env.BRAVE_RATE_LIMIT_PER_SECOND ? parseInt(process.env.BRAVE_RATE_LIMIT_PER_SECOND, 10) : undefined,
       rateLimitPerMonth: process.env.BRAVE_RATE_LIMIT_PER_MONTH ? parseInt(process.env.BRAVE_RATE_LIMIT_PER_MONTH, 10) : undefined,
     },
@@ -137,6 +149,11 @@ function loadConfig(): Config {
       respectRobotsTxt: process.env.CRAWLER_RESPECT_ROBOTS_TXT === "false" ? false : undefined,
       maxDepth: process.env.CRAWLER_MAX_DEPTH ? parseInt(process.env.CRAWLER_MAX_DEPTH, 10) : undefined,
       maxPagesPerDomain: process.env.CRAWLER_MAX_PAGES_PER_DOMAIN ? parseInt(process.env.CRAWLER_MAX_PAGES_PER_DOMAIN, 10) : undefined,
+    },
+    search: {
+      provider: (process.env.SEARCH_PROVIDER || undefined) as Config["search"]["provider"] | undefined,
+      fallbackToBrave: process.env.SEARCH_FALLBACK_TO_BRAVE === "false" ? false : undefined,
+      hubDatabaseUrl: process.env.SEARCH_HUB_DATABASE_URL || undefined,
     },
     discovery: {
       searchIntervalMinutes: process.env.DISCOVERY_SEARCH_INTERVAL_MINUTES ? parseInt(process.env.DISCOVERY_SEARCH_INTERVAL_MINUTES, 10) : undefined,
