@@ -61,9 +61,9 @@ O sistema monitora **30+ fontes públicas** de freerolls, extrai senhas e horár
 
 ### Fluxo de dados
 
-1. **Coleta (a cada 20 min)** — `cron-scan.yml` roda Python + `curl_cffi` (impersonation Chrome para contornar Cloudflare), coleta agendamentos públicos e envia para `POST /api/cron/scan`.
+1. **Coleta** — `cron-scan.yml` consulta as fontes públicas e envia resultados do coletor adicional para `POST /api/cron/scan`.
 2. **Persistência** — a rota faz upsert no Supabase e agenda entregas na tabela `alert_deliveries`.
-3. **Descoberta (a cada 35 min)** — o Discovery Engine busca novas fontes via **FREE SEARCH HUB v1.0.1** (8 provedores: DuckDuckGo, RSS, Atom, Sitemap, Jina AI, Tavily, Exa, Brave Search — 4 zero-key), faz crawl com **Cheerio**, estrutura os dados com **LLM** e publica via `POST /api/tournaments`.
+3. **Descoberta** — o Discovery Engine consulta o Free Search Hub, visita fontes com Cheerio, extrai os dados e publica via `POST /api/tournaments`.
 4. **Frontend** — a agenda (Next.js App Router, SSR) consome o Supabase com filtros por sala, buy-in e horário.
 5. **Alertas** — o Telegram dispara avisos ~10 min antes do início (`ALERT_LEAD_MINUTES`), com banner por sala.
 
@@ -98,7 +98,7 @@ O sistema monitora **30+ fontes públicas** de freerolls, extrai senhas e horár
 |---|---|---|
 | **Node.js + TypeScript** | 22 / 5.x | Orquestrador, workers e scheduler |
 | **BullMQ + ioredis** | 5.x | Filas, agendamento e deduplicação |
-| **FREE SEARCH HUB v1.0.1** | — | Descoberta multi-provedor (8 providers: DuckDuckGo, RSS, Atom, Sitemap, Jina AI, Tavily, Exa, Brave Search — 4 zero-key, zero-cost) |
+| **Free Search Hub** | Revisão `e073f5f` | 21 adaptadores no catálogo e busca por texto com fallback |
 | **OpenAI SDK (Groq compatível)** | 4.x | Extração estruturada (JSON) de freerolls e senhas |
 | **Cheerio + rss-parser** | — | Crawl de HTML e feeds RSS |
 | **Fastify + Swagger** | 4.x | API administrativa com documentação |
@@ -132,8 +132,8 @@ O sistema monitora **30+ fontes públicas** de freerolls, extrai senhas e horár
 ```
 poker-senha-freeroll/
 ├── .github/workflows/
-│   ├── cron-scan.yml              # scan a cada 20 min → /api/cron/scan
-│   └── discovery-engine.yml       # discovery a cada 35 min → one-shot
+│   ├── cron-scan.yml              # coleta e alertas via /api/cron/scan
+│   └── discovery-engine.yml       # ciclos one-shot
 ├── web/                           # site principal (Next.js · Vercel)
 │   ├── src/app/                   # agenda, rooms/[room], observability, APIs
 │   ├── src/components/            # DonationModal, SWRegister
@@ -152,7 +152,7 @@ poker-senha-freeroll/
 │   ├── src/application/           # use-cases + DTOs (Zod)
 │   ├── src/infrastructure/        # Brave, Cheerio, LLM, BullMQ, Supabase
 │   ├── src/orchestrator/          # scheduler, workers, one-shot
-│   ├── migrations/                # 8 migrações SQL
+│   ├── migrations/                # migrações SQL
 │   └── src/admin/                 # API Fastify + Swagger
 ├── docker-compose.yml             # worker .NET legado
 └── src/PokerFreerollAlert.Worker/ # worker .NET legado
@@ -165,25 +165,20 @@ poker-senha-freeroll/
 ### Site web (Next.js)
 
 ```bash
-cd web
-npm install
-cp .env.example .env.local    # preencha as variáveis (seção abaixo)
-npm run dev                   # http://localhost:3000
+npm ci --prefix web
+npm run dev --prefix web
 ```
 
 ### Discovery Engine
 
 ```bash
-cd discovery-engine
-npm install
-cp .env.example .env         # BRAVE_API_KEY, LLM_API_KEY, etc.
-npm run build
-npm run start:once           # um ciclo de descoberta
-# ou
-npm run dev                  # orquestrador com workers (requer Redis)
+npm run setup:hub --prefix discovery-engine
+npm ci --prefix discovery-engine
+npm run build --prefix discovery-engine
+npm run start:once --prefix discovery-engine
 ```
 
-> Requer **Redis** (BullMQ) e, opcionalmente, o crawler Python + Playwright para páginas dinâmicas.
+Execute os comandos na raiz do repositório. O site abre em `http://localhost:3000`. O modo `start:once` é o mesmo dos workflows e funciona sem Redis. Use Redis para executar o orquestrador contínuo (`npm run dev --prefix discovery-engine`).
 
 ### Testes e validação
 
@@ -200,7 +195,10 @@ O Discovery Engine também tem `npm test` (Vitest) e `npm run typecheck` própri
 
 ## 🔐 Variáveis de ambiente
 
-Configure no painel da Vercel (Settings → Environment Variables) e no `.env` do Discovery Engine. Secrets do GitHub em **Settings → Secrets and variables → Actions**.
+- Site local em `web/.env.local`, com nomes de referência em `web/.env.local.example`. Discovery local em `discovery-engine/.env`, com nomes em `discovery-engine/.env.example`.
+- Produção em **Vercel → senha-freeroll-poker → Settings → Environment Variables → Production**. O `SUPABASE_URL` aceita `NEXT_PUBLIC_SUPABASE_URL` como alternativa. Mantenha `SUPABASE_SERVICE_ROLE_KEY`, `CRON_SECRET`, `PUBLISHER_API_KEY`, `TELEGRAM_BOT_TOKEN` e `TELEGRAM_CHAT_ID` apenas no servidor.
+- Discovery no GitHub em **Settings → Secrets and variables → Actions**. O secret `CRON_SECRET` dos workflows de coleta fica em **Settings → Environments → CRON_SECRET → Environment secrets** e precisa corresponder ao valor usado na Vercel.
+- No Supabase, a URL e a credencial de acesso ao projeto ficam em **Connect** e **Settings → API Keys**. A aplicação usa a Data API. O SQL Editor ou as credenciais de administração do projeto são necessários para aplicar SQL.
 
 ### Site web (`web/`)
 
@@ -214,21 +212,21 @@ Configure no painel da Vercel (Settings → Environment Variables) e no `.env` d
 | `NEXT_PUBLIC_SITE_URL` | ⭐ | Domínio oficial (metadados, sitemap) | `https://www.senhafreeroll.com` |
 | `ASAAS_ACCESS_TOKEN` | ✅ (PIX) | Token da Asaas | — |
 | `ASAAS_API_URL` | — | URL da API Asaas | `https://api.asaas.com/v3` |
-| `ALERT_LEAD_MINUTES` | — | Antecedência dos alertas | `10` |
+| `ALERT_LEAD_MINUTES` | — | Antecedência dos alertas | `120` |
 | `PUBLISHER_API_KEY` | — | Protege o POST `/api/tournaments` | — |
 | `TZ` | — | Fuso do container | `America/Sao_Paulo` |
 
 > Variáveis `VERCEL_*`, `TURBO_*` e `NX_DAEMON` são injetadas pela Vercel.
 
-### GitHub Actions (secrets do repositório)
+### GitHub Actions
 
 | Secret | Workflow | Valor |
 |---|---|---|
-| `CRON_SECRET` | `cron-scan.yml` | Mesmo segredo da Vercel |
+| `CRON_SECRET` | `cron-scan.yml`, `cron-vecel.yml` | Secret do ambiente `CRON_SECRET`, correspondente à Vercel |
 | `PUBLISHER_API_URL` | `discovery-engine.yml` | `https://www.senhafreeroll.com` |
 | `PUBLISHER_API_KEY` | `discovery-engine.yml` | Mesma chave da Vercel |
 | `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` | `discovery-engine.yml` | Credenciais Supabase |
-| `BRAVE_API_KEY` | `discovery-engine.yml` | Chave da Brave Search |
+| `JINA_API_KEY`, `TAVILY_API_KEY`, `EXA_API_KEY` | `discovery-engine.yml` | Credenciais opcionais de busca |
 | `LLM_API_KEY` / `LLM_BASE_URL` / `LLM_MODEL` | `discovery-engine.yml` | Credenciais do LLM |
 | `PROXY_URL` | `cron-scan.yml` | Proxy opcional para o coletor |
 
@@ -260,8 +258,7 @@ Configure no painel da Vercel (Settings → Environment Variables) e no `.env` d
 | `TAVILY_API_KEY` | — | Tavily Search API (gratuito até 1k/mês) | — |
 | `EXA_API_KEY` | — | Exa Search API (gratuito até 1k/mês) | — |
 
-> Providers zero-key (sempre ativos): DuckDuckGo HTML, RSS, Atom, Sitemap. Providers opcionais (requerem chave): Jina, Tavily, Exa, Brave.
-> Lista completa em `discovery-engine/.env.example`.
+O Hub inclui 21 adaptadores. A busca por texto usa DuckDuckGo e Jina, com Tavily e Exa quando configurados. A coleta usa o crawler para fontes já conhecidas. O workflow limita a quatro consultas por ciclo e desativa o fallback para Brave.
 
 ---
 
@@ -269,9 +266,16 @@ Configure no painel da Vercel (Settings → Environment Variables) e no `.env` d
 
 | Workflow | Gatilho | O que faz |
 |---|---|---|
-| `cron-scan.yml` | `*/20 * * * *` | Python + `curl_cffi` coleta páginas e chama `POST /api/cron/scan`; grava no Supabase e dispara Telegram. Aceita `workflow_dispatch` com `diagnose_telegram`. |
-| `discovery-engine.yml` | `*/35 * * * *` + push em `discovery-engine/**` | Setup FREE SEARCH HUB v1.0.1 (idempotent) → Build TS → ciclo one-shot: Hub search → LLM → publica via `/api/tournaments`. Timeout 20 min. |
+| `cron-scan.yml` | `47 * * * *` e `17 */3 * * *` (UTC) | Atualiza a agenda e os alertas. A coleta Python roda no segundo horário e no disparo manual. As opções manuais `diagnose_telegram` e `test_telegram` verificam a conexão e enviam uma mensagem identificada como teste. |
+| `cron-vecel.yml` | Manual | Executa a coleta do site de forma avulsa. |
+| `discovery-engine.yml` | `23 */4 * * *` (UTC), push em `discovery-engine/**` e manual | Instala o Hub da revisão fixada, compila e executa o ciclo sem Redis. O tempo limite é de oito minutos. |
 | Deploy web | push na `main` | Build automático na Vercel (Root Directory = `web`). |
+
+Os alertas de antecedência saem na primeira execução após o horário desejado, enquanto o torneio estiver por começar. Os horários do GitHub Actions são aproximados. A Vercel Hobby limita a frequência do seu próprio agendador. [Limites de cron da Vercel](https://vercel.com/docs/schedules/cron-jobs/usage-and-pricing)
+
+### Migrações do banco existente
+
+Confira as migrações em `web/supabase/migrations` e `discovery-engine/supabase/migrations`. A migração web `20261210_preserve_passwords_and_track_alerts.sql` protege senhas em atualizações concorrentes e registra se uma entrega do Telegram já incluiu a senha. A migração `009_discovery_query_identity.sql` corrige a identidade de consultas por sala, inclusive quando a sala está vazia. Aplique cada revisão uma vez no projeto existente. `PROJECT_STATUS.md` registra a situação validada em produção.
 
 ```bash
 git add -A

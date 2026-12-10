@@ -6,7 +6,7 @@ import { notFound } from "next/navigation";
 import {
   getPasswordAvailabilityInfo,
   getTournamentStatus,
-  hasPasswordBeforeStart,
+  isFreebuy,
   isNoPasswordRequired,
   isRegionRestricted,
   isTournamentActiveOrUpcoming,
@@ -218,23 +218,22 @@ export default async function RoomPage({ params }: Props) {
     () =>
       tournaments.filter((tournament) => {
         if (tournament.room !== room) return false;
-        if (!hasPasswordBeforeStart(tournament)) return false;
+        if (isRegionRestricted(tournament)) return false;
         if (!isTournamentActiveOrUpcoming(tournament.startAt, now)) return false;
-        if (passwordFilter === "available") {
-          return Boolean(tournament.password?.trim()) || isNoPasswordRequired(tournament);
-        }
-        if (passwordFilter === "none") {
-          return !Boolean(tournament.password?.trim()) && isNoPasswordRequired(tournament);
-        }
         return true;
       }),
-    [now, tournaments, room, passwordFilter],
+    [now, tournaments, room],
   );
+  const visibleTournaments = roomTournaments.filter((tournament) => {
+    if (passwordFilter === "available") return Boolean(tournament.password?.trim());
+    if (passwordFilter === "none") return !tournament.password && isNoPasswordRequired(tournament);
+    return true;
+  });
 
   const today = getBrazilDay(now);
 
   const withPasswordCount = roomTournaments.filter(
-    (t) => Boolean(t.password?.trim()) || isNoPasswordRequired(t),
+    (t) => Boolean(t.password?.trim()),
   ).length;
   const noPasswordCount = roomTournaments.filter(
     (t) => !Boolean(t.password?.trim()) && isNoPasswordRequired(t),
@@ -401,7 +400,7 @@ export default async function RoomPage({ params }: Props) {
 
         {loading ? (
           <div className="empty-state"><span className="loader" />{t("loadingSchedule")}</div>
-        ) : roomTournaments.length === 0 ? (
+        ) : visibleTournaments.length === 0 ? (
           <div className="empty-state">
             <span className="empty-icon">♠</span>
             <strong>{t("noToday")}</strong>
@@ -409,7 +408,7 @@ export default async function RoomPage({ params }: Props) {
           </div>
         ) : (
           <div className="tournament-grid">
-            {roomTournaments.map((tournament) => {
+            {visibleTournaments.map((tournament) => {
               const start = getStartDisplay(tournament.startAt);
               const roomClass = tournament.room.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
               const statusInfo = getTournamentStatus(tournament.startAt, now);
@@ -450,11 +449,11 @@ export default async function RoomPage({ params }: Props) {
                     <h3>{tournament.name}</h3>
 
                     <div className="prize-panel">
-                      <span className="prize-label">{t("prizeLabel")}</span>
+                      <span className="prize-label">{isFreebuy(tournament) ? `Freebuy · ${t("prizeLabel")}` : t("prizeLabel")}</span>
                       <strong>
                         {tournament.guaranteedUsd !== null
                           ? `US$ ${tournament.guaranteedUsd.toLocaleString("pt-BR")}`
-                          : t("freerollLabel")}
+                          : t("prizeUnavailable")}
                       </strong>
                     </div>
 

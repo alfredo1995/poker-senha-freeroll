@@ -10,6 +10,7 @@ import { closeQueues } from "../orchestrator/queues.js";
 import {
   getSourcesForMonitoring,
   upsertSourceDocument,
+  markSourceDocumentParsed,
   insertSourceLink,
   updateSourceCheck,
 } from "../db/supabase.js";
@@ -68,14 +69,14 @@ async function runOnce(): Promise<void> {
       );
     }
 
-    // 2. Run discovery cycle (Brave Search → new sources in Supabase)
+    // 2. Run keyword discovery and add new sources to Supabase.
     mainLogger.info("Running discovery cycle...");
     await runDiscoveryCycle();
     mainLogger.info("Discovery cycle completed");
 
     // 3. Crawl sources synchronously
     mainLogger.info("Fetching sources for monitoring...");
-    const sources = await getSourcesForMonitoring(3);
+    const sources = await getSourcesForMonitoring(config.discovery.monitoredSourcesPerRun);
     mainLogger.info({ count: sources.length }, "Sources to crawl");
 
     let totalNewDocs = 0;
@@ -94,7 +95,7 @@ async function runOnce(): Promise<void> {
         if (sourceType === SourceType.RSS) {
           const results = await crawlRSSFeed(source.url);
           for (const r of results) {
-            const { id, isNew } = await upsertSourceDocument({
+            const { id, isNew, needsParse, metadata } = await upsertSourceDocument({
               sourceId: source.id,
               canonicalUrl: r.url,
               title: r.title,
@@ -103,9 +104,10 @@ async function runOnce(): Promise<void> {
               publishedAt: r.publishedAt,
               metadata: r.metadata,
             });
-            if (isNew) {
-              totalNewDocs++;
+            if (isNew) totalNewDocs++;
+            if (needsParse) {
               const parsed = await extractFreerolls(id, source.id, r.url, r.rawText, sourceType);
+              await markSourceDocumentParsed(id, metadata);
               extractions += parsed.extractions;
               validPasswords += parsed.validPasswords;
             }
@@ -169,7 +171,7 @@ async function runOnce(): Promise<void> {
         }
 
         const result = outcome.result!;
-        const { id, isNew } = await upsertSourceDocument({
+        const { id, isNew, needsParse, metadata } = await upsertSourceDocument({
           sourceId: source.id,
           canonicalUrl: result.url,
           title: result.title,
@@ -179,13 +181,15 @@ async function runOnce(): Promise<void> {
           metadata: result.metadata,
         });
 
-        if (isNew) {
-          totalNewDocs++;
-          mainLogger.debug({ sourceId: source.id, url: source.url }, "New document, parsing...");
+        if (isNew) totalNewDocs++;
+        if (needsParse) {
           const parsed = await extractFreerolls(id, source.id, result.url, result.rawText, sourceType);
+          await markSourceDocumentParsed(id, metadata);
           extractions = parsed.extractions;
           validPasswords = parsed.validPasswords;
+        }
 
+        if (isNew) {
           for (const link of result.links) {
             await insertSourceLink({
               sourceDocumentId: id,
@@ -280,7 +284,7 @@ async function runOnce(): Promise<void> {
 
     // 3b. Expand the source graph for free from links found in crawled pages.
     try {
-      await runSourceExpansion();
+      if (config.discovery.sourceExpansionEnabled) await runSourceExpansion();
     } catch (error) {
       mainLogger.warn({ err: error instanceof Error ? error.message : error }, "Source expansion failed");
     }
@@ -297,12 +301,8 @@ async function runOnce(): Promise<void> {
 
     // 4. Publish freerolls to main site
     mainLogger.info("Publishing freerolls...");
-    try {
-      await publishFreerolls();
-      mainLogger.info("Publishing completed");
-    } catch (error) {
-      mainLogger.error({ err: error instanceof Error ? error.message : error }, "Publishing failed");
-    }
+    await publishFreerolls();
+    mainLogger.info("Publishing completed");
 
     // 5. Log diagnostic report for observability
     try {

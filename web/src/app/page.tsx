@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   getPasswordAvailabilityInfo,
   getTournamentStatus,
+  isFreebuy,
   isNoPasswordRequired,
   isRegionRestricted,
   isTournamentActiveOrUpcoming,
@@ -849,11 +850,11 @@ useEffect(() => {
                     <h3>{tournament.name}</h3>
 
                     <div className="prize-panel">
-                      <span className="prize-label">{t("prizeLabel")}</span>
+                      <span className="prize-label">{isFreebuy(tournament) ? `Freebuy · ${t("prizeLabel")}` : t("prizeLabel")}</span>
                       <strong>
                         {tournament.guaranteedUsd !== null
                           ? `US$ ${tournament.guaranteedUsd.toLocaleString("pt-BR")}`
-                          : t("freerollLabel")}
+                          : t("prizeUnavailable")}
                       </strong>
                     </div>
 

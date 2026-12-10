@@ -22,6 +22,10 @@ export type PasswordAvailabilityInfo = {
   detail: string;
 };
 
+export function isFreebuy(tournament: Pick<FreerollTournament, "name">): boolean {
+  return /\bfree[\s-]*buy\b/i.test(tournament.name);
+}
+
 export function isNoPasswordRequired(
   tournament: { room?: string | null; name?: string | null; buyInUsd?: number | null },
 ): boolean {
@@ -110,7 +114,7 @@ export function isTournamentActiveOrUpcoming(
 ): boolean {
   const startMs = startAt instanceof Date ? startAt.getTime() : Date.parse(startAt);
   if (!Number.isFinite(startMs)) return false;
-  return startMs >= now.getTime() - LATE_REG_WINDOW_MS;
+  return startMs > now.getTime() - LATE_REG_WINDOW_MS;
 }
 
 export function getTournamentStatus(
@@ -121,7 +125,7 @@ export function getTournamentStatus(
   const nowMs = now.getTime();
   const diffMs = startMs - nowMs;
 
-  if (diffMs <= 0 && diffMs >= -LATE_REG_WINDOW_MS) {
+  if (diffMs <= 0 && diffMs > -LATE_REG_WINDOW_MS) {
     const elapsedMinutes = Math.floor(Math.abs(diffMs) / 60_000);
     const remainingMinutes = Math.max(1, LATE_REG_WINDOW_MINUTES - elapsedMinutes);
     return {
@@ -132,7 +136,7 @@ export function getTournamentStatus(
     };
   }
 
-  if (!Number.isFinite(diffMs) || diffMs < -LATE_REG_WINDOW_MS) {
+  if (!Number.isFinite(diffMs) || diffMs <= -LATE_REG_WINDOW_MS) {
     return { status: "ended", label: "Fora da janela da agenda" };
   }
 

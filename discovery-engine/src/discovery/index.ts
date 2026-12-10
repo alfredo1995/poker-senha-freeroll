@@ -2,7 +2,7 @@ import { config } from "../shared/config.js";
 import { logger } from "../shared/logger.js";
 import { addCrawlJob, addParseJob, addSourceExpansionJob } from "../orchestrator/queues.js";
 import {
-  upsertDiscoveryQuery,
+  seedDiscoveryQueries,
   getActiveDiscoveryQueries,
   updateDiscoveryQueryRun,
   upsertSource,
@@ -243,14 +243,7 @@ export async function initializeDiscoveryQueries(): Promise<void> {
   const queries = generateDiscoveryQueries();
   discoveryLogger.info({ count: queries.length }, "Initializing discovery queries");
 
-  for (const q of queries) {
-    await upsertDiscoveryQuery({
-      query: q.query,
-      language: q.language,
-      category: q.category,
-      room: q.room ?? null,
-    });
-  }
+  await seedDiscoveryQueries(queries);
 }
 
 // Main discovery worker
@@ -274,6 +267,7 @@ export async function runDiscoveryCycle(): Promise<void> {
       let newSourcesFromQuery = 0;
 
       for (const result of results) {
+        if (totalNewSources >= config.discovery.maxNewSourcesPerRun) break;
         try {
           // Skip non-HTTP URLs
           if (!result.url.startsWith("http://") && !result.url.startsWith("https://")) {
@@ -330,8 +324,10 @@ export async function runDiscoveryCycle(): Promise<void> {
                 category: query.category,
               },
             });
-            newSourcesFromQuery++;
-            totalNewSources++;
+            if (sourceId) {
+              newSourcesFromQuery++;
+              totalNewSources++;
+            }
           }
 
           totalResults++;
@@ -340,7 +336,7 @@ export async function runDiscoveryCycle(): Promise<void> {
         }
       }
 
-      await updateDiscoveryQueryRun(query.id, true);
+      await updateDiscoveryQueryRun(query.id, results.length > 0);
       discoveryLogger.debug({ query: query.query, newSources: newSourcesFromQuery }, "Query processed");
     } catch (error) {
       discoveryLogger.error({ error, query: query.query }, "Discovery query failed");
@@ -364,7 +360,9 @@ export async function runSourceExpansion(): Promise<void> {
   const links = await getUnprocessedSourceLinks(config.discovery.maxNewSourcesPerRun * 5);
   discoveryLogger.info({ count: links.length }, "Unprocessed links to analyze");
 
+  let newSources = 0;
   for (const link of links) {
+    if (newSources >= config.discovery.maxNewSourcesPerRun) break;
     try {
       const relevanceScore = scoreDiscoveredSourceLink(
         link.discovered_url,
@@ -386,7 +384,7 @@ export async function runSourceExpansion(): Promise<void> {
         sourceType = SourceType.RSS;
       }
 
-      await upsertSource({
+      const sourceId = await upsertSource({
         url: link.discovered_url,
         domain,
         sourceType,
@@ -394,13 +392,13 @@ export async function runSourceExpansion(): Promise<void> {
         relevanceScore,
         checkIntervalMinutes: relevanceScore >= 50 ? 30 : 120,
       });
+      if (sourceId) newSources++;
 
       await markSourceLinkProcessed(link.id);
     } catch (error) {
       discoveryLogger.debug({ error, url: link.discovered_url }, "Failed to process discovered link");
-      await markSourceLinkProcessed(link.id);
     }
   }
 
-  discoveryLogger.info("Source expansion completed");
+  discoveryLogger.info({ newSources }, "Source expansion completed");
 }

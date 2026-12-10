@@ -34,6 +34,29 @@ export interface DiscoveryQueryRow {
   updated_at: string;
 }
 
+export async function seedDiscoveryQueries(queries: Array<{ query: string; language: string; category: string; room?: string }>): Promise<void> {
+  const client = getSupabase();
+  const identity = (row: { query: string; language: string; category: string; room?: string | null }) =>
+    JSON.stringify([row.query, row.language, row.category, row.room ?? null]);
+  const missing = new Map(queries.map((row) => [identity(row), { ...row, room: row.room ?? null }]));
+
+  for (let offset = 0; missing.size > 0; offset += 1000) {
+    const { data, error } = await client.from("discovery_queries").select("query,language,category,room")
+      .order("id").range(offset, offset + 999);
+    if (error) throw error;
+    for (const row of data ?? []) missing.delete(identity(row));
+    if (!data || data.length < 1000) break;
+  }
+
+  if (missing.size === 0) return;
+  const { error } = await client.from("discovery_queries").upsert([...missing.values()], {
+    onConflict: "query,language,category,room",
+    ignoreDuplicates: true,
+    defaultToNull: false,
+  });
+  if (error) throw error;
+}
+
 export async function upsertDiscoveryQuery(query: {
   query: string;
   language: string;
@@ -42,7 +65,12 @@ export async function upsertDiscoveryQuery(query: {
   nextRunAt?: Date;
 }): Promise<string> {
   const client = getSupabase();
-  const now = new Date().toISOString();
+  const identity = client.from("discovery_queries").select("id")
+    .eq("query", query.query).eq("language", query.language).eq("category", query.category);
+  const { data: existing, error: lookupError } = await (query.room ? identity.eq("room", query.room) : identity.is("room", null))
+    .order("last_run_at", { ascending: false, nullsFirst: false }).limit(1).maybeSingle();
+  if (lookupError) throw lookupError;
+  if (existing) return existing.id;
 
   const { data, error } = await client
     .from("discovery_queries")
@@ -52,24 +80,22 @@ export async function upsertDiscoveryQuery(query: {
         language: query.language,
         category: query.category,
         room: query.room ?? null,
-        next_run_at: query.nextRunAt?.toISOString() ?? now,
-        last_run_at: null,
-        success_rate: 0,
-        consecutive_failures: 0,
-        is_active: true,
-        updated_at: now,
+        next_run_at: query.nextRunAt?.toISOString() ?? new Date().toISOString(),
       },
-      { onConflict: "query,language,category,room", ignoreDuplicates: false }
+      { onConflict: "query,language,category,room", ignoreDuplicates: true }
     )
     .select("id")
-    .single();
+    .maybeSingle();
 
   if (error) {
     dbLogger.error({ error: error.message }, "Failed to upsert discovery query");
     throw new Error(`Upsert discovery query failed: ${error.message}`);
   }
 
-  return data.id;
+  if (data) return data.id;
+  const { data: concurrent, error: retryError } = await identity.limit(1).single();
+  if (retryError) throw retryError;
+  return concurrent.id;
 }
 
 export async function getActiveDiscoveryQueries(limit: number = 50): Promise<DiscoveryQueryRow[]> {
@@ -81,16 +107,22 @@ export async function getActiveDiscoveryQueries(limit: number = 50): Promise<Dis
     .select("*")
     .eq("is_active", true)
     .lte("next_run_at", now)
-    .order("success_rate", { ascending: false })
+    .order("last_run_at", { ascending: true, nullsFirst: true })
     .order("next_run_at", { ascending: true })
-    .limit(limit);
+    .limit(Math.max(limit, 100));
 
   if (error) {
     dbLogger.error({ error: error.message }, "Failed to get discovery queries");
     throw new Error(`Get discovery queries failed: ${error.message}`);
   }
 
-  return data ?? [];
+  const seen = new Set<string>();
+  return (data ?? []).filter((row) => {
+    const identity = JSON.stringify([row.query, row.language, row.category, row.room]);
+    if (seen.has(identity)) return false;
+    seen.add(identity);
+    return true;
+  }).slice(0, limit);
 }
 
 export async function updateDiscoveryQueryRun(queryId: string, success: boolean): Promise<void> {
@@ -114,20 +146,16 @@ export async function updateDiscoveryQueryRun(queryId: string, success: boolean)
     ? Math.min(100, (current?.success_rate ?? 0) + 1)
     : Math.max(0, (current?.success_rate ?? 0) - 5);
 
-  const nextRunAt = new Date(now.getTime() + (success ? 60 : 30) * 60 * 1000); // 1h or 30min
-
-  // Auto-prune: a query that keeps failing (no sources) is deactivated so the
-  // free-tier budget focuses on variants that actually convert.
-  const shouldPrune = newConsecutiveFailures >= 8;
+  const delayMinutes = success ? config.discovery.searchIntervalMinutes : Math.min(24 * 60, 30 * 2 ** Math.min(newConsecutiveFailures - 1, 6));
+  const nextRunAt = new Date(now.getTime() + delayMinutes * 60_000);
 
   const { error } = await client
     .from("discovery_queries")
     .update({
       last_run_at: now.toISOString(),
-      next_run_at: shouldPrune ? new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString() : nextRunAt.toISOString(),
+      next_run_at: nextRunAt.toISOString(),
       success_rate: newSuccessRate,
       consecutive_failures: newConsecutiveFailures,
-      is_active: shouldPrune ? false : undefined,
       updated_at: now.toISOString(),
     })
     .eq("id", queryId);
@@ -168,7 +196,7 @@ export async function upsertSource(source: {
   relevanceScore?: number;
   checkIntervalMinutes?: number;
   metadata?: Record<string, unknown>;
-}): Promise<string> {
+}): Promise<string | null> {
   const client = getSupabase();
   const now = new Date().toISOString();
 
@@ -188,17 +216,17 @@ export async function upsertSource(source: {
         metadata: source.metadata ?? {},
         updated_at: now,
       },
-      { onConflict: "url", ignoreDuplicates: false }
+      { onConflict: "url", ignoreDuplicates: true }
     )
     .select("id")
-    .single();
+    .maybeSingle();
 
   if (error) {
     dbLogger.error({ error: error.message, url: source.url }, "Failed to upsert source");
     throw new Error(`Upsert source failed: ${error.message}`);
   }
 
-  return data.id;
+  return data?.id ?? null;
 }
 
 export async function getSourcesForMonitoring(limit: number = 100): Promise<SourceRow[]> {
@@ -212,6 +240,7 @@ export async function getSourcesForMonitoring(limit: number = 100): Promise<Sour
     .in("status", ["active", "failed"])
     .lte("next_check_at", now)
     .or(`quarantine_until.is.null,quarantine_until.lte.${now}`)
+    .order("last_checked_at", { ascending: true, nullsFirst: true })
     .order("score", { ascending: false })
     .order("relevance_score", { ascending: false })
     .limit(limit);
@@ -228,6 +257,7 @@ export async function getSourcesForMonitoring(limit: number = 100): Promise<Sour
     .select("*")
     .in("status", ["active", "failed"])
     .lte("next_check_at", now)
+    .order("last_checked_at", { ascending: true, nullsFirst: true })
     .order("relevance_score", { ascending: false })
     .limit(limit);
 
@@ -301,13 +331,13 @@ export async function upsertSourceDocument(doc: {
   rawText: string;
   publishedAt: Date | null;
   metadata?: Record<string, unknown>;
-}): Promise<{ id: string; isNew: boolean }> {
+}): Promise<{ id: string; isNew: boolean; needsParse: boolean; metadata: Record<string, unknown> }> {
   const client = getSupabase();
   const now = new Date().toISOString();
 
   const { data: existing, error: checkError } = await client
     .from("source_documents")
-    .select("id")
+    .select("id, metadata")
     .eq("content_hash", doc.contentHash)
     .maybeSingle();
 
@@ -316,7 +346,8 @@ export async function upsertSourceDocument(doc: {
   }
 
   if (existing) {
-    return { id: existing.id, isNew: false };
+    const metadata = existing.metadata ?? {};
+    return { id: existing.id, isNew: false, needsParse: !metadata.freerolls_parsed_at, metadata };
   }
 
   const { data, error } = await client
@@ -339,7 +370,13 @@ export async function upsertSourceDocument(doc: {
     throw new Error(`Insert source document failed: ${error.message}`);
   }
 
-  return { id: data.id, isNew: true };
+  return { id: data.id, isNew: true, needsParse: true, metadata: doc.metadata ?? {} };
+}
+
+export async function markSourceDocumentParsed(id: string, metadata: Record<string, unknown>): Promise<void> {
+  const { error } = await getSupabase().from("source_documents")
+    .update({ metadata: { ...metadata, freerolls_parsed_at: new Date().toISOString() } }).eq("id", id);
+  if (error) throw error;
 }
 
 // Freerolls
@@ -382,20 +419,28 @@ export async function upsertFreeroll(freeroll: {
   const now = new Date().toISOString();
 
   // Check for existing by fingerprint
-  const { data: existing, error: checkError } = await client
+  let { data: existing, error: checkError } = await client
     .from("freerolls")
-    .select("id, password, confidence")
+    .select("*")
     .eq("fingerprint", freeroll.fingerprint)
     .maybeSingle();
 
+  if (!checkError && !existing && freeroll.roomId && freeroll.tournamentName && freeroll.startsAt) {
+    ({ data: existing, error: checkError } = await client.from("freerolls").select("*")
+      .eq("room_id", freeroll.roomId).eq("tournament_name", freeroll.tournamentName)
+      .eq("starts_at", freeroll.startsAt.toISOString()).order("confidence", { ascending: false }).limit(1).maybeSingle());
+  }
+
   if (checkError) {
-    dbLogger.error({ error: checkError.message }, "Failed to check existing freeroll");
+    throw checkError;
   }
 
   if (existing) {
     // Update if new data is better (higher confidence or new password)
-    const shouldUpdate = freeroll.confidence > (existing.confidence ?? 0) ||
-      (freeroll.password && !existing.password);
+    const newPassword = Boolean(freeroll.password && freeroll.password !== existing.password &&
+      (!existing.password || freeroll.confidence >= existing.confidence));
+    const shouldUpdate = freeroll.confidence > (existing.confidence ?? 0) || newPassword ||
+      (existing.prize_pool === null && freeroll.prizePool !== null);
 
     if (shouldUpdate) {
       const { error } = await client
@@ -403,22 +448,23 @@ export async function upsertFreeroll(freeroll: {
         .update({
           room_id: freeroll.roomId,
           tournament_name: freeroll.tournamentName,
-          password: freeroll.password,
+          password: newPassword ? freeroll.password : existing.password,
+          entry_type: newPassword || existing.password ? "password" : freeroll.entryType,
           starts_at: freeroll.startsAt?.toISOString() ?? null,
           timezone: freeroll.timezone,
-          prize_pool: freeroll.prizePool,
+          prize_pool: freeroll.prizePool ?? existing.prize_pool,
           currency: freeroll.currency,
           buy_in: freeroll.buyIn,
           registration_url: freeroll.registrationUrl,
-          source_document_id: freeroll.sourceDocumentId,
-          confidence: freeroll.confidence,
+          source_document_id: existing.password && !newPassword ? existing.source_document_id : freeroll.sourceDocumentId,
+          confidence: Math.max(freeroll.confidence, existing.confidence ?? 0),
           status: "upcoming",
           updated_at: now,
         })
         .eq("id", existing.id);
 
       if (error) {
-        dbLogger.error({ error: error.message, id: existing.id }, "Failed to update freeroll");
+        throw error;
       }
     }
 
@@ -432,6 +478,7 @@ export async function upsertFreeroll(freeroll: {
       room_id: freeroll.roomId,
       tournament_name: freeroll.tournamentName,
       password: freeroll.password,
+      entry_type: freeroll.entryType,
       starts_at: freeroll.startsAt?.toISOString() ?? null,
       timezone: freeroll.timezone,
       prize_pool: freeroll.prizePool,
@@ -464,6 +511,8 @@ export async function getFreerollsForPublishing(limit: number = 50): Promise<Fre
     .from("freerolls")
     .select("*")
     .eq("status", "upcoming")
+    .not("room_id", "is", null)
+    .not("tournament_name", "is", null)
     .gte("starts_at", now)
     .order("starts_at", { ascending: true })
     .limit(limit);
@@ -488,6 +537,13 @@ export async function updateFreerollStatus(freerollId: string, status: string): 
   if (error) {
     dbLogger.error({ error: error.message, freerollId }, "Failed to update freeroll status");
   }
+}
+
+export async function getSourceDocumentUrl(documentId: string): Promise<string | null> {
+  const { data, error } = await getSupabase().from("source_documents")
+    .select("canonical_url").eq("id", documentId).maybeSingle();
+  if (error) throw error;
+  return data?.canonical_url ?? null;
 }
 
 // Tournament Passwords

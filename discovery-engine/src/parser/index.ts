@@ -189,39 +189,24 @@ function buildPrompt(text: string): string {
     .replace("{{TEXT}}", text.slice(0, 8000)); // Limit text length
 }
 
-function parseDate(dateStr: string | null, fallbackDate: Date): Date | null {
+function parseDate(dateStr: string | null, reference: Date, timezone: string | null): Date | null {
   if (!dateStr) return null;
-
-  try {
-    // Try ISO format first
-    const parsed = new Date(dateStr);
-    if (!isNaN(parsed.getTime())) return parsed;
-
-    // Try YYYY-MM-DD
-    const match = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-    if (match) {
-      return new Date(parseInt(match[1]), parseInt(match[2]) - 1, parseInt(match[3]));
-    }
-
-    // Try DD/MM/YYYY
-    const match2 = dateStr.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
-    if (match2) {
-      return new Date(parseInt(match2[3]), parseInt(match2[2]) - 1, parseInt(match2[1]));
-    }
-
-    // Try relative dates
-    const lower = dateStr.toLowerCase();
-    const base = new Date(fallbackDate);
-    if (lower === "today") return base;
-    if (lower === "tomorrow") {
-      base.setDate(base.getDate() + 1);
-      return base;
-    }
-    if (lower === "tonight") return base;
-
-  } catch {}
-
-  return null;
+  const value = dateStr.trim().toLowerCase();
+  const iso = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const dayFirst = value.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  const parts = iso ? iso.slice(1) : dayFirst?.slice(1).reverse();
+  if (parts) {
+    const [year, month, day] = parts.map(Number);
+    const date = new Date(Date.UTC(year, month - 1, day));
+    return date.getUTCMonth() === month - 1 && date.getUTCDate() === day ? date : null;
+  }
+  const relativeDays = { today: 0, tonight: 0, hoje: 0, tomorrow: 1, "amanhã": 1 };
+  if (!Object.hasOwn(relativeDays, value)) return null;
+  const offset = timezoneOffsetMinutes(timezone);
+  if (offset === null) return null;
+  const date = new Date(reference.getTime() + offset * 60_000);
+  date.setUTCDate(date.getUTCDate() + relativeDays[value as keyof typeof relativeDays]);
+  return date;
 }
 
 function parseTime(timeStr: string | null): { hours: number; minutes: number } | null {
@@ -239,37 +224,37 @@ function parseTime(timeStr: string | null): { hours: number; minutes: number } |
   return null;
 }
 
-function combineDateTime(date: Date | null, time: { hours: number; minutes: number } | null, timezone: string | null): Date | null {
-  if (!date || !time) return null;
-
-  const result = new Date(date);
-  result.setHours(time.hours, time.minutes, 0, 0);
-
-  // If timezone provided, adjust to UTC
-  if (timezone) {
-    const tzOffsets: Record<string, number> = {
+function timezoneOffsetMinutes(timezone: string | null): number | null {
+  if (!timezone) return null;
+  const tzOffsets: Record<string, number> = {
       "UTC": 0, "GMT": 0,
       "EST": -5, "EDT": -4,
       "PST": -8, "PDT": -7,
       "CET": 1, "CEST": 2,
       "BRT": -3, "BRST": -2,
       "MSK": 3,
-    };
-    const offset = tzOffsets[timezone.toUpperCase()];
-    if (offset !== undefined) {
-      result.setHours(result.getHours() - offset);
-    }
-  }
-
-  return result;
+    "AMERICA/SAO_PAULO": -3,
+  };
+  const zone = timezone.trim().toUpperCase();
+  const offset = tzOffsets[zone];
+  if (offset !== undefined) return offset * 60;
+  const numeric = zone.match(/^(?:UTC|GMT)?([+-])(\d{2}):?(\d{2})$/);
+  if (!numeric || Number(numeric[2]) > 14 || Number(numeric[3]) > 59) return null;
+  return (Number(numeric[2]) * 60 + Number(numeric[3])) * (numeric[1] === "-" ? -1 : 1);
 }
 
-function generateFingerprint(room: string | null, name: string | null, date: Date | null, prizePool: number | null): string {
+function combineDateTime(date: Date | null, time: { hours: number; minutes: number } | null, timezone: string | null): Date | null {
+  if (!date || !time) return null;
+  const offset = timezoneOffsetMinutes(timezone);
+  if (offset === null) return null;
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(), time.hours, time.minutes - offset));
+}
+
+function generateFingerprint(room: string | null, name: string | null, date: Date | null): string {
   const parts = [
     (room ?? "unknown").toLowerCase(),
-    (name ?? "").toLowerCase().replace(/[^a-z0-9]/g, ""),
-    date ? date.toISOString().split("T")[0] : "nodate",
-    prizePool?.toString() ?? "noprize",
+    (name ?? "").trim().toLowerCase().replace(/\s+/g, " "),
+    date?.toISOString() ?? "nodate",
   ];
   return require("node:crypto").createHash("sha256").update(parts.join("|")).digest("hex").slice(0, 24);
 }
@@ -484,8 +469,8 @@ function validateAndConvertExtraction(ext: ValidatedExtraction, sourceUrl: strin
     time: ext.time,
     timezone: ext.timezone,
     prizePool: ext.prize_pool,
-    currency: ext.currency ?? "USD",
-    buyIn: ext.buy_in ?? 0,
+    currency: ext.currency?.toUpperCase() ?? null,
+    buyIn: ext.buy_in,
     registrationUrl: ext.registration_url,
     sourceUrl,
     sourceType: sourceType as SourceType,
@@ -579,29 +564,30 @@ export async function extractFreerolls(
         }
 
         // Parse date and time
-        const parsedDate = parseDate(ext.date, now);
+        const parsedDate = parseDate(ext.date, now, ext.timezone);
         const parsedTime = parseTime(ext.time);
         const startsAt = combineDateTime(parsedDate, parsedTime, ext.timezone);
+        if (!roomId || !ext.tournamentName || !startsAt) continue;
+        const password = ext.password && rawText.includes(ext.password) ? ext.password : null;
 
         // Generate fingerprint for deduplication
         const fingerprint = generateFingerprint(
           ext.room,
           ext.tournamentName,
-          startsAt,
-          ext.prizePool
+          startsAt
         );
 
         // Upsert freeroll
         const { id, isNew } = await upsertFreeroll({
           roomId,
           tournamentName: ext.tournamentName,
-          password: ext.password,
+          password,
           entryType: ext.entryType,
           startsAt,
           timezone: ext.timezone,
           prizePool: ext.prizePool,
-          currency: ext.currency ?? "USD",
-          buyIn: ext.buyIn ?? 0,
+          currency: ext.currency,
+          buyIn: ext.buyIn,
           registrationUrl: ext.registrationUrl,
           sourceDocumentId: documentId,
           confidence: ext.confidence,
@@ -611,11 +597,11 @@ export async function extractFreerolls(
         parserLogger.debug({ freerollId: id, isNew, confidence: ext.confidence }, "Freeroll processed");
 
         // If password found, store in password history
-        if (ext.entryType === EntryType.Password && ext.password?.trim()) {
+        if (ext.entryType === EntryType.Password && password) {
           validPasswords++;
           await insertTournamentPassword({
             freerollId: id,
-            password: ext.password.trim(),
+            password,
             sourceId,
             confidence: ext.confidence,
           });
@@ -667,15 +653,15 @@ async function extractWithDeterministicParser(
         }
       }
 
-      const parsedDate = parseDate(ext.date, now);
+      const parsedDate = parseDate(ext.date, now, ext.timezone);
       const parsedTime = parseTime(ext.time);
       const startsAt = combineDateTime(parsedDate, parsedTime, ext.timezone);
+      if (!roomId || !ext.tournamentName || !startsAt) continue;
 
       const fingerprint = generateFingerprint(
         ext.room,
         ext.tournamentName,
-        startsAt,
-        ext.prizePool
+        startsAt
       );
 
       const { id, isNew } = await upsertFreeroll({

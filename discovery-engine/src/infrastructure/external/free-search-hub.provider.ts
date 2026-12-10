@@ -27,6 +27,7 @@ type HubEngine = {
 
 let enginePromise: Promise<HubEngine> | null = null;
 let legacyBrave: BraveSearchProvider | null = null;
+const checkedAdapters = new WeakSet<object>();
 
 function getLegacyBrave(): BraveSearchProvider {
   if (!legacyBrave) legacyBrave = new BraveSearchProvider();
@@ -42,6 +43,8 @@ type HubProviderConfig = {
   priority: number;
   timeoutMs: number;
   maxRetries: number;
+  dailyQuota?: number;
+  monthlyQuota?: number;
 };
 
 function providerEntry(name: string, priority: number, apiKey?: string): HubProviderConfig {
@@ -56,50 +59,42 @@ function providerEntry(name: string, priority: number, apiKey?: string): HubProv
 }
 
 /**
- * Builds the Hub provider map. All 8 providers from FREE SEARCH HUB v1.0.1:
- * - Free, no key required: duckduckgo, rss, atom, sitemap
- * - Free tier with optional key: jina
- * - Free tier with key required: tavily, exa, brave
- * Only key-based providers are added when their key exists.
+ * Selects keyword search providers with a free path. RSS, Atom and Sitemap
+ * operate on known URLs, which are handled by the crawling stage.
  */
-function buildHubConfig(): Record<string, unknown> {
+function buildHubConfig(available: string[]): Record<string, unknown> {
+  const jinaKey = process.env.JINA_API_KEY || undefined;
   const providers: Record<string, HubProviderConfig> = {
-    // Free, no key required — primary discovery path (zero-cost)
     duckduckgo: providerEntry("duckduckgo", 1),
-    rss: providerEntry("rss", 2),
-    atom: providerEntry("atom", 3),
-    sitemap: providerEntry("sitemap", 4),
-    // Free, key optional (higher limits with JINA_API_KEY)
-    jina: providerEntry("jina", 5, process.env.JINA_API_KEY),
+    jina: providerEntry("jina", 2, jinaKey),
   };
 
   // Optional free-tier keys — only registered when configured
   if (process.env.TAVILY_API_KEY) {
-    providers.tavily = providerEntry("tavily", 6, process.env.TAVILY_API_KEY);
+    providers.tavily = { ...providerEntry("tavily", 3, process.env.TAVILY_API_KEY), dailyQuota: 30, monthlyQuota: 900 };
   }
   if (process.env.EXA_API_KEY) {
-    providers.exa = providerEntry("exa", 7, process.env.EXA_API_KEY);
+    providers.exa = { ...providerEntry("exa", 4, process.env.EXA_API_KEY), dailyQuota: 30, monthlyQuota: 900 };
   }
-  if (config.brave.apiKey) {
-    providers.brave = providerEntry("brave", 8, config.brave.apiKey);
+  if (config.search.fallbackToBrave && config.brave.apiKey) {
+    providers.brave = { ...providerEntry("brave", 6, config.brave.apiKey), dailyQuota: 30, monthlyQuota: 900 };
   }
 
   return {
     server: { logLevel: config.logging.level },
-    providers,
+    providers: Object.fromEntries(Object.entries(providers).filter(([name]) => available.includes(name))),
     fallback: {
       providers: [],
-      maxFallbacks: 8,
+      maxFallbacks: 5,
       cooldownMs: 30000,
       respectRetryAfter: true,
     },
     cache: { enabled: true, ttlSeconds: 300 },
     metrics: { enabled: true, retentionDays: 7 },
     // GitHub Actions runners are ephemeral: keep Hub storage in tmpdir.
-    // SQLite is attempted first, JSON storage engages automatically as fallback.
     databaseUrl:
       config.search.hubDatabaseUrl ??
-      `sqlite:${join(tmpdir(), "free-search-hub", "hub.db")}`,
+      `json:${join(tmpdir(), "free-search-hub", "hub.json")}`,
   };
 }
 
@@ -128,11 +123,32 @@ async function getHubEngine(): Promise<HubEngine> {
       const hub = await import("free-search-hub");
       // The Hub accepts Partial<AppConfig>; nested sections are deep-merged
       // over env defaults by resolveAppConfig(), so a loose record is safe.
-      const hubConfig = buildHubConfig() as unknown as Parameters<
+      const available = hub.ProviderFactory.getAvailableProviders();
+      const hubConfig = buildHubConfig(available) as unknown as Parameters<
         typeof hub.createSearchEngine
       >[0];
+      // Some public search pages return HTTP 200 without results when they
+      // decline a request. Let the Hub's existing fallback handle that too.
+      for (const name of Object.keys(hubConfig?.providers ?? {})) {
+        const adapter = hub.ProviderFactory.getAdapter(name);
+        if (!adapter || checkedAdapters.has(adapter)) continue;
+        const search = adapter.search.bind(adapter);
+        adapter.search = async (query) => {
+          try {
+            const response = await search(query);
+            if (response.results.length) return response;
+            throw new Error("Search network returned no results");
+          } catch (error) {
+            if (error instanceof Error && /\b(404|502|503|504)\b/.test(error.message)) {
+              throw new Error(`Search network endpoint failed: ${error.message}`, { cause: error });
+            }
+            throw error;
+          }
+        };
+        checkedAdapters.add(adapter);
+      }
       const engine = (await hub.createSearchEngine(hubConfig)) as unknown as HubEngine;
-      hubLogger.info({ providers: Object.keys(buildHubConfig().providers ?? {}) }, "FREE SEARCH HUB engine initialized");
+      hubLogger.info({ available: available.length, providers: Object.keys(hubConfig?.providers ?? {}) }, "FREE SEARCH HUB engine initialized");
       return engine;
     })();
     enginePromise = pending;
@@ -172,9 +188,18 @@ export async function searchWeb(query: string, count = 20): Promise<SearchResult
     const seenUrls = new Set<string>();
     for (const r of response.results ?? []) {
       if (!r || typeof r.url !== "string" || r.url.trim() === "") continue;
-      const url = unwrapRedirectUrl(r.url);
-      if (seenUrls.has(url)) continue;
-      seenUrls.add(url);
+      const url = unwrapRedirectUrl(r.url.trim());
+      let canonical: URL;
+      try { canonical = new URL(url); } catch { continue; }
+      if (canonical.protocol !== "https:" && canonical.protocol !== "http:") continue;
+      canonical.hash = "";
+      for (const key of [...canonical.searchParams.keys()]) {
+        if (/^(utm_|fbclid$|gclid$)/i.test(key)) canonical.searchParams.delete(key);
+      }
+      canonical.searchParams.sort();
+      const key = canonical.href;
+      if (seenUrls.has(key)) continue;
+      seenUrls.add(key);
       results.push({
         url,
         title: typeof r.title === "string" ? r.title : "",
@@ -182,7 +207,7 @@ export async function searchWeb(query: string, count = 20): Promise<SearchResult
       });
     }
 
-    hubLogger.debug(
+    hubLogger.info(
       {
         query,
         provider: response.provider,

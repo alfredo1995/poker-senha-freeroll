@@ -38,8 +38,8 @@ Automated freeroll discovery, extraction, and publication engine. Finds poker fr
 
 ```bash
 cd discovery-engine
-npm install
-cd src/python && pip install -r requirements.txt && playwright install chromium
+npm run setup:hub
+npm ci
 ```
 
 ### 2. Configure Environment
@@ -63,7 +63,8 @@ Optional (search works without any of them):
 
 Execute `migrations/001_initial_schema.sql` in Supabase SQL Editor. For an
 existing database, apply migrations `006_jackpoker_room.sql`,
-`007_recurring_password_searches.sql`, and `008_add_freeroll_entry_type.sql`.
+`007_recurring_password_searches.sql`, `008_add_freeroll_entry_type.sql`, and
+`009_discovery_query_identity.sql` when they are pending.
 
 ### 4. Start Services
 
@@ -88,9 +89,8 @@ npm run admin
 
 ## FREE SEARCH HUB integration
 
-Web search for source discovery is delegated to
-[FREE SEARCH HUB](https://github.com/alfredo1995/free-seach-hub) v1.0.1
-(`vendor/free-search-hub`, installed via `file:` dependency — not yet on npm).
+Web search for source discovery uses a pinned Free Search Hub source snapshot with 21 adapters.
+The upstream manifest identifies itself as `1.0.1`. The bundled revision is newer than the `v1.0.1` tag. [Free Search Hub revision](https://github.com/alfredo1995/free-seach-hub/commit/e073f5f5c3eb47db1cc04ffc99cf5a5a8f41de2f)
 
 **Responsibilities split:**
 
@@ -102,14 +102,16 @@ Web search for source discovery is delegated to
 ### Setup
 
 ```bash
-npm run setup:hub   # clones github.com/alfredo1995/free-seach-hub @ v1.0.1
-                    # into vendor/, installs and builds it (idempotent)
-npm install
+npm run setup:hub
+npm ci
 ```
 
-GitHub Actions runs the same script before `npm ci`
-(`.github/workflows/discovery-engine.yml`). Override the ref with
-`FREE_SEARCH_HUB_REPO` / `FREE_SEARCH_HUB_REF` env vars.
+The setup script verifies `scripts/free-search-hub.tar.gz` against its SHA-256,
+installs dependencies from the upstream lockfile and builds the vendored dependency.
+GitHub Actions uses the same script and can build without access to the private
+upstream repository. To update the snapshot, archive `LICENSE`, `package.json`,
+`package-lock.json`, `tsconfig.json`, `src` and `public` from the validated upstream
+revision and update the revision and checksum in `scripts/setup-free-search-hub.mjs`.
 
 ### Configuration
 

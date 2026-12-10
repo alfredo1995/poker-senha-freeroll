@@ -21,6 +21,7 @@ const hubMock = vi.hoisted(() => ({
 
 vi.mock("free-search-hub", () => ({
   createSearchEngine: hubMock.createSearchEngine,
+  ProviderFactory: { getAvailableProviders: () => ["duckduckgo", "jina", "tavily", "exa", "brave"], getAdapter: () => undefined },
 }));
 
 vi.mock("../../shared/config.js", () => ({ config: mockConfig }));

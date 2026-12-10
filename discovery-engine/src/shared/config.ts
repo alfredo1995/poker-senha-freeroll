@@ -70,6 +70,7 @@ const ConfigSchema = z.object({
     minRelevanceScore: z.number().default(30),
     sourceExpansionEnabled: z.boolean().default(true),
     maxNewSourcesPerRun: z.number().default(10),
+    monitoredSourcesPerRun: z.number().int().positive().default(5),
   }),
 
   // Monitoring intervals (minutes)
@@ -162,6 +163,7 @@ function loadConfig(): Config {
       minRelevanceScore: process.env.DISCOVERY_MIN_RELEVANCE_SCORE ? parseFloat(process.env.DISCOVERY_MIN_RELEVANCE_SCORE) : undefined,
       sourceExpansionEnabled: process.env.DISCOVERY_SOURCE_EXPANSION_ENABLED === "false" ? false : undefined,
       maxNewSourcesPerRun: process.env.DISCOVERY_MAX_NEW_SOURCES_PER_RUN ? parseInt(process.env.DISCOVERY_MAX_NEW_SOURCES_PER_RUN, 10) : undefined,
+      monitoredSourcesPerRun: process.env.MONITORED_SOURCES_PER_RUN ? parseInt(process.env.MONITORED_SOURCES_PER_RUN, 10) : undefined,
     },
     monitoring: {
       highRelevanceInterval: process.env.MONITORING_HIGH_RELEVANCE_INTERVAL ? parseInt(process.env.MONITORING_HIGH_RELEVANCE_INTERVAL, 10) : undefined,

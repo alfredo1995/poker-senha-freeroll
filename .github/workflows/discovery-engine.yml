@@ -2,7 +2,7 @@ name: FreeRoll Discovery Engine
 
 on:
   schedule:
-    - cron: "*/35 * * * *"
+    - cron: "23 */4 * * *"
   workflow_dispatch:
   push:
     branches: [main]
@@ -17,7 +17,7 @@ jobs:
   discover:
     name: Run Discovery Cycle
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 8
     env:
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
@@ -34,7 +34,10 @@ jobs:
       PUBLISHER_API_KEY: ${{ secrets.PUBLISHER_API_KEY }}
       PUBLISHER_BATCH_SIZE: ${{ secrets.PUBLISHER_BATCH_SIZE }}
       SEARCH_PROVIDER: "hub"
-      SEARCH_FALLBACK_TO_BRAVE: "true"
+      SEARCH_FALLBACK_TO_BRAVE: "false"
+      DISCOVERY_MAX_QUERIES_PER_RUN: "4"
+      CRAWLER_TIMEOUT_MS: "12000"
+      CRAWLER_MAX_RETRIES: "1"
       JINA_API_KEY: ${{ secrets.JINA_API_KEY }}
       TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
       EXA_API_KEY: ${{ secrets.EXA_API_KEY }}
@@ -54,8 +57,8 @@ jobs:
           cache: "npm"
           cache-dependency-path: discovery-engine/package-lock.json
 
-      - name: Setup FREE SEARCH HUB (vendored v1.0.1)
-        run: node scripts/setup-free-search-hub.mjs
+      - name: Build the pinned Free Search Hub dependency
+        run: npm run setup:hub
         working-directory: ./discovery-engine
 
       - name: Install dependencies (with dev for tsc)

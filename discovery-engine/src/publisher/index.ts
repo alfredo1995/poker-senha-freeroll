@@ -1,14 +1,14 @@
 import axios from "axios";
 import { config } from "../shared/config.js";
 import { logger } from "../shared/logger.js";
-import { getFreerollsForPublishing, updateFreerollStatus, logPublication, getRoomById } from "../db/supabase.js";
+import { getFreerollsForPublishing, getSourceDocumentUrl, updateFreerollStatus, logPublication, getRoomById } from "../db/supabase.js";
 import type { EntryType } from "../shared/types.js";
 
 const publisherLogger = logger.child({ component: "publisher" });
 
 const apiClient = axios.create({
   baseURL: config.publisher.apiUrl,
-  timeout: 30000,
+  timeout: 15000,
   headers: {
     "Content-Type": "application/json",
     "Authorization": `Bearer ${config.publisher.apiKey}`,
@@ -46,21 +46,27 @@ export async function publishFreerolls(): Promise<void> {
     return;
   }
 
+  let failed = 0;
   for (const freeroll of freerolls) {
     try {
       await publishSingleFreeroll(freeroll);
     } catch (error) {
-      publisherLogger.error({ error, freerollId: freeroll.id }, "Failed to publish freeroll");
+      failed++;
+      const message = axios.isAxiosError(error)
+        ? `Publisher HTTP ${error.response?.status ?? error.code ?? "unavailable"}`
+        : error instanceof Error ? error.message : "Unknown error";
+      publisherLogger.error({ message, freerollId: freeroll.id }, "Failed to publish freeroll");
       await logPublication({
         freerollId: freeroll.id,
         destination: config.publisher.apiUrl,
         result: "failed",
-        error: error instanceof Error ? error.message : "Unknown error",
+        error: message,
       });
     }
   }
 
-  publisherLogger.info("Publication cycle completed");
+  publisherLogger.info({ published: freerolls.length - failed, failed }, "Publication cycle completed");
+  if (failed > 0) throw new Error(`${failed} of ${freerolls.length} publication attempts failed`);
 }
 
 async function publishSingleFreeroll(freeroll: PublishedFreeroll): Promise<void> {
@@ -77,8 +83,8 @@ async function publishSingleFreeroll(freeroll: PublishedFreeroll): Promise<void>
     room: roomName,
     name: freeroll.tournament_name,
     start_at: freeroll.starts_at,
-    guaranteed_usd: freeroll.prize_pool,
-    buy_in_usd: freeroll.buy_in,
+    guaranteed_usd: freeroll.currency === "USD" ? freeroll.prize_pool : null,
+    buy_in_usd: freeroll.buy_in === 0 || freeroll.currency === "USD" ? freeroll.buy_in : null,
     password: freeroll.entry_type === "password" ? freeroll.password : null,
     password_status:
       freeroll.entry_type !== "password"
@@ -89,12 +95,11 @@ async function publishSingleFreeroll(freeroll: PublishedFreeroll): Promise<void>
     password_available_at: null,
     entry_type: freeroll.entry_type,
     source_name: "Auto Discovery",
-    source_url: freeroll.registration_url ?? "",
+    source_url: await getSourceDocumentUrl(freeroll.source_document_id) ?? freeroll.registration_url ?? "",
   };
 
-  if (!payload.room || !payload.name) {
-    publisherLogger.warn({ freerollId: freeroll.id, room: payload.room, name: payload.name }, "Skipping freeroll with missing room or name");
-    return;
+  if (!payload.room || !payload.name || !payload.start_at) {
+    throw new Error("Freeroll is missing its room, name or start time");
   }
 
   try {
