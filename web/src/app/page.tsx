@@ -5,7 +5,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   getPasswordAvailabilityInfo,
   getTournamentStatus,
-  hasPasswordBeforeStart,
   isNoPasswordRequired,
   isRegionRestricted,
   isTournamentActiveOrUpcoming,
@@ -478,15 +477,15 @@ useEffect(() => {
     () =>
       tournaments.filter((tournament): tournament is GridTournament => {
         if (!GRID_ROOMS.some((room) => room === tournament.room)) return false;
-        if (!hasPasswordBeforeStart(tournament)) return false;
+        if (isRegionRestricted(tournament)) return false;
         if (!isTournamentActiveOrUpcoming(tournament.startAt, now)) return false;
         return selectedRooms.length === 0 || selectedRooms.includes(tournament.room);
       }),
     [now, selectedRooms, tournaments],
   );
   const roomCounts = useMemo(
-    () => Object.fromEntries(GRID_ROOMS.map((room) => [room, tournaments.filter((tournament) => tournament.room === room).length])) as Record<GridPokerRoom, number>,
-    [tournaments],
+    () => Object.fromEntries(GRID_ROOMS.map((room) => [room, tournaments.filter((tournament) => tournament.room === room && !isRegionRestricted(tournament) && isTournamentActiveOrUpcoming(tournament.startAt, now)).length])) as Record<GridPokerRoom, number>,
+    [now, tournaments],
   );
   const sortedRooms = useMemo(
     () => [...GRID_ROOMS].sort((a, b) => roomCounts[b] - roomCounts[a]),
@@ -511,7 +510,7 @@ useEffect(() => {
     (tournament) => getBrazilDay(tournament.startAt) > today,
   ).length;
   const withPasswordCount = roomTournaments.filter(
-    (t) => Boolean(t.password?.trim()) || isNoPasswordRequired(t),
+    (t) => Boolean(t.password?.trim()),
   ).length;
   const noPasswordCount = roomTournaments.filter(
     (t) => !Boolean(t.password?.trim()) && isNoPasswordRequired(t),
@@ -520,7 +519,6 @@ useEffect(() => {
   const visibleTournaments = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     return roomTournaments.filter((tournament) => {
-      if (isRegionRestricted(tournament)) return false;
       if (favoritesOnly && !favorites.includes(tournament.id)) return false;
       if (query) {
         const haystack = `${tournament.name} ${tournament.room}`.toLowerCase();
@@ -540,7 +538,7 @@ useEffect(() => {
         }
       }
       if (passwordFilter === "available") {
-        return Boolean(tournament.password?.trim()) || isNoPasswordRequired(tournament);
+        return Boolean(tournament.password?.trim());
       }
       if (passwordFilter === "none") {
         return !Boolean(tournament.password?.trim()) && isNoPasswordRequired(tournament);

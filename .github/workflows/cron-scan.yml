@@ -4,12 +4,18 @@ on:
   workflow_dispatch:
     inputs:
       diagnose_telegram:
-        description: Show the bot's pending Telegram chat IDs
+        description: Check the configured Telegram bot and channel
+        required: false
+        type: boolean
+        default: false
+      test_telegram:
+        description: Send one message identified as a test to the configured Telegram channel
         required: false
         type: boolean
         default: false
   schedule:
-    - cron: "*/20 * * * *"
+    - cron: "47 * * * *"
+    - cron: "17 */3 * * *"
 
 permissions:
   contents: read
@@ -19,7 +25,10 @@ jobs:
     name: Call production scan endpoint
     environment: CRON_SECRET
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 5
+    concurrency:
+      group: production-scan
+      cancel-in-progress: false
     env:
       CRON_SECRET: ${{ secrets.CRON_SECRET }}
     steps:
@@ -30,17 +39,21 @@ jobs:
             exit 1
           fi
       - name: Check out source collector
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.event.schedule, '17 ')
         uses: actions/checkout@v4
       - name: Set up Python
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.event.schedule, '17 ')
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
       - name: Install Python deps
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.event.schedule, '17 ')
         run: |
           python -m pip install --quiet --upgrade pip
           python -m pip install --quiet curl_cffi
           python -c "import curl_cffi; print('curl_cffi', curl_cffi.__version__)"
       - name: Collect public FreerollPass schedules
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.event.schedule, '17 ')
         env:
           VERCEL_ENDPOINT: https://www.senhafreeroll.com/api/cron/scan
           PROXY_URL: ${{ secrets.PROXY_URL }}
@@ -51,6 +64,13 @@ jobs:
           curl --fail-with-body --silent --show-error \
             --header "Authorization: Bearer ${CRON_SECRET}" \
             "https://www.senhafreeroll.com/api/cron/scan?telegramDiagnostic=1"
+      - name: Send Telegram test message
+        if: inputs.test_telegram
+        run: |
+          curl --fail-with-body --silent --show-error --max-time 20 \
+            --request POST \
+            --header "Authorization: Bearer ${CRON_SECRET}" \
+            "https://www.senhafreeroll.com/api/cron/scan?telegramTest=1"
       - name: Scan and deliver alerts
         run: |
           curl \

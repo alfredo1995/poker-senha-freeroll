@@ -32,8 +32,7 @@ function hasValidSecret(request: Request) {
     );
   }
 
-  // Sem CRON_SECRET configurado: fallback para x-vercel-cron (não recomendado em produção).
-  return request.headers.get("x-vercel-cron") === "1";
+  return false;
 }
 
 function alertLeadMinutes() {
@@ -60,38 +59,25 @@ export async function GET(request: Request) {
       const token = process.env.TELEGRAM_BOT_TOKEN;
       if (!token) return NextResponse.json({ error: "TELEGRAM_BOT_TOKEN ausente." }, { status: 503 });
       const base = `https://api.telegram.org/bot${token}`;
-      const [me, updates, webhook] = await Promise.all([
+      const chatId = process.env.TELEGRAM_CHAT_ID;
+      const [me, chat, webhook] = await Promise.all([
         fetch(`${base}/getMe`, { signal: AbortSignal.timeout(10_000) }).then((response) => response.json()),
-        fetch(`${base}/getUpdates`, { signal: AbortSignal.timeout(10_000) }).then((response) => response.json()),
+        chatId ? fetch(`${base}/getChat?${new URLSearchParams({ chat_id: chatId })}`, { signal: AbortSignal.timeout(10_000) }).then((response) => response.json()) : null,
         fetch(`${base}/getWebhookInfo`, { signal: AbortSignal.timeout(10_000) }).then((response) => response.json()),
-      ]) as [{ result?: { username?: string } }, { ok?: boolean; result?: { message?: { chat?: { id?: number | string; type?: string; username?: string } }; channel_post?: { chat?: { id?: number | string; type?: string; username?: string } } }[] }, { result?: { url?: string; pending_update_count?: number } }];
-      const chats = (updates.result ?? []).flatMap((update) => {
-        const chat = (update.message ?? update.channel_post)?.chat;
-        return chat?.id ? [{ chatId: String(chat.id), type: chat.type, username: chat.username }] : [];
-      });
-      return NextResponse.json({ botUsername: me.result?.username, configuredChatId: process.env.TELEGRAM_CHAT_ID, updatesOk: updates.ok, chats, webhookConfigured: Boolean(webhook.result?.url), webhookPending: webhook.result?.pending_update_count });
+      ]);
+      const ok = Boolean(me.ok && chat?.ok);
+      return NextResponse.json({ ok, botConnected: Boolean(me.ok), channelConnected: Boolean(chat?.ok), webhookConfigured: Boolean(webhook.result?.url) }, { status: ok ? 200 : 503 });
     }
 
     const token = process.env.TELEGRAM_BOT_TOKEN;
     const chatId = process.env.TELEGRAM_CHAT_ID;
     const telegramConfigOk = Boolean(token && chatId);
 
-    if (!telegramConfigOk) {
-      const missing: string[] = [];
-      if (!token) missing.push("TELEGRAM_BOT_TOKEN");
-      if (!chatId) missing.push("TELEGRAM_CHAT_ID");
-      return NextResponse.json(
-        { error: `Variáveis de ambiente ausentes: ${missing.join(", ")}. Configure na Vercel (Produção).` },
-        { status: 503 },
-      );
-    }
-    const lead = alertLeadMinutes();
     const supabase = getSupabase();
     const { tournaments: scraped, outcomes } = await collectTournaments();
-
-    if (scraped.length > 0) {
-      await upsertTournamentsResilient(scraped);
-    }
+    const { saved, skipped } = await upsertTournamentsResilient(scraped);
+    if (!telegramConfigOk) return NextResponse.json({ collected: scraped.length, saved, skipped, telegramConfigOk }, { status: 503 });
+    const lead = alertLeadMinutes();
 
     const now = Date.now();
     const todayParts = new Intl.DateTimeFormat("en-CA", {
@@ -122,7 +108,7 @@ export async function GET(request: Request) {
     for (const row of (todayRows as TournamentRow[]).filter((item) => shouldNotifyTournament(toTournament(item)))) {
       const { data: claim, error: claimError } = await supabase
         .from("alert_deliveries")
-        .insert({ tournament_id: row.id, lead_minutes: 0, status: "pending" })
+        .insert({ tournament_id: row.id, lead_minutes: 0, status: "pending", included_password: Boolean(toTournament(row).password) })
         .select("id")
         .maybeSingle();
       if (claimError?.code === "23505") continue;
@@ -162,32 +148,43 @@ export async function GET(request: Request) {
       }
     }
 
-    // Password release alerts: notify when password becomes available (passwordAvailableAt reached)
-    const passwordReleaseFrom = new Date(now - 5 * 60_000).toISOString(); // 5 min ago
-    const passwordReleaseUntil = new Date(now + 5 * 60_000).toISOString(); // 5 min from now
     const { data: passwordReleaseRows, error: passwordReleaseError } = await supabase
       .from("tournaments")
       .select(
         "id, room, name, start_at, guaranteed_usd, buy_in_usd, password, password_status, password_available_at, entry_type, source_name, source_url, updated_at",
       )
-      .gte("password_available_at", passwordReleaseFrom)
-      .lte("password_available_at", passwordReleaseUntil)
-      .eq("password_status", "pending")
-      .order("password_available_at", { ascending: true });
+      .gte("start_at", new Date(now).toISOString())
+      .lte("start_at", new Date(now + 24 * 60 * 60_000).toISOString())
+      .eq("password_status", "available")
+      .order("start_at", { ascending: true });
     if (passwordReleaseError) throw new Error(`Falha ao procurar senhas liberadas: ${passwordReleaseError.message}`);
 
     let passwordAlertsSent = 0;
     let passwordAlertsFailed = 0;
+    const releasedIds = (passwordReleaseRows as TournamentRow[]).map((row) => row.id);
+    const missingPassword = new Set<string>();
+    const sentWithPassword = new Set<string>();
+    for (let offset = 0; offset < releasedIds.length; offset += 40) {
+      const { data: deliveries, error } = await supabase.from("alert_deliveries")
+        .select("tournament_id, included_password").eq("status", "sent")
+        .in("tournament_id", releasedIds.slice(offset, offset + 40));
+      if (error) throw error;
+      for (const delivery of deliveries ?? []) {
+        if (delivery.included_password === false) missingPassword.add(delivery.tournament_id);
+        if (delivery.included_password === true) sentWithPassword.add(delivery.tournament_id);
+      }
+    }
     for (const row of (passwordReleaseRows as TournamentRow[])) {
       const tournament = toTournament(row);
-      if (tournament.passwordStatus !== "pending" || !tournament.passwordAvailableAt) continue;
+      if (!tournament.password || !missingPassword.has(row.id) || sentWithPassword.has(row.id)) continue;
       
       const { data: claim, error: claimError } = await supabase
         .from("alert_deliveries")
         .insert({
           tournament_id: tournament.id,
-          lead_minutes: 0,
+          lead_minutes: -1,
           status: "pending",
+          included_password: true,
         })
         .select("id")
         .maybeSingle();
@@ -210,7 +207,9 @@ export async function GET(request: Request) {
           })
           .eq("id", claim.id);
         if (updateError) {
-          throw new Error(`Alerta de senha enviado, mas não foi possível salvar o status: ${updateError.message}`);
+          passwordAlertsFailed += 1;
+          console.error("Alerta de senha enviado, mas falhou ao gravar a entrega:", updateError);
+          continue;
         }
         passwordAlertsSent += 1;
       } catch (error) {
@@ -226,14 +225,13 @@ export async function GET(request: Request) {
       }
     }
 
-    // GitHub Actions scans every five minutes, so use an eight-minute window
-    // around the target lead time to avoid missing starts between runs.
-    const from = new Date(now + Math.max(1, lead - 4) * 60_000).toISOString();
-    const until = new Date(now + (lead + 4) * 60_000).toISOString();
+    // Catch up on still-upcoming reminders after a late or missed run.
+    const from = new Date(now).toISOString();
+    const until = new Date(now + lead * 60_000).toISOString();
     const { data, error } = await supabase
       .from("tournaments")
       .select(
-        "id, room, name, start_at, guaranteed_usd, buy_in_usd, password, password_status, password_available_at, source_name, source_url, updated_at",
+        "id, room, name, start_at, guaranteed_usd, buy_in_usd, password, password_status, password_available_at, entry_type, source_name, source_url, updated_at",
       )
       .gte("start_at", from)
       .lte("start_at", until)
@@ -251,6 +249,7 @@ export async function GET(request: Request) {
           tournament_id: tournament.id,
           lead_minutes: lead,
           status: "pending",
+          included_password: Boolean(tournament.password),
         })
         .select("id")
         .maybeSingle();
@@ -273,7 +272,9 @@ export async function GET(request: Request) {
           })
           .eq("id", claim.id);
         if (updateError) {
-          throw new Error(`Alerta enviado, mas não foi possível salvar o status: ${updateError.message}`);
+          failed += 1;
+          console.error("Alerta enviado, mas falhou ao gravar a entrega:", updateError);
+          continue;
         }
         sent += 1;
       } catch (error) {
@@ -307,6 +308,8 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       collected: scraped.length,
+      saved,
+      skipped,
       sourcesFailed: sourceFailures.length,
       dailyTournamentsSent: dailySent,
       dailyTournamentsFailed: dailyFailed,
@@ -318,7 +321,7 @@ export async function GET(request: Request) {
       donationRequested,
       telegramConfigOk,
       telegramFailures: [...dailyErrors, ...(failed > 0 ? [`${failed} alerta(s) falharam (ver logs)`] : [])],
-    });
+    }, { status: dailyFailed || failed || passwordAlertsFailed ? 502 : 200 });
   } catch (error) {
     console.error("GET /api/cron/scan falhou:", error);
     const message = error instanceof Error ? error.message : "Erro inesperado.";
@@ -332,6 +335,10 @@ export async function POST(request: Request) {
   }
 
   try {
+    if (new URL(request.url).searchParams.get("telegramTest") === "1") {
+      const messageId = await sendTelegramMessage("[TESTE] SENHA FREEROLL POKER — verificação de entrega do Telegram.");
+      return NextResponse.json({ ok: true, messageId });
+    }
     const raw = await request.text();
     if (raw.length > 6_000_000) {
       return NextResponse.json({ error: "Carga de páginas acima do limite." }, { status: 413 });

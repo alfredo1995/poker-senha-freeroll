@@ -7,6 +7,7 @@ export const STARTING_SOON_WINDOW_MS = 30 * 60_000;
 export type TournamentStatus =
   | "late_registration"
   | "starting_soon"
+  | "ended"
   | "upcoming";
 
 export type TournamentStatusInfo = {
@@ -125,10 +126,14 @@ export function getTournamentStatus(
     const remainingMinutes = Math.max(1, LATE_REG_WINDOW_MINUTES - elapsedMinutes);
     return {
       status: "late_registration",
-      label: "Registro tardio",
+      label: "Possível registro tardio",
       detail: `~${remainingMinutes} min restantes`,
       remainingMinutes,
     };
+  }
+
+  if (!Number.isFinite(diffMs) || diffMs < -LATE_REG_WINDOW_MS) {
+    return { status: "ended", label: "Fora da janela da agenda" };
   }
 
   if (diffMs > 0 && diffMs <= STARTING_SOON_WINDOW_MS) {
@@ -172,99 +177,26 @@ export function getPasswordAvailabilityInfo(
     return { primary: "Freeroll aberto", detail: "" };
   }
 
-  // Effective release time: explicit from the source, else 30 min before start.
-  const releaseAt = tournament.passwordAvailableAt
-    ? new Date(tournament.passwordAvailableAt)
-    : Number.isFinite(startMs)
-      ? new Date(startMs - 30 * 60_000)
-      : null;
-  const releaseMs = releaseAt ? releaseAt.getTime() : NaN;
-  const started = Number.isFinite(startMs) && nowMs >= startMs;
-  const lateReg = started && nowMs <= startMs + LATE_REG_WINDOW_MS;
-
-  // Release time already passed: never surface a stale past time.
-  if (Number.isFinite(releaseMs) && releaseMs <= nowMs) {
-    if (lateReg) {
-      return {
-        primary: "Senha n\u00e3o divulgada",
-        detail: "Registro tardio aberto \u2014 sem senha at\u00e9 o momento",
-      };
-    }
-    if (started) {
-      return {
-        primary: "Senha n\u00e3o divulgada",
-        detail: "Torneio iniciado \u2014 sem senha dispon\u00edvel",
-      };
-    }
+  if (startMs <= nowMs) {
     return {
-      primary: "Aguardando divulga\u00e7\u00e3o",
-      detail: "A senha ainda n\u00e3o foi publicada",
+      primary: "Senha não divulgada",
+      detail: "O torneio já começou",
     };
-  }
-
-  // Open freeroll / no password published yet: show when it will be released.
-  if (tournament.passwordStatus === "none") {
-    const releaseAt = tournament.passwordAvailableAt
-      ? new Date(tournament.passwordAvailableAt)
-      : Number.isFinite(startMs)
-        ? new Date(startMs - 30 * 60_000)
-        : null;
-    if (releaseAt && Number.isFinite(releaseAt.getTime())) {
-      return {
-        primary: `Senha dispon\u00edvel \u00e0s ${formatBrTime(releaseAt)} BRT`,
-        detail: "",
-      };
-    }
-    return { primary: "Aguardando senha", detail: "Ser\u00e1 divulgada em breve" };
   }
 
   // Explicit release time provided by the source.
   if (tournament.passwordAvailableAt) {
     const availableAt = new Date(tournament.passwordAvailableAt);
-    if (Number.isFinite(availableAt.getTime())) {
+    if (availableAt.getTime() > nowMs) {
       const datePrefix = isSameBrazilDay(availableAt, now)
         ? ""
         : `${formatBrDate(availableAt)} `;
-      if (availableAt.getTime() > nowMs) {
-        return {
-          primary: `Senha: estar\u00e1 dispon\u00edvel ${datePrefix}\u00e0s ${formatBrTime(availableAt)}`,
-          detail: "Hor\u00e1rio informado pela fonte (BRT)",
-        };
-      }
       return {
-        primary: `Senha: previs\u00e3o de libera\u00e7\u00e3o ${datePrefix}\u00e0s ${formatBrTime(availableAt)} BRT`,
-        detail: "Aguardando atualiza\u00e7\u00e3o da fonte",
+        primary: `Senha prevista para ${datePrefix}às ${formatBrTime(availableAt)} BRT`,
+        detail: "Horário informado pela fonte",
       };
     }
   }
 
-  if (!Number.isFinite(startMs)) {
-    return { primary: "Aguardando senha", detail: "Ser\u00e1 divulgada em breve" };
-  }
-
-  const diffMs = startMs - nowMs;
-
-  // Late registration: already started, still within the 60-minute window.
-  if (diffMs <= 0 && diffMs >= -LATE_REG_WINDOW_MS) {
-    return {
-      primary: "Aguardando divulga\u00e7\u00e3o",
-      detail: `Registro tardio aberto at\u00e9 ~${formatBrTime(new Date(startMs + LATE_REG_WINDOW_MS))} BRT`,
-    };
-  }
-
-  // Within the final 60 minutes before start.
-  if (diffMs > 0 && diffMs <= LATE_REG_WINDOW_MS) {
-    return {
-      primary: `Dispon\u00edvel em breve (at\u00e9 ${formatBrTime(new Date(startMs))} BRT)`,
-      detail: "",
-    };
-  }
-
-  // Ahead of start: estimate a 30\u201360 minute pre-start release window.
-  const from = new Date(startMs - LATE_REG_WINDOW_MS);
-  const to = new Date(startMs - 30 * 60_000);
-  return {
-    primary: `Prevista \u00e0s ${formatBrTime(from)}\u2013${formatBrTime(to)} BRT`,
-    detail: "",
-  };
+  return { primary: "Aguardando divulgação", detail: "" };
 }

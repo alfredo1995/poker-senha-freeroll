@@ -6,7 +6,7 @@ const row: TournamentRow = {
   id: "supabase-tournament-1",
   room: "ACR",
   name: "ACR Freeroll",
-  start_at: "2026-12-07T22:00:00.000Z",
+  start_at: new Date(Date.now() + 60 * 60_000).toISOString(),
   guaranteed_usd: 100,
   buy_in_usd: null,
   password: "ACRTEST1",
@@ -72,6 +72,14 @@ describe("GET /api/tournaments response mapping", () => {
       filteredCount: 0,
       warning,
     });
+  });
+
+  it("keeps pending records and deduplicates the same event without merging similar events", async () => {
+    const pending = toTournament({ ...row, id: "pending", password: null, password_status: "pending" });
+    const duplicate = toTournament({ ...row, name: row.name.toLowerCase() });
+    const distinct = { ...pending, id: "next-event", startAt: new Date(Date.parse(row.start_at) + 60_000).toISOString() };
+    const payload = await buildResponse([pending, duplicate, distinct], [], true).json();
+    expect(payload.tournaments.map(({ id }: { id: string }) => id)).toEqual([row.id, "next-event"]);
   });
 
   it("serves scraper fallback rows in the camelCase contract without persistence", async () => {

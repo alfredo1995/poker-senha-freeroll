@@ -1,20 +1,25 @@
 name: Trigger Vercel Cron Scan
 
 on:
-  schedule:
-    - cron: '*/5 * * * *'
   workflow_dispatch:
 
 jobs:
   trigger-scan:
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    environment: CRON_SECRET
+    timeout-minutes: 4
+    env:
+      CRON_SECRET: ${{ secrets.CRON_SECRET }}
+    concurrency:
+      group: production-scan
+      cancel-in-progress: false
     steps:
       - name: Call /api/cron/scan
         run: |
           HTTP_STATUS=$(curl -sS -o /tmp/response.txt -w "%{http_code}" \
-            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
-            "https://www.senhafreeroll.com/api/cron/scan?refresh=1")
+            --max-time 180 \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            "https://www.senhafreeroll.com/api/cron/scan")
 
           echo "HTTP Status: $HTTP_STATUS"
           cat /tmp/response.txt

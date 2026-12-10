@@ -15,7 +15,7 @@ describe("tournament-status", () => {
     expect(isTournamentActiveOrUpcoming(started25mAgo, now)).toBe(true);
     expect(getTournamentStatus(started25mAgo, now)).toEqual({
       status: "late_registration",
-      label: "Registro tardio",
+      label: "Possível registro tardio",
       detail: "~35 min restantes",
       remainingMinutes: 35,
     });
@@ -38,7 +38,7 @@ describe("tournament-status", () => {
     });
   });
 
-  it("informs expected release window when password is unknown or pending ahead of start", () => {
+  it("shows that the password is pending when no release time was supplied", () => {
     const now = new Date("2026-11-29T15:00:00.000Z"); // 12:00 BRT
     const startAt = "2026-11-29T23:00:00.000Z"; // 20:00 BRT
 
@@ -47,11 +47,11 @@ describe("tournament-status", () => {
       now,
     );
 
-    expect(info.primary).toBe("Prevista às 19:00–19:30 BRT");
+    expect(info.primary).toBe("Aguardando divulgação");
     expect(info.detail).toBe("");
   });
 
-  it("informs imminent release when within the 60-minute pre-start window", () => {
+  it("keeps the password pending near the start when no release time is known", () => {
     const now = new Date("2026-11-29T22:20:00.000Z"); // 19:20 BRT
     const startAt = "2026-11-29T23:00:00.000Z"; // 20:00 BRT
 
@@ -60,7 +60,7 @@ describe("tournament-status", () => {
       now,
     );
 
-    expect(info.primary).toBe("Disponível em breve (até 20:00 BRT)");
+    expect(info.primary).toBe("Aguardando divulgação");
   });
 
   it("shows a coherent state when late registration is open without a published password", () => {
@@ -73,7 +73,7 @@ describe("tournament-status", () => {
     );
 
     expect(info.primary).toBe("Senha não divulgada");
-    expect(info.detail).toContain("Registro tardio aberto");
+    expect(info.detail).toBe("O torneio já começou");
   });
 
   it("never surfaces a past release time once the tournament has started", () => {

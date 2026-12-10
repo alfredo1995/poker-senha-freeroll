@@ -77,6 +77,7 @@ export function validateTournamentPassword(
 }
 
 export function toTournament(row: TournamentRow): FreerollTournament {
+  const password = validateTournamentPassword(row.password);
   return {
     id: row.id,
     room: row.room,
@@ -84,8 +85,8 @@ export function toTournament(row: TournamentRow): FreerollTournament {
     startAt: row.start_at,
     guaranteedUsd: row.guaranteed_usd,
     buyInUsd: row.buy_in_usd ?? null,
-    password: row.password,
-    passwordStatus: row.password_status,
+    password,
+    passwordStatus: password ? "available" : row.password_status === "available" ? "unknown" : row.password_status,
     passwordAvailableAt: row.password_available_at,
     entryType: row.entry_type,
     sourceName: row.source_name,

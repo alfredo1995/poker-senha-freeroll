@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { getSupabase, upsertTournamentsResilient } from "@/lib/supabase";
-import { hasPasswordBeforeStart, LATE_REG_WINDOW_MS } from "@/lib/tournament-status";
+import { isRegionRestricted, isTournamentActiveOrUpcoming, LATE_REG_WINDOW_MS } from "@/lib/tournament-status";
 import {
   toTournament,
+  POKER_ROOMS,
   validateTournamentPassword,
   type EntryType,
   type FreerollTournament,
@@ -35,10 +36,20 @@ export function buildResponse(
   warning?: string,
 ) {
   // PartyPoker: nunca exibir torneios com entrada via bilhete/ticket.
-  const visibleTournaments = tournaments.filter(
-    (tournament) => !(tournament.room === "PartyPoker" && tournament.entryType === "ticket"),
-  );
-  const filteredTournaments = visibleTournaments.filter(hasPasswordBeforeStart);
+  const unique = new Map<string, FreerollTournament>();
+  const now = new Date();
+  for (const tournament of tournaments) {
+    if (!POKER_ROOMS.some((room) => room === tournament.room) || isRegionRestricted(tournament) ||
+        !isTournamentActiveOrUpcoming(tournament.startAt, now) ||
+        (tournament.room === "PartyPoker" && tournament.entryType === "ticket")) continue;
+    const key = JSON.stringify([tournament.room, tournament.name.trim().toLowerCase(), Date.parse(tournament.startAt)]);
+    const existing = unique.get(key);
+    if (!existing || (tournament.password && !existing.password) ||
+        (Boolean(tournament.password) === Boolean(existing.password) && Date.parse(tournament.updatedAt) > Date.parse(existing.updatedAt))) {
+      unique.set(key, tournament);
+    }
+  }
+  const filteredTournaments = [...unique.values()];
 
   return NextResponse.json(
     {
@@ -84,7 +95,7 @@ async function collectTournamentsFallback() {
 export async function GET(request: Request) {
   try {
     const refresh = new URL(request.url).searchParams.get("refresh") === "1";
-    const hasSupabaseUrl = Boolean(process.env.SUPABASE_URL);
+    const hasSupabaseUrl = Boolean(process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL);
     const hasSupabaseKey = Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY);
 
     // Sem Supabase configurado: usa apenas fontes públicas.
@@ -136,7 +147,6 @@ export async function GET(request: Request) {
         )
         .gte("start_at", new Date(now.getTime() - LATE_REG_WINDOW_MS).toISOString())
         .lte("start_at", new Date(now.getTime() + 30 * 86_400_000).toISOString())
-        .or("password_status.eq.available,and(password_status.eq.pending,password_available_at.not.is.null),password_status.eq.none,password_status.eq.unknown")
         .order("start_at", { ascending: true });
 
     let { data, error } = await loadSavedTournaments();
@@ -180,7 +190,7 @@ export async function GET(request: Request) {
       return buildResponse(
         emptyResult.tournaments,
         emptyResult.outcomes,
-        persistenceEnabled,
+        false,
         warning ?? "Supabase query returned no tournament rows; serving public-source results.",
       );
     }
@@ -251,8 +261,11 @@ export async function POST(request: Request) {
       source_url,
     } = body;
 
-    if (!room || !name) {
-      return NextResponse.json({ error: "Missing required fields: room, name" }, { status: 400 });
+    if (!POKER_ROOMS.some((supported) => supported === room) || typeof name !== "string" || !name.trim()) {
+      return NextResponse.json({ error: "Sala ou nome do torneio inválido." }, { status: 400 });
+    }
+    if (typeof start_at !== "string" || !/(Z|[+-]\d{2}:\d{2})$/i.test(start_at) || !Number.isFinite(Date.parse(start_at))) {
+      return NextResponse.json({ error: "Informe o início com fuso horário em start_at." }, { status: 400 });
     }
 
     if (password !== undefined && password !== null && typeof password !== "string") {
@@ -287,9 +300,9 @@ export async function POST(request: Request) {
     const tournament = {
       id: randomUUID(),
       room,
-      name,
-      start_at: start_at || new Date().toISOString(),
-      guaranteed_usd: guaranteed_usd || 0,
+      name: name.trim(),
+      start_at: new Date(start_at).toISOString(),
+      guaranteed_usd: guaranteed_usd ?? null,
       buy_in_usd: buy_in_usd ?? null,
       password: validPassword,
       password_status: resolvedPasswordStatus,
@@ -300,7 +313,7 @@ export async function POST(request: Request) {
       updated_at: new Date().toISOString(),
     };
 
-    const { saved, skipped } = await upsertTournamentsResilient([tournament]);
+    const { saved, skipped, ids } = await upsertTournamentsResilient([tournament]);
     if (skipped > 0) {
       return NextResponse.json(
         { error: `Torneio ignorado: sala "${room}" não permitida pelo banco.` },
@@ -308,7 +321,7 @@ export async function POST(request: Request) {
       );
     }
 
-    return NextResponse.json({ success: true, id: tournament.id, saved });
+    return NextResponse.json({ success: true, id: ids[0], saved });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Erro inesperado.";
     console.error("POST /api/tournaments falhou:", error);

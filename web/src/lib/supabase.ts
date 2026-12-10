@@ -1,7 +1,8 @@
 import { createClient } from "@supabase/supabase-js";
+import { validateTournamentPassword } from "./types";
 
 export function getSupabase() {
-  const url = process.env.SUPABASE_URL;
+  const url = process.env.SUPABASE_URL?.trim() || process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
   if (!url || !serviceRoleKey) {
@@ -68,9 +69,9 @@ export function getSupabase() {
  */
 export async function upsertTournamentsResilient(
   rows: Record<string, unknown>[],
-): Promise<{ saved: number; skipped: number }> {
+): Promise<{ saved: number; skipped: number; ids: string[] }> {
+  if (rows.length === 0) return { saved: 0, skipped: 0, ids: [] };
   const supabase = getSupabase();
-  if (rows.length === 0) return { saved: 0, skipped: 0 };
 
   // PartyPoker: torneios com entrada via bilhete/ticket nunca são salvos.
   const rowsToSave = rows.filter(
@@ -78,62 +79,84 @@ export async function upsertTournamentsResilient(
   );
   const skippedTickets = rows.length - rowsToSave.length;
   if (rowsToSave.length === 0) {
-    return { saved: 0, skipped: skippedTickets };
+    return { saved: 0, skipped: skippedTickets, ids: [] };
   }
 
-  // Preserve existing valid passwords so password-less re-scrapes don't wipe them.
-  const ids = rowsToSave.map((row) => row.id).filter(Boolean) as string[];
-  const existingById = new Map<string, { password: string | null; password_status: string | null }>();
-  if (ids.length > 0) {
-    const { data: existing } = await supabase
-      .from("tournaments")
-      .select("id, password, password_status")
-      .in("id", ids);
-    for (const row of existing ?? []) {
-      existingById.set(row.id, {
-        password: row.password ?? null,
-        password_status: row.password_status ?? null,
-      });
+  const columns = "id, room, name, start_at, guaranteed_usd, buy_in_usd, password, password_status, password_available_at, entry_type, source_name, source_url";
+  const identity = (row: Record<string, unknown>) =>
+    JSON.stringify([row.room, String(row.name).trim().toLowerCase(), new Date(String(row.start_at)).toISOString()]);
+  const mergedByIdentity = new Map<string, Record<string, unknown>>();
+  const merge = (row: Record<string, unknown>, existing?: Record<string, unknown>): Record<string, unknown> => {
+    const incomingPassword = validateTournamentPassword(row.password as string | null);
+    const existingPassword = validateTournamentPassword(existing?.password as string | null);
+    const password = incomingPassword ?? existingPassword;
+    const previousSource = existingPassword && !incomingPassword ? existing : row;
+    return {
+      ...row,
+      id: existing?.id ?? row.id,
+      name: existing?.name ?? row.name,
+      guaranteed_usd: row.guaranteed_usd ?? existing?.guaranteed_usd ?? null,
+      buy_in_usd: row.buy_in_usd ?? existing?.buy_in_usd ?? null,
+      password,
+      password_status: password ? "available" : row.password_status === "available" ? "unknown" : row.password_status,
+      password_available_at: row.password_available_at ?? existing?.password_available_at ?? null,
+      entry_type: password ? "password" : row.entry_type,
+      source_name: previousSource?.source_name ?? row.source_name,
+      source_url: previousSource?.source_url ?? row.source_url,
+    };
+  };
+  for (const row of rowsToSave) {
+    const key = identity(row);
+    mergedByIdentity.set(key, merge(row, mergedByIdentity.get(key)));
+  }
+
+  const startTimes = [...new Set(rowsToSave.map((row) => new Date(String(row.start_at)).toISOString()))];
+  const existingByIdentity = new Map<string, Record<string, unknown>>();
+  for (let offset = 0; offset < startTimes.length; offset += 40) {
+    const { data, error } = await supabase.from("tournaments").select(columns)
+      .in("start_at", startTimes.slice(offset, offset + 40));
+    if (error) throw error;
+    for (const row of data ?? []) {
+      const key = identity(row);
+      if (!existingByIdentity.has(key) || validateTournamentPassword(row.password)) existingByIdentity.set(key, row);
     }
   }
 
-  const normalizedRows = rowsToSave.map((row) => {
-    const id = String(row.id ?? "");
-    const existing = existingById.get(id);
-    const incomingPassword = row.password as string | null;
-    const hasIncomingPassword = Boolean(incomingPassword?.trim());
-    const merged: Record<string, unknown> = { ...row };
-    if (!hasIncomingPassword && existing?.password) {
-      merged.password = existing.password;
-      if (existing.password_status === "available") {
-        merged.password_status = "available";
+  const normalizedRows = [...mergedByIdentity].map(([key, row]) => merge(row, existingByIdentity.get(key)));
+  const ids: string[] = [];
+  let skipped = skippedTickets;
+  for (let offset = 0; offset < normalizedRows.length; offset += 100) {
+    const batch = normalizedRows.slice(offset, offset + 100);
+    const { error } = await supabase.from("tournaments").upsert(batch, { onConflict: "id" });
+    if (!error) {
+      ids.push(...batch.map((row) => String(row.id)));
+      continue;
+    }
+    if (!/^(22|23)/.test(error.code)) throw error;
+    for (const row of batch) {
+      let storedId = String(row.id);
+      let { error: rowError } = await supabase.from("tournaments").upsert(row, { onConflict: "id" });
+      if (rowError?.code === "23505") {
+        const { data: existing, error: lookupError } = await supabase.from("tournaments").select(columns)
+          .eq("room", row.room).eq("name", row.name).eq("start_at", row.start_at).maybeSingle();
+        if (lookupError) throw lookupError;
+        if (existing) {
+          storedId = existing.id;
+          ({ error: rowError } = await supabase.from("tournaments").upsert(merge(row, existing), { onConflict: "id" }));
+        }
+      }
+      if (rowError) {
+        if (!/^(22|23)/.test(rowError.code)) throw rowError;
+        skipped += 1;
+        console.error("Torneio ignorado (constraint/validação):", {
+          room: row.room,
+          name: row.name,
+          code: rowError.code,
+        });
+      } else {
+        ids.push(storedId);
       }
     }
-    return merged;
-  });
-
-  const { error } = await supabase
-    .from("tournaments")
-    .upsert(normalizedRows, { onConflict: "id" });
-  if (!error) return { saved: normalizedRows.length, skipped: skippedTickets };
-
-  // Bulk failed (likely a check constraint). Retry row-by-row, skipping bad rows.
-  let saved = 0;
-  let skipped = skippedTickets;
-  for (const row of normalizedRows) {
-    const { error: rowError } = await supabase
-      .from("tournaments")
-      .upsert(row, { onConflict: "id" });
-    if (rowError) {
-      skipped += 1;
-      console.error("Torneio ignorado (constraint/validação):", {
-        room: row.room,
-        name: row.name,
-        message: rowError.message,
-      });
-    } else {
-      saved += 1;
-    }
   }
-  return { saved, skipped };
+  return { saved: ids.length, skipped, ids };
 }
