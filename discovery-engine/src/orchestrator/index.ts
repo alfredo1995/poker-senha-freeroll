@@ -4,6 +4,7 @@ import { config } from "../shared/config.js";
 import { initializeDiscoveryQueries } from "../discovery/index.js";
 import { startSchedulers, stopSchedulers } from "./scheduler.js";
 import { closeWorkers } from "./workers.js";
+import { shutdownSearch } from "../infrastructure/external/free-search-hub.provider.js";
 import { closeQueues } from "./queues.js";
 import { startAdminServer } from "../admin/index.js";
 
@@ -31,6 +32,7 @@ async function main(): Promise<void> {
     // Handle graceful shutdown
     const shutdown = async (signal: string) => {
       mainLogger.info({ signal }, "Shutting down...");
+      await shutdownSearch();
       await stopSchedulers();
       await closeWorkers();
       await closeQueues();

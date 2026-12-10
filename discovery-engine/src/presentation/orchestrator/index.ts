@@ -10,10 +10,10 @@ import {
 } from "../../infrastructure/persistence";
 import {
   CheerioCrawler,
-  BraveSearchProvider,
   OpenAIParser,
   HttpPublisher,
 } from "../../infrastructure/external";
+import { createSearchProvider, shutdownSearch } from "../../infrastructure/external/free-search-hub.provider";
 import {
   CrawlSourceUseCase,
   DiscoverFreerollsUseCase,
@@ -59,7 +59,7 @@ async function main(): Promise<void> {
     );
 
     const crawler = new CheerioCrawler();
-    const searchProvider = new BraveSearchProvider();
+    const searchProvider = createSearchProvider();
     const parser = new OpenAIParser();
     const publisher = new HttpPublisher();
 
@@ -147,6 +147,7 @@ async function main(): Promise<void> {
 
     const shutdown = async (signal: string) => {
       mainLogger.info({ signal }, "Shutting down...");
+      await shutdownSearch();
       await crawlWorker.close();
       mainLogger.info("Shutdown complete");
       process.exit(0);

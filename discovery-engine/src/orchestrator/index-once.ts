@@ -5,6 +5,7 @@ import { initializeDiscoveryQueries, runDiscoveryCycle, runSourceExpansion } fro
 import { crawlStaticPage, crawlRSSFeed, getCrawlMetrics, getCrawlAggregates, getCrawlSuccessRate } from "../crawler/index.js";
 import { extractFreerolls } from "../parser/index.js";
 import { publishFreerolls } from "../publisher/index.js";
+import { shutdownSearch } from "../infrastructure/external/free-search-hub.provider.js";
 import { closeQueues } from "../orchestrator/queues.js";
 import {
   getSourcesForMonitoring,
@@ -311,6 +312,7 @@ async function runOnce(): Promise<void> {
     }
 
     mainLogger.info("One-shot execution completed successfully");
+    await shutdownSearch();
     await closeQueues();
     process.exit(0);
   } catch (error) {
@@ -318,6 +320,7 @@ async function runOnce(): Promise<void> {
       { err: error instanceof Error ? { message: error.message, stack: error.stack } : error },
       "One-shot execution failed"
     );
+    try { await shutdownSearch(); } catch {}
     try { await closeQueues(); } catch {}
     process.exit(1);
   }
