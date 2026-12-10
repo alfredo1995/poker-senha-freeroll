@@ -1,5 +1,41 @@
 {
-  "$schema": "https://app.kilo.ai/config.json",
-  "model": "ollama/qwen3.5:9b",
-  "snapshot": false
+    "permission":  {
+                       "external_directory":  "allow",
+                       "read":  "allow",
+                       "bash":  "allow",
+                       "edit":  "allow"
+                   },
+    "snapshot":  false,
+    "model":  "ollama/qwen3.5:9b",
+    "$schema":  "https://app.kilo.ai/config.json",
+    "mcp":  {
+                "filesystem":  {
+                                   "command":  [
+                                                   "npx",
+                                                   "-y",
+                                                   "@modelcontextprotocol/server-filesystem",
+                                                   "C:\\"
+                                               ],
+                                   "type":  "local",
+                                   "enabled":  true
+                               },
+                "puppeteer":  {
+                                  "command":  [
+                                                  "npx",
+                                                  "-y",
+                                                  "@modelcontextprotocol/server-puppeteer"
+                                              ],
+                                  "type":  "local",
+                                  "enabled":  true
+                              },
+                "terminal":  {
+                                 "command":  [
+                                                 "npx",
+                                                 "-y",
+                                                 "mcp-server-terminal"
+                                             ],
+                                 "type":  "local",
+                                 "enabled":  true
+                             }
+            }
 }
