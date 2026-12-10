@@ -30,7 +30,7 @@ jobs:
       LLM_MODEL: ${{ secrets.LLM_MODEL }}
       LLM_TEMPERATURE: ${{ secrets.LLM_TEMPERATURE }}
       LLM_MAX_TOKENS: ${{ secrets.LLM_MAX_TOKENS }}
-      PUBLISHER_API_URL: ${{ secrets.PUBLISHER_API_URL }}
+      PUBLISHER_API_URL: https://www.senhafreeroll.com
       PUBLISHER_API_KEY: ${{ secrets.PUBLISHER_API_KEY }}
       PUBLISHER_BATCH_SIZE: ${{ secrets.PUBLISHER_BATCH_SIZE }}
       SEARCH_PROVIDER: "hub"
@@ -57,13 +57,33 @@ jobs:
           cache: "npm"
           cache-dependency-path: discovery-engine/package-lock.json
 
+      - name: Restore installed dependencies
+        id: dependencies
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            discovery-engine/vendor/free-search-hub
+            discovery-engine/node_modules
+          key: discovery-deps-v1-${{ runner.os }}-${{ runner.arch }}-node22-${{ hashFiles('discovery-engine/package-lock.json', 'discovery-engine/scripts/setup-free-search-hub.mjs', 'discovery-engine/scripts/free-search-hub.tar.gz') }}
+
       - name: Build the pinned Free Search Hub dependency
+        if: steps.dependencies.outputs.cache-hit != 'true'
         run: npm run setup:hub
         working-directory: ./discovery-engine
 
       - name: Install dependencies (with dev for tsc)
+        if: steps.dependencies.outputs.cache-hit != 'true'
         run: npm ci --include=dev
         working-directory: ./discovery-engine
+
+      - name: Save installed dependencies
+        if: steps.dependencies.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            discovery-engine/vendor/free-search-hub
+            discovery-engine/node_modules
+          key: ${{ steps.dependencies.outputs.cache-primary-key }}
 
       - name: Build TypeScript
         run: npm run build

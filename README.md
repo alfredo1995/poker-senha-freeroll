@@ -225,7 +225,6 @@ O Discovery Engine também tem `npm test` (Vitest) e `npm run typecheck` própri
 | Secret | Workflow | Valor |
 |---|---|---|
 | `CRON_SECRET` | `cron-scan.yml`, `cron-vecel.yml` | Secret do ambiente `CRON_SECRET`, correspondente à Vercel |
-| `PUBLISHER_API_URL` | `discovery-engine.yml` | `https://www.senhafreeroll.com` |
 | `PUBLISHER_API_KEY` | `discovery-engine.yml` | Mesma chave da Vercel |
 | `SUPABASE_DATA_API_URL` / `SUPABASE_DATA_API_SERVICE_ROLE_KEY` | `discovery-engine.yml` | Configuração da Data API do projeto. Também aceita `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY`. |
 | `JINA_API_KEY`, `TAVILY_API_KEY`, `EXA_API_KEY` | `discovery-engine.yml` | Credenciais opcionais de busca |
@@ -261,6 +260,8 @@ O Discovery Engine também tem `npm test` (Vitest) e `npm run typecheck` própri
 | `EXA_API_KEY` | — | Exa Search API (gratuito até 1k/mês) | — |
 
 O Hub inclui 21 adaptadores. A busca por texto usa DuckDuckGo e Jina, com Tavily e Exa quando configurados. A coleta usa o crawler para fontes já conhecidas. O workflow limita a quatro consultas por ciclo e desativa o fallback para Brave.
+
+O workflow define `PUBLISHER_API_URL` com o domínio oficial. No desenvolvimento, o endereço vem de `discovery-engine/.env`.
 
 ---
 
