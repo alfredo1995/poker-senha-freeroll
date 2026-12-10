@@ -38,7 +38,7 @@ O sistema monitora **30+ fontes públicas** de freerolls, extrai senhas e horár
 │  cron-scan.yml (*/20 min)          discovery-engine.yml (*/35min)│
 │  Python 3.11 + curl_cffi           Node 22 + TS (one-shot)       │
 └────────────┬────────────────────────────────┬────────────────────┘
-             │ POST /api/cron/scan            │ Brave Search → LLM
+             │ POST /api/cron/scan            │ FREE SEARCH HUB → LLM
              ▼                                ▼
 ┌──────────────────────────────────────────────────────────────────┐
 │                     WEB (Next.js 16 · Vercel)                    │
@@ -51,18 +51,19 @@ O sistema monitora **30+ fontes públicas** de freerolls, extrai senhas e horár
              ▼                                      │ publica
 ┌──────────────────────────┐        ┌──────────────────────────────┐
 │   SUPABASE (PostgreSQL)  │        │      DISCOVERY ENGINE        │
-│  tournaments             │◄───────│  Busca (Brave) → Crawl       │
-│  alert_deliveries        │        │  Cheerio → LLM (Groq/OpenAI) │
-│  sources · documents     │        │  → Score → Publisher         │
-│  RLS + índice start_at   │        │  BullMQ + workers + Redis    │
-└──────────────────────────┘        └──────────────────────────────┘
+│  tournaments             │◄───────│  Busca (FREE SEARCH HUB)     │
+│  alert_deliveries        │        │  Crawl (Cheerio + RSS)       │
+│  sources · documents     │        │  LLM (Groq/OpenAI) → Score   │
+│  RLS + índice start_at   │        │  → Publisher                 │
+└──────────────────────────┘        │  BullMQ + workers + Redis    │
+                                    └──────────────────────────────┘
 ```
 
 ### Fluxo de dados
 
 1. **Coleta (a cada 20 min)** — `cron-scan.yml` roda Python + `curl_cffi` (impersonation Chrome para contornar Cloudflare), coleta agendamentos públicos e envia para `POST /api/cron/scan`.
 2. **Persistência** — a rota faz upsert no Supabase e agenda entregas na tabela `alert_deliveries`.
-3. **Descoberta (a cada 35 min)** — o Discovery Engine busca novas fontes via **Brave Search API**, faz crawl com **Cheerio**, estrutura os dados com **LLM** e publica via `POST /api/tournaments`.
+3. **Descoberta (a cada 35 min)** — o Discovery Engine busca novas fontes via **FREE SEARCH HUB v1.0.1** (8 provedores: DuckDuckGo, RSS, Atom, Sitemap, Jina AI, Tavily, Exa, Brave Search — 4 zero-key), faz crawl com **Cheerio**, estrutura os dados com **LLM** e publica via `POST /api/tournaments`.
 4. **Frontend** — a agenda (Next.js App Router, SSR) consome o Supabase com filtros por sala, buy-in e horário.
 5. **Alertas** — o Telegram dispara avisos ~10 min antes do início (`ALERT_LEAD_MINUTES`), com banner por sala.
 
@@ -97,7 +98,7 @@ O sistema monitora **30+ fontes públicas** de freerolls, extrai senhas e horár
 |---|---|---|
 | **Node.js + TypeScript** | 22 / 5.x | Orquestrador, workers e scheduler |
 | **BullMQ + ioredis** | 5.x | Filas, agendamento e deduplicação |
-| **Brave Search API** | — | Descoberta de novas fontes na web |
+| **FREE SEARCH HUB v1.0.1** | — | Descoberta multi-provedor (8 providers: DuckDuckGo, RSS, Atom, Sitemap, Jina AI, Tavily, Exa, Brave Search — 4 zero-key, zero-cost) |
 | **OpenAI SDK (Groq compatível)** | 4.x | Extração estruturada (JSON) de freerolls e senhas |
 | **Cheerio + rss-parser** | — | Crawl de HTML e feeds RSS |
 | **Fastify + Swagger** | 4.x | API administrativa com documentação |
@@ -239,7 +240,7 @@ Configure no painel da Vercel (Settings → Environment Variables) e no `.env` d
 | `SUPABASE_SERVICE_ROLE_KEY` | ✅ | Chave service_role | — |
 | `REDIS_HOST` / `REDIS_PORT` | ✅ (workers) | Redis para BullMQ | `localhost:6379` |
 | `REDIS_PASSWORD` | — | Senha do Redis | — |
-| `BRAVE_API_KEY` | ✅ | Chave da Brave Search API | — |
+| `BRAVE_API_KEY` | ✅ (fallback) | Chave da Brave Search API (fallback opcional) | — |
 | `BRAVE_BASE_URL` | — | Base URL da Brave | `https://api.search.brave.com` |
 | `LLM_API_KEY` | ✅ | Chave do LLM (OpenAI/Groq) | — |
 | `LLM_BASE_URL` | — | Base URL do LLM | `https://api.openai.com/v1` |
@@ -248,7 +249,19 @@ Configure no painel da Vercel (Settings → Environment Variables) e no `.env` d
 | `PUBLISHER_API_KEY` | ✅ | Chave de autenticação | — |
 | `TIMEZONE` / `LOG_LEVEL` | — | Fuso / log | `America/Sao_Paulo` / `info` |
 
-Lista completa (crawler, monitoring, admin, YouTube) em `discovery-engine/.env.example`.
+### FREE SEARCH HUB (`discovery-engine/`) — variáveis de busca
+
+| Variável | Obrigatória | Descrição | Padrão |
+|---|---|---|---|
+| `SEARCH_PROVIDER` | — | `hub` (padrão) ou `brave` (legado) | `hub` |
+| `SEARCH_FALLBACK_TO_BRAVE` | — | Fallback único para Brave quando hub falha | `true` |
+| `SEARCH_HUB_DATABASE_URL` | — | Override storage (sqlite:./data/hub.db, json:./data/hub.json, ou :memory:) | tmpdir (ephemeral-safe) |
+| `JINA_API_KEY` | — | Jina AI Reader (gratuito, melhora qualidade) | — |
+| `TAVILY_API_KEY` | — | Tavily Search API (gratuito até 1k/mês) | — |
+| `EXA_API_KEY` | — | Exa Search API (gratuito até 1k/mês) | — |
+
+> Providers zero-key (sempre ativos): DuckDuckGo HTML, RSS, Atom, Sitemap. Providers opcionais (requerem chave): Jina, Tavily, Exa, Brave.
+> Lista completa em `discovery-engine/.env.example`.
 
 ---
 
@@ -257,7 +270,7 @@ Lista completa (crawler, monitoring, admin, YouTube) em `discovery-engine/.env.e
 | Workflow | Gatilho | O que faz |
 |---|---|---|
 | `cron-scan.yml` | `*/20 * * * *` | Python + `curl_cffi` coleta páginas e chama `POST /api/cron/scan`; grava no Supabase e dispara Telegram. Aceita `workflow_dispatch` com `diagnose_telegram`. |
-| `discovery-engine.yml` | `*/35 * * * *` + push em `discovery-engine/**` | Build TS → ciclo one-shot: Brave → LLM → publica via `/api/tournaments`. |
+| `discovery-engine.yml` | `*/35 * * * *` + push em `discovery-engine/**` | Setup FREE SEARCH HUB v1.0.1 (idempotent) → Build TS → ciclo one-shot: Hub search → LLM → publica via `/api/tournaments`. Timeout 20 min. |
 | Deploy web | push na `main` | Build automático na Vercel (Root Directory = `web`). |
 
 ```bash

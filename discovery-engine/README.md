@@ -24,7 +24,7 @@ Automated freeroll discovery, extraction, and publication engine. Finds poker fr
 | Component | Technology | Purpose |
 |-----------|------------|---------|
 | Orchestrator | Node.js + TypeScript + BullMQ | Queue management, scheduling, workers |
-| Discovery | Brave Search API | Find new URLs via keyword search |
+| Discovery | FREE SEARCH HUB 1.0.1 (DuckDuckGo + Jina AI, optional Brave/Tavily/Exa) | Find new URLs via multi-provider search with fallback, cache and circuit breaker |
 | Crawler | Node.js (Cheerio) + Python (Playwright) | Fetch HTML/RSS, extract text & links |
 | AI Parser | OpenAI GPT-4o-mini | Extract structured freeroll data |
 | Deterministic Parser | TypeScript | Fallback regex-based extraction |
@@ -51,10 +51,13 @@ cp .env.example .env
 
 Required:
 - `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`
-- `REDIS_HOST`, `REDIS_PORT`
-- `BRAVE_API_KEY` (get from [Brave Search API](https://brave.com/search/api/))
 - `LLM_API_KEY` (OpenAI or compatible)
 - `PUBLISHER_API_URL` and `PUBLISHER_API_KEY` (your main site)
+
+Optional (search works without any of them):
+- `BRAVE_API_KEY` — only needed for `SEARCH_PROVIDER=brave` or as Hub fallback
+- `JINA_API_KEY`, `TAVILY_API_KEY`, `EXA_API_KEY` — raise free-tier limits when set
+- `REDIS_HOST`, `REDIS_PORT` — only for the long-running BullMQ orchestrator
 
 ### 3. Run Database Migrations
 
@@ -82,6 +85,57 @@ npm run admin
 
 - API: http://localhost:3001
 - Swagger UI: http://localhost:3001/docs
+
+## FREE SEARCH HUB integration
+
+Web search for source discovery is delegated to
+[FREE SEARCH HUB](https://github.com/alfredo1995/free-seach-hub) v1.0.1
+(`vendor/free-search-hub`, installed via `file:` dependency — not yet on npm).
+
+**Responsibilities split:**
+
+- **Hub** — provider orchestration, fallback, circuit breaker, cache, quotas,
+  metrics, result normalization (DuckDuckGo, Jina AI, optional Brave/Tavily/Exa).
+- **This engine** — poker-specific query generation, source classification,
+  relevance scoring, crawling, parsing, deduplication, publishing, scheduling.
+
+### Setup
+
+```bash
+npm run setup:hub   # clones github.com/alfredo1995/free-seach-hub @ v1.0.1
+                    # into vendor/, installs and builds it (idempotent)
+npm install
+```
+
+GitHub Actions runs the same script before `npm ci`
+(`.github/workflows/discovery-engine.yml`). Override the ref with
+`FREE_SEARCH_HUB_REPO` / `FREE_SEARCH_HUB_REF` env vars.
+
+### Configuration
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `SEARCH_PROVIDER` | `hub` | `hub` = FREE SEARCH HUB; `brave` = legacy Brave-only |
+| `SEARCH_FALLBACK_TO_BRAVE` | `true` | On Hub failure, retry once via Brave when `BRAVE_API_KEY` is set |
+| `SEARCH_HUB_DATABASE_URL` | tmpdir | Hub storage path (ephemeral-safe for CI) |
+| `JINA_API_KEY` / `TAVILY_API_KEY` / `EXA_API_KEY` | — | Optional free-tier keys registered in the Hub |
+
+### Reverting to the previous mechanism
+
+```env
+SEARCH_PROVIDER=brave
+BRAVE_API_KEY=your-key
+```
+
+The legacy Brave path is fully preserved (`BraveSearchProvider` +
+`SEARCH_FALLBACK_TO_BRAVE` inside the Hub path). No data migration is needed —
+sources, documents and scores live in Supabase regardless of the search backend.
+
+### Smoke test (real network, free providers)
+
+```bash
+npx tsx scripts/smoke-hub-search.ts "freeroll password ggoker today"
+```
 
 ## Configuration
 
