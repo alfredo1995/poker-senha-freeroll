@@ -35,7 +35,7 @@ O sistema monitora **30+ fontes públicas** de freerolls, extrai senhas e horár
 ```text
 ┌──────────────────────────────────────────────────────────────────┐
 │                        GITHUB ACTIONS                            │
-│  cron-scan.yml (*/20 min)          discovery-engine.yml (*/35min)│
+│  cron-scan.yml (coleta)            discovery-engine.yml (busca) │
 │  Python 3.11 + curl_cffi           Node 22 + TS (one-shot)       │
 └────────────┬────────────────────────────────┬────────────────────┘
              │ POST /api/cron/scan            │ FREE SEARCH HUB → LLM
@@ -198,9 +198,9 @@ O Discovery Engine também tem `npm test` (Vitest) e `npm run typecheck` própri
 ## 🔐 Variáveis de ambiente
 
 - Site local em `web/.env.local`, com nomes de referência em `web/.env.local.example`. Discovery local em `discovery-engine/.env`, com nomes em `discovery-engine/.env.example`.
-- Produção em **Vercel → senha-freeroll-poker → Settings → Environment Variables → Production**. O `SUPABASE_URL` aceita `NEXT_PUBLIC_SUPABASE_URL` como alternativa. Mantenha `SUPABASE_SERVICE_ROLE_KEY`, `CRON_SECRET`, `PUBLISHER_API_KEY`, `TELEGRAM_BOT_TOKEN` e `TELEGRAM_CHAT_ID` apenas no servidor.
+- Produção em **Vercel → senha-freeroll-poker → Settings → Environment Variables → Production**. O site também aceita o par `SUPABASE_DATA_API_URL` e `SUPABASE_DATA_API_SERVICE_ROLE_KEY`. A URL pública `NEXT_PUBLIC_SUPABASE_URL` serve como alternativa. Mantenha as credenciais do Supabase, da coleta, da publicação e do Telegram apenas no servidor.
 - Discovery no GitHub em **Settings → Secrets and variables → Actions**. O secret `CRON_SECRET` dos workflows de coleta fica em **Settings → Environments → CRON_SECRET → Environment secrets** e precisa corresponder ao valor usado na Vercel.
-- No Supabase, a URL e a credencial de acesso ao projeto ficam em **Connect** e **Settings → API Keys**. A aplicação usa a Data API. O SQL Editor ou as credenciais de administração do projeto são necessários para aplicar SQL.
+- No Supabase, a URL e a credencial de acesso ao projeto ficam em **Connect** e **Settings → API Keys**. A aplicação usa a Data API. As migrações usam o SQL Editor ou a API de gestão com `SUPABASE_ACCESS_TOKEN`, quando autorizado. A configuração local de gestão fica em `web/.env.local`.
 
 ### Site web (`web/`)
 
