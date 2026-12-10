@@ -8,6 +8,11 @@ export class BraveSearchProvider implements ISearchProvider {
   private lastRequestTime = 0;
 
   async search(query: string, count = 20): Promise<SearchResult[]> {
+    const apiKey = config.brave.apiKey;
+    if (!apiKey) {
+      throw new Error("BRAVE_API_KEY is required when SEARCH_PROVIDER=brave");
+    }
+
     const now = Date.now();
     const minInterval = 1000 / config.brave.rateLimitPerSecond;
     const timeSinceLastRequest = now - this.lastRequestTime;
@@ -33,7 +38,7 @@ export class BraveSearchProvider implements ISearchProvider {
       const response = await fetch(url.toString(), {
         headers: {
           Accept: "application/json",
-          "X-Subscription-Token": config.brave.apiKey,
+          "X-Subscription-Token": apiKey,
         },
         signal: controller.signal,
       });
