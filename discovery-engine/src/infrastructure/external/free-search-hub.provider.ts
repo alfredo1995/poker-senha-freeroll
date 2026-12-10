@@ -94,7 +94,7 @@ function buildHubConfig(available: string[]): Record<string, unknown> {
     // GitHub Actions runners are ephemeral: keep Hub storage in tmpdir.
     databaseUrl:
       config.search.hubDatabaseUrl ??
-      `json:${join(tmpdir(), "free-search-hub", "hub.json")}`,
+      `sqlite:${join(tmpdir(), "free-search-hub", "hub.db")}`,
   };
 }
 

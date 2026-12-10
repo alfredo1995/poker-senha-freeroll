@@ -71,7 +71,7 @@ async function runOnce(): Promise<void> {
 
     // 2. Run keyword discovery and add new sources to Supabase.
     mainLogger.info("Running discovery cycle...");
-    await runDiscoveryCycle();
+    const discovery = await runDiscoveryCycle();
     mainLogger.info("Discovery cycle completed");
 
     // 3. Crawl sources synchronously
@@ -303,6 +303,10 @@ async function runOnce(): Promise<void> {
     mainLogger.info("Publishing freerolls...");
     await publishFreerolls();
     mainLogger.info("Publishing completed");
+
+    if (discovery.searched > 0 && discovery.searched === discovery.failed) {
+      throw new Error("Every discovery search failed during this cycle");
+    }
 
     // 5. Log diagnostic report for observability
     try {

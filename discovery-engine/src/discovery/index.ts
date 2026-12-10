@@ -247,7 +247,7 @@ export async function initializeDiscoveryQueries(): Promise<void> {
 }
 
 // Main discovery worker
-export async function runDiscoveryCycle(): Promise<void> {
+export async function runDiscoveryCycle(): Promise<{ searched: number; failed: number }> {
   discoveryLogger.info("Starting discovery cycle");
 
   const queries = await getActiveDiscoveryQueries(config.discovery.maxQueriesPerRun);
@@ -255,6 +255,7 @@ export async function runDiscoveryCycle(): Promise<void> {
 
   let totalResults = 0;
   let totalNewSources = 0;
+  let failed = 0;
 
   for (const query of queries) {
     try {
@@ -339,18 +340,20 @@ export async function runDiscoveryCycle(): Promise<void> {
       await updateDiscoveryQueryRun(query.id, results.length > 0);
       discoveryLogger.debug({ query: query.query, newSources: newSourcesFromQuery }, "Query processed");
     } catch (error) {
+      failed++;
       discoveryLogger.error({ error, query: query.query }, "Discovery query failed");
       await updateDiscoveryQueryRun(query.id, false);
     }
   }
 
-  discoveryLogger.info({ totalResults, totalNewSources }, "Discovery cycle completed");
+  discoveryLogger.info({ totalResults, totalNewSources, searched: queries.length, failed }, "Discovery cycle completed");
 
   // Trigger source expansion for new sources
   if (config.discovery.sourceExpansionEnabled && totalNewSources > 0) {
     discoveryLogger.info("Triggering source expansion for new sources");
     // This will be handled by the source expansion worker
   }
+  return { searched: queries.length, failed };
 }
 
 // Source expansion - discover new URLs from collected documents
