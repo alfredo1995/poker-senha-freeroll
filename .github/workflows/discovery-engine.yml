@@ -17,7 +17,7 @@ jobs:
   discover:
     name: Run Discovery Cycle
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     env:
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
@@ -33,6 +33,11 @@ jobs:
       PUBLISHER_API_URL: ${{ secrets.PUBLISHER_API_URL }}
       PUBLISHER_API_KEY: ${{ secrets.PUBLISHER_API_KEY }}
       PUBLISHER_BATCH_SIZE: ${{ secrets.PUBLISHER_BATCH_SIZE }}
+      SEARCH_PROVIDER: "hub"
+      SEARCH_FALLBACK_TO_BRAVE: "true"
+      JINA_API_KEY: ${{ secrets.JINA_API_KEY }}
+      TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
+      EXA_API_KEY: ${{ secrets.EXA_API_KEY }}
       TIMEZONE: America/Sao_Paulo
       LOG_LEVEL: info
       REDIS_HOST: ""
@@ -48,6 +53,10 @@ jobs:
           node-version: "22"
           cache: "npm"
           cache-dependency-path: discovery-engine/package-lock.json
+
+      - name: Setup FREE SEARCH HUB (vendored v1.0.1)
+        run: node scripts/setup-free-search-hub.mjs
+        working-directory: ./discovery-engine
 
       - name: Install dependencies (with dev for tsc)
         run: npm ci --include=dev
