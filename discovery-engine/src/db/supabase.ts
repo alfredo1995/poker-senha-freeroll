@@ -506,37 +506,30 @@ export async function upsertFreeroll(freeroll: {
 export async function getFreerollsForPublishing(limit: number = 50): Promise<FreerollRow[]> {
   const client = getSupabase();
   const now = new Date().toISOString();
-
-  const { data, error } = await client
-    .from("freerolls")
-    .select("*")
-    .eq("status", "upcoming")
-    .not("room_id", "is", null)
-    .not("tournament_name", "is", null)
-    .gte("starts_at", now)
-    .order("starts_at", { ascending: true })
-    .limit(limit);
-
-  if (error) {
-    dbLogger.error({ error: error.message }, "Failed to get freerolls for publishing");
-    throw new Error(`Get freerolls failed: ${error.message}`);
+  const pending: FreerollRow[] = [];
+  const pageSize = 50;
+  for (let offset = 0; pending.length < limit; offset += pageSize) {
+    const { data, error } = await client.from("freerolls")
+      .select("*, publication_logs(timestamp)")
+      .eq("status", "upcoming")
+      .not("room_id", "is", null)
+      .not("tournament_name", "is", null)
+      .gte("starts_at", now)
+      .eq("publication_logs.destination", config.publisher.apiUrl)
+      .in("publication_logs.result", ["success", "skipped"])
+      .order("timestamp", { referencedTable: "publication_logs", ascending: false })
+      .limit(1, { referencedTable: "publication_logs" })
+      .order("starts_at", { ascending: true }).order("id")
+      .range(offset, offset + pageSize - 1);
+    if (error) throw error;
+    for (const row of data ?? []) {
+      const lastPublished = row.publication_logs[0]?.timestamp;
+      if (!lastPublished || Date.parse(lastPublished) < Date.parse(row.updated_at)) pending.push(row);
+      if (pending.length === limit) return pending;
+    }
+    if (!data || data.length < pageSize) break;
   }
-
-  return data ?? [];
-}
-
-export async function updateFreerollStatus(freerollId: string, status: string): Promise<void> {
-  const client = getSupabase();
-  const now = new Date().toISOString();
-
-  const { error } = await client
-    .from("freerolls")
-    .update({ status, updated_at: now })
-    .eq("id", freerollId);
-
-  if (error) {
-    dbLogger.error({ error: error.message, freerollId }, "Failed to update freeroll status");
-  }
+  return pending;
 }
 
 export async function getSourceDocumentUrl(documentId: string): Promise<string | null> {
@@ -651,7 +644,7 @@ export async function logPublication(log: {
   });
 
   if (error) {
-    dbLogger.error({ error: error.message }, "Failed to log publication");
+    throw error;
   }
 }
 

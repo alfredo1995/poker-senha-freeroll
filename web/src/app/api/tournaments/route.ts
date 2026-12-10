@@ -95,15 +95,6 @@ async function collectTournamentsFallback() {
 export async function GET(request: Request) {
   try {
     const refresh = new URL(request.url).searchParams.get("refresh") === "1";
-    const hasSupabaseUrl = Boolean(process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL);
-    const hasSupabaseKey = Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY);
-
-    // Sem Supabase configurado: usa apenas fontes públicas.
-    if (!hasSupabaseUrl || !hasSupabaseKey) {
-      const { tournaments, outcomes } = await collectTournamentsFallback();
-      return buildResponse(tournaments, outcomes, false);
-    }
-
     let fallbackResult: Awaited<ReturnType<typeof collectTournamentsFallback>> | null = null;
     const collectFallbackOnce = async () => {
       fallbackResult ??= await collectTournamentsFallback();

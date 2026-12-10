@@ -180,6 +180,8 @@ npm run start:once --prefix discovery-engine
 
 Execute os comandos na raiz do repositório. O site abre em `http://localhost:3000`. O modo `start:once` é o mesmo dos workflows e funciona sem Redis. Use Redis para executar o orquestrador contínuo (`npm run dev --prefix discovery-engine`).
 
+Para publicar no site local, use `PUBLISHER_API_URL=http://localhost:3000` no Discovery e disponibilize a mesma `PUBLISHER_API_KEY` nos dois processos. Essa chave fica somente no ambiente dos servidores locais.
+
 ### Testes e validação
 
 ```bash
@@ -225,7 +227,7 @@ O Discovery Engine também tem `npm test` (Vitest) e `npm run typecheck` própri
 | `CRON_SECRET` | `cron-scan.yml`, `cron-vecel.yml` | Secret do ambiente `CRON_SECRET`, correspondente à Vercel |
 | `PUBLISHER_API_URL` | `discovery-engine.yml` | `https://www.senhafreeroll.com` |
 | `PUBLISHER_API_KEY` | `discovery-engine.yml` | Mesma chave da Vercel |
-| `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` | `discovery-engine.yml` | Credenciais Supabase |
+| `SUPABASE_DATA_API_URL` / `SUPABASE_DATA_API_SERVICE_ROLE_KEY` | `discovery-engine.yml` | Configuração da Data API do projeto. Também aceita `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY`. |
 | `JINA_API_KEY`, `TAVILY_API_KEY`, `EXA_API_KEY` | `discovery-engine.yml` | Credenciais opcionais de busca |
 | `LLM_API_KEY` / `LLM_BASE_URL` / `LLM_MODEL` | `discovery-engine.yml` | Credenciais do LLM |
 | `PROXY_URL` | `cron-scan.yml` | Proxy opcional para o coletor |

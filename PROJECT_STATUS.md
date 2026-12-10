@@ -10,15 +10,17 @@
 
 | Medição | Resultado observado |
 |---|---|
-| Fontes ativas no Supabase | 505 em leitura após os ciclos locais |
+| Fontes ativas no Supabase | 524 após os ciclos locais, 24 acima da leitura inicial |
 | Fontes consultadas pelo fallback público | 91 no ciclo observado |
 | Torneios no Supabase | 347, com 18 futuros e 19 visíveis na agenda local, que inclui eventos recém-iniciados |
 | Senhas com formato válido | 17 na agenda persistida e 44 no fallback observado em produção |
 | Consultas em `discovery_queries` | 6.109 entradas, com 101 identidades distintas antes da migração |
 | Validação de atualização | Três publicações de um torneio real mantiveram o mesmo ID, uma única linha e a senha registrada |
-| Hub | O catálogo fixado tem 21 adaptadores. DuckDuckGo e Jina retornaram resultados em buscas reais sem Brave |
+| Hub | 21 adaptadores no catálogo. DuckDuckGo, Jina, Tavily e Exa retornaram resultados em buscas reais sem Brave |
 
-O Discovery Engine publicou lotes reais por meio do frontend local conectado ao Supabase existente. O workflow do GitHub usa o mesmo modo `start:once`. A geração anterior do workflow falhava ao clonar o repositório privado do Hub. A instalação agora usa o snapshot fixado e verificado por SHA-256, sem precisar de acesso a outro repositório durante o build.
+O Discovery Engine publicou lotes reais por meio do frontend local conectado ao Supabase existente. Um ciclo encontrou 10 fontes pela busca e nove pela expansão de links. O publisher usa o registro de publicações para reenviar somente eventos novos ou atualizados. O teste com dados reais encontrou duas publicações pendentes e as concluiu sem reenviar as já registradas.
+
+O GitHub Actions instalou e compilou o snapshot fixado do Hub. A execução manual encontrou uma credencial inválida na consulta ao Supabase. A configuração do workflow passou a usar os secrets `SUPABASE_DATA_API_URL` e `SUPABASE_DATA_API_SERVICE_ROLE_KEY`, preenchidos com a configuração existente já validada localmente. [Execução manual do Discovery](https://github.com/alfredo1995/poker-senha-freeroll/actions/runs/48630738330)
 
 Os testes unitários, a checagem TypeScript e os builds foram executados no site e no Discovery Engine. As duas novas migrações foram executadas em PostgreSQL local com dados de validação, incluindo consolidação de duplicatas, preservação de senha e reservas de alertas separadas. O Discovery Engine tem um comando ESLint sem arquivo de configuração no repositório.
 

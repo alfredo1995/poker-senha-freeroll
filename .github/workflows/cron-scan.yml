@@ -77,6 +77,9 @@ jobs:
             --fail-with-body \
             --silent \
             --show-error \
-            --max-time 180 \
+            --max-time 90 \
+            --retry 1 \
+            --retry-connrefused \
+            --retry-max-time 120 \
             --header "Authorization: Bearer ${CRON_SECRET}" \
             "https://www.senhafreeroll.com/api/cron/scan"

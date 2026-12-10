@@ -1,7 +1,7 @@
 import axios from "axios";
 import { config } from "../shared/config.js";
 import { logger } from "../shared/logger.js";
-import { getFreerollsForPublishing, getSourceDocumentUrl, updateFreerollStatus, logPublication, getRoomById } from "../db/supabase.js";
+import { getFreerollsForPublishing, getSourceDocumentUrl, logPublication, getRoomById } from "../db/supabase.js";
 import type { EntryType } from "../shared/types.js";
 
 const publisherLogger = logger.child({ component: "publisher" });
@@ -35,10 +35,10 @@ interface PublishedFreeroll {
   updated_at: string;
 }
 
-export async function publishFreerolls(): Promise<void> {
+export async function publishFreerolls(limit = config.publisher.batchSize): Promise<void> {
   publisherLogger.info("Starting publication cycle");
 
-  const freerolls = await getFreerollsForPublishing(config.publisher.batchSize);
+  const freerolls = await getFreerollsForPublishing(limit);
   publisherLogger.info({ count: freerolls.length }, "Freerolls to publish");
 
   if (freerolls.length === 0) {
@@ -106,7 +106,6 @@ async function publishSingleFreeroll(freeroll: PublishedFreeroll): Promise<void>
     const response = await apiClient.post("/api/tournaments", payload);
 
     if (response.status >= 200 && response.status < 300) {
-      await updateFreerollStatus(freeroll.id, "published");
       await logPublication({
         freerollId: freeroll.id,
         destination: config.publisher.apiUrl,
@@ -120,7 +119,6 @@ async function publishSingleFreeroll(freeroll: PublishedFreeroll): Promise<void>
   } catch (error) {
     if (axios.isAxiosError(error) && error.response?.status === 409) {
       // Conflict - already exists, update status
-      await updateFreerollStatus(freeroll.id, "published");
       await logPublication({
         freerollId: freeroll.id,
         destination: config.publisher.apiUrl,
