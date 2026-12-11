@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   getPasswordAvailabilityInfo,
   getTournamentStatus,
+  hasPasswordOrOpenEntry,
   isFreebuy,
   isNoPasswordRequired,
   isRegionRestricted,
@@ -510,9 +511,7 @@ useEffect(() => {
   const upcomingCount = roomTournaments.filter(
     (tournament) => getBrazilDay(tournament.startAt) > today,
   ).length;
-  const withPasswordCount = roomTournaments.filter(
-    (t) => Boolean(t.password?.trim()),
-  ).length;
+  const withPasswordCount = roomTournaments.filter(hasPasswordOrOpenEntry).length;
   const noPasswordCount = roomTournaments.filter(
     (t) => !Boolean(t.password?.trim()) && isNoPasswordRequired(t),
   ).length;
@@ -539,7 +538,7 @@ useEffect(() => {
         }
       }
       if (passwordFilter === "available") {
-        return Boolean(tournament.password?.trim());
+        return hasPasswordOrOpenEntry(tournament);
       }
       if (passwordFilter === "none") {
         return !Boolean(tournament.password?.trim()) && isNoPasswordRequired(tournament);

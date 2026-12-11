@@ -199,7 +199,7 @@ O Discovery Engine também tem `npm test` (Vitest) e `npm run typecheck` própri
 
 - Site local em `web/.env.local`, com nomes de referência em `web/.env.local.example`. Discovery local em `discovery-engine/.env`, com nomes em `discovery-engine/.env.example`.
 - Produção em **Vercel → senha-freeroll-poker → Settings → Environment Variables → Production**. O site também aceita o par `SUPABASE_DATA_API_URL` e `SUPABASE_DATA_API_SERVICE_ROLE_KEY`. A URL pública `NEXT_PUBLIC_SUPABASE_URL` serve como alternativa. Mantenha as credenciais do Supabase, da coleta, da publicação e do Telegram apenas no servidor.
-- Discovery no GitHub em **Settings → Secrets and variables → Actions**. O secret `CRON_SECRET` dos workflows de coleta fica em **Settings → Environments → CRON_SECRET → Environment secrets** e precisa corresponder ao valor usado na Vercel.
+- Discovery no GitHub em **Settings → Secrets and variables → Actions**. A coleta usa o ambiente **Settings → Environments → CRON_SECRET → Environment secrets**. Os secrets `SCAN_AUTH_SECRET` e `TOURNAMENT_PUBLISHER_API_KEY` precisam corresponder às respectivas variáveis da Vercel.
 - No Supabase, a URL e a credencial de acesso ao projeto ficam em **Connect** e **Settings → API Keys**. A aplicação usa a Data API. As migrações usam o SQL Editor ou a API de gestão com `SUPABASE_ACCESS_TOKEN`, quando autorizado. A configuração local de gestão fica em `web/.env.local`.
 
 ### Site web (`web/`)
@@ -224,8 +224,8 @@ O Discovery Engine também tem `npm test` (Vitest) e `npm run typecheck` própri
 
 | Secret | Workflow | Valor |
 |---|---|---|
-| `CRON_SECRET` | `cron-scan.yml`, `cron-vecel.yml` | Secret do ambiente `CRON_SECRET`, correspondente à Vercel |
-| `PUBLISHER_API_KEY` | `discovery-engine.yml` | Mesma chave da Vercel |
+| `SCAN_AUTH_SECRET` | `cron-scan.yml`, `cron-vecel.yml` | Secret do ambiente `CRON_SECRET`, correspondente à Vercel. Também aceita `CRON_SECRET`. |
+| `TOURNAMENT_PUBLISHER_API_KEY` | `discovery-engine.yml` | Mesma chave da Vercel. Também aceita `PUBLISHER_API_KEY`. |
 | `SUPABASE_DATA_API_URL` / `SUPABASE_DATA_API_SERVICE_ROLE_KEY` | `discovery-engine.yml` | Configuração da Data API do projeto. Também aceita `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY`. |
 | `JINA_API_KEY`, `TAVILY_API_KEY`, `EXA_API_KEY` | `discovery-engine.yml` | Credenciais opcionais de busca |
 | `LLM_API_KEY` / `LLM_BASE_URL` / `LLM_MODEL` | `discovery-engine.yml` | Credenciais do LLM |

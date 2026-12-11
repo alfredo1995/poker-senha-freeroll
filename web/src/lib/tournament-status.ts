@@ -47,6 +47,12 @@ export function isNoPasswordRequired(
   return false;
 }
 
+export function hasPasswordOrOpenEntry(
+  tournament: Pick<FreerollTournament, "room" | "name" | "buyInUsd" | "password">,
+): boolean {
+  return Boolean(tournament.password?.trim()) || isNoPasswordRequired(tournament);
+}
+
 /**
  * Region-locked freerolls that are irrelevant for the Brazilian audience
  * (e.g. GGPoker "Japan school" freerolls, Japanese-only). Hidden from the

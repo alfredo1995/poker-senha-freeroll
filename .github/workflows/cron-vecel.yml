@@ -9,7 +9,7 @@ jobs:
     environment: CRON_SECRET
     timeout-minutes: 4
     env:
-      CRON_SECRET: ${{ secrets.CRON_SECRET }}
+      CRON_SECRET: ${{ secrets.SCAN_AUTH_SECRET || secrets.CRON_SECRET }}
     concurrency:
       group: production-scan
       cancel-in-progress: false

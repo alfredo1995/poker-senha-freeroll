@@ -17,7 +17,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 function hasValidSecret(request: Request) {
-  const secret = process.env.CRON_SECRET;
+  const secret = process.env.SCAN_AUTH_SECRET || process.env.CRON_SECRET;
   const provided = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
 
   // Quando CRON_SECRET está configurado, exige Authorization: Bearer <secret>.
@@ -44,7 +44,7 @@ function alertLeadMinutes() {
 }
 
 export async function GET(request: Request) {
-  if (!process.env.CRON_SECRET) {
+  if (!process.env.SCAN_AUTH_SECRET && !process.env.CRON_SECRET) {
     return NextResponse.json(
       { error: "CRON_SECRET não está configurado." },
       { status: 503 },
@@ -330,7 +330,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  if (!process.env.CRON_SECRET || !hasValidSecret(request)) {
+  if (!hasValidSecret(request)) {
     return NextResponse.json({ error: "Não autorizado." }, { status: 401 });
   }
 

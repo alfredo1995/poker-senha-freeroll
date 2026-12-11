@@ -223,7 +223,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const authHeader = request.headers.get("authorization");
-    const expectedKey = process.env.PUBLISHER_API_KEY;
+    const expectedKey = process.env.TOURNAMENT_PUBLISHER_API_KEY || process.env.PUBLISHER_API_KEY;
 
     if (!expectedKey || authHeader !== `Bearer ${expectedKey}`) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

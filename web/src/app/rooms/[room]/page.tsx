@@ -6,6 +6,7 @@ import { notFound } from "next/navigation";
 import {
   getPasswordAvailabilityInfo,
   getTournamentStatus,
+  hasPasswordOrOpenEntry,
   isFreebuy,
   isNoPasswordRequired,
   isRegionRestricted,
@@ -225,16 +226,14 @@ export default async function RoomPage({ params }: Props) {
     [now, tournaments, room],
   );
   const visibleTournaments = roomTournaments.filter((tournament) => {
-    if (passwordFilter === "available") return Boolean(tournament.password?.trim());
+    if (passwordFilter === "available") return hasPasswordOrOpenEntry(tournament);
     if (passwordFilter === "none") return !tournament.password && isNoPasswordRequired(tournament);
     return true;
   });
 
   const today = getBrazilDay(now);
 
-  const withPasswordCount = roomTournaments.filter(
-    (t) => Boolean(t.password?.trim()),
-  ).length;
+  const withPasswordCount = roomTournaments.filter(hasPasswordOrOpenEntry).length;
   const noPasswordCount = roomTournaments.filter(
     (t) => !Boolean(t.password?.trim()) && isNoPasswordRequired(t),
   ).length;

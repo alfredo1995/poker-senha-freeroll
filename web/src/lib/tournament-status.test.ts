@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   getPasswordAvailabilityInfo,
   getTournamentStatus,
+  hasPasswordOrOpenEntry,
   hasPasswordBeforeStart,
   isRegionRestricted,
   isTournamentActiveOrUpcoming,
@@ -112,6 +113,7 @@ describe("tournament-status", () => {
     );
 
     expect(info.primary).toBe("Freeroll aberto");
+    expect(hasPasswordOrOpenEntry({ room: "CoinPoker", name: "Level Up", buyInUsd: 0, password: null })).toBe(true);
     expect(info.detail).toBe("");
     expect(hasPasswordBeforeStart({ startAt, password: null, passwordStatus: "pending", room: "CoinPoker", name: "Level Up" })).toBe(true);
   });
