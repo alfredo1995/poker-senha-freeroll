@@ -27,21 +27,29 @@ export function isFreebuy(tournament: Pick<FreerollTournament, "name">): boolean
 }
 
 export function isNoPasswordRequired(
-  tournament: { room?: string | null; name?: string | null; buyInUsd?: number | null },
+  tournament: {
+    room?: string | null;
+    name?: string | null;
+    buyInUsd?: number | null;
+    password?: string | null;
+    entryType?: EntryType | null;
+    openEntryConfirmed?: boolean | null;
+  },
 ): boolean {
   if (tournament.password || tournament.entryType === "ticket" || tournament.entryType === "invite") return false;
   if (tournament.openEntryConfirmed) return true;
   // partypoker: free and €0.01 buy-in tournaments are open freerolls (no password).
   // Paid PartyPoker tournaments (buy-in above €0.01) still require a password.
-  if (tournament.room === "partypoker") {
+  const room = tournament.room?.toLowerCase();
+  if (room === "partypoker") {
     const buyIn = tournament.buyInUsd ?? null;
     if (buyIn === null || buyIn === 0 || buyIn === 0.01) return true;
     return false;
   }
   // CoinPoker Level Up freerolls are always open — no password is required.
-  if (tournament.room === "coinpoker") return true;
+  if (room === "coinpoker") return /\blevel\s+up\b/i.test(tournament.name ?? "");
   // GGPoker "Super Segundas": freeroll aberto, sem senha.
-  if (tournament.room === "ggpoker" && /super\s*segundas/i.test(tournament.name ?? "")) return true;
+  if (room === "ggpoker" && /super\s*segundas/i.test(tournament.name ?? "")) return true;
   return false;
 }
 
@@ -74,7 +82,7 @@ export function hasPasswordBeforeStart(
   if (isNoPasswordRequired(tournament)) return true;
   if (tournament.passwordStatus === "available") return Boolean(tournament.password?.trim());
   if (tournament.passwordStatus === "none" || tournament.passwordStatus === "unknown") return true;
-  if (tournament.passwordStatus !== "pending" || !tournament.passwordAvailableAt) return false;
+  if (tournament.passwordStatus !== "pending" || !tournament.passwordAvailableAt || !tournament.startAt) return false;
   const availableAt = Date.parse(tournament.passwordAvailableAt);
   const startsAt = Date.parse(tournament.startAt);
   return Number.isFinite(availableAt) && Number.isFinite(startsAt) && availableAt < startsAt;
@@ -108,8 +116,12 @@ function formatBrDate(date: Date): string {
   return brDateFormatter.format(date);
 }
 
+export function brazilDay(date: Date): string {
+  return brDayKeyFormatter.format(date);
+}
+
 function isSameBrazilDay(a: Date, b: Date): boolean {
-  return brDayKeyFormatter.format(a) === brDayKeyFormatter.format(b);
+  return brazilDay(a) === brazilDay(b);
 }
 
 export function isTournamentActiveOrUpcoming(
@@ -122,9 +134,10 @@ export function isTournamentActiveOrUpcoming(
 }
 
 export function getTournamentStatus(
-  startAt: string | Date,
+  startAt: string | Date | null,
   now = new Date(),
 ): TournamentStatusInfo {
+  if (!startAt) return { status: "upcoming", label: "Horário a confirmar" };
   const startMs = startAt instanceof Date ? startAt.getTime() : Date.parse(startAt);
   const nowMs = now.getTime();
   const diffMs = startMs - nowMs;
@@ -165,7 +178,7 @@ export function getPasswordAvailabilityInfo(
   > & { password?: string | null; room?: string | null; name?: string | null },
   now = new Date(),
 ): PasswordAvailabilityInfo {
-  const startMs = Date.parse(tournament.startAt);
+  const startMs = tournament.startAt ? Date.parse(tournament.startAt) : NaN;
   const nowMs = now.getTime();
   const hasPassword = Boolean(tournament.password?.trim());
 

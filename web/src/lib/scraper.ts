@@ -3318,11 +3318,6 @@ function recurringVariant(pattern: RecurringPattern, name: string): string {
   return "";
 }
 
-function brazilWeekdayAndHour(date: Date): { weekday: number; hour: number } {
-  const brt = new Date(date.getTime() - 3 * 60 * 60 * 1000);
-  return { weekday: brt.getUTCDay(), hour: brt.getUTCHours() };
-}
-
 function findRecurringPattern(
   tournament: Pick<ScrapedTournament, "room" | "name">,
   historicalAliases: ReadonlyMap<string, string>,
@@ -3372,6 +3367,8 @@ export function applyRecurringTournamentMatching(
 ): { passwordsMatched: number } {
   const historicalAliases = new Map<string, string>();
   for (const occurrence of historicalOccurrences) {
+    const age = occurrence.start_at ? now.getTime() - Date.parse(occurrence.start_at) : NaN;
+    if (!Number.isFinite(age) || age <= 0 || age > 7 * 24 * 60 * 60_000) continue;
     if (!occurrence.room || !occurrence.name) continue;
     const room = normalizeRoom(occurrence.room, POKER_ROOMS);
     if (!room) continue;
@@ -3401,43 +3398,6 @@ export function applyRecurringTournamentMatching(
     else groups.set(key, [tournament]);
   }
 
-  const historicalPasswords = new Map<string, HistoricalRecurringOccurrence[]>();
-  const maxHistoricalAgeMs = 14 * 24 * 60 * 60_000;
-  for (const occurrence of historicalOccurrences) {
-    if (
-      !occurrence.room ||
-      !occurrence.name ||
-      occurrence.password_status !== "available" ||
-      occurrence.entry_type !== "password" ||
-      !validatePassword(occurrence.password)
-    ) {
-      continue;
-    }
-
-    const room = normalizeRoom(occurrence.room, POKER_ROOMS);
-    const historicalStart = occurrence.start_at
-      ? new Date(occurrence.start_at)
-      : undefined;
-    if (
-      !room ||
-      !historicalStart ||
-      !Number.isFinite(historicalStart.getTime()) ||
-      historicalStart.getTime() >= now.getTime() ||
-      now.getTime() - historicalStart.getTime() > maxHistoricalAgeMs
-    ) {
-      continue;
-    }
-
-    const pattern = findDirectRecurringPattern({ room, name: occurrence.name });
-    if (!pattern) continue;
-
-    const { weekday, hour } = brazilWeekdayAndHour(historicalStart);
-    const key = `${pattern.id}|${recurringVariant(pattern, occurrence.name)}|${room}|${weekday}|${hour}`;
-    const matches = historicalPasswords.get(key);
-    if (matches) matches.push(occurrence);
-    else historicalPasswords.set(key, [occurrence]);
-  }
-
   let passwordsMatched = 0;
   for (const group of groups.values()) {
     const withPassword = group.filter(
@@ -3462,53 +3422,6 @@ export function applyRecurringTournamentMatching(
       target.source_name = best.source_name;
       target.source_url = best.source_url;
       target.updated_at = best.updated_at;
-      passwordsMatched += 1;
-    }
-  }
-
-  for (const group of groups.values()) {
-    const targets = group.filter((tournament) => !tournament.password?.trim());
-    if (targets.length === 0) continue;
-
-    const representative = targets[0];
-    const pattern = findRecurringPattern(representative, historicalAliases);
-    if (!pattern) continue;
-    const startAt = new Date(representative.start_at);
-    if (!Number.isFinite(startAt.getTime())) continue;
-
-    const { weekday, hour } = brazilWeekdayAndHour(startAt);
-    const key = `${pattern.id}|${recurringVariant(pattern, representative.name)}|${representative.room}|${weekday}|${hour}`;
-    const priorPasswords = historicalPasswords.get(key);
-    if (
-      !priorPasswords?.length ||
-      startAt.getTime() < now.getTime() - LATE_REG_WINDOW_MS
-    ) {
-      continue;
-    }
-
-    const compatible = priorPasswords
-      .filter((occurrence) => {
-        const previousStart = new Date(occurrence.start_at!);
-        const daysBetween = Math.round(
-          (startAt.getTime() - previousStart.getTime()) / (24 * 60 * 60_000),
-        );
-        return daysBetween >= 6 && daysBetween <= 14 && daysBetween % 7 === 0;
-      })
-      .sort(
-        (a, b) =>
-          Date.parse(b.start_at!) - Date.parse(a.start_at!),
-      );
-    const previous = compatible[0];
-    const password = validatePassword(previous?.password);
-    if (!previous || !password) continue;
-
-    for (const target of targets) {
-      if (target.password?.trim()) continue;
-      target.password = password;
-      target.password_status = "available";
-      target.entry_type = "password";
-      target.source_name = previous.source_name ?? target.source_name;
-      target.source_url = previous.source_url ?? target.source_url;
       passwordsMatched += 1;
     }
   }

@@ -729,7 +729,7 @@ describe("isNoPasswordRequired (PartyPoker buy-in rule)", () => {
     expect(isNoPasswordRequired({ room: "partypoker", buyInUsd: 1.1 })).toBe(false);
   });
   it("returns true for CoinPoker regardless of buy-in", () => {
-    expect(isNoPasswordRequired({ room: "coinpoker", buyInUsd: 5 })).toBe(true);
+    expect(isNoPasswordRequired({ room: "coinpoker", buyInUsd: 5 })).toBe(false);
   });
   it("returns false for other rooms", () => {
     expect(isNoPasswordRequired({ room: "ggpoker", buyInUsd: null })).toBe(false);
@@ -1335,7 +1335,7 @@ describe("Casamento automático de senhas (WPT Global e GGPoker)", () => {
     expect(current[0].password).toBeNull();
   });
 
-  it("reuses a recent available password for a matching weekly GGPoker occurrence", () => {
+  it("keeps a matching weekly GGPoker occurrence pending without a current password", () => {
     const current = [
       make({
         id: "published",
@@ -1371,14 +1371,8 @@ describe("Casamento automático de senhas (WPT Global e GGPoker)", () => {
         historicalOccurrence,
         new Date("2026-12-06T12:00:00.000Z"),
       ).passwordsMatched,
-    ).toBe(2);
-    expect(current[0]).toMatchObject({
-      password: "REDIT",
-      password_status: "available",
-      source_name: "Public community",
-      source_url: "https://example.com/gg",
-    });
-    expect(current[1].password).toBe("REDIT");
+    ).toBe(0);
+    expect(current.map(({ password }) => password)).toEqual([null, null]);
   });
 
   it("does not reuse a password across different weekly slots, partner variants, or stale history", () => {

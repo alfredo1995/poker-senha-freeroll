@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildResponse } from "./route";
 import { toTournament, type TournamentRow } from "@/lib/types";
 
-const row: TournamentRow = {
+const row = {
   id: "supabase-tournament-1",
   room: "ACR",
   name: "ACR Freeroll",
@@ -16,7 +16,7 @@ const row: TournamentRow = {
   source_name: "Test source",
   source_url: "https://example.com/freerolls",
   updated_at: "2026-12-06T00:00:00.000Z",
-};
+} satisfies TournamentRow;
 
 describe("GET /api/tournaments response mapping", () => {
   it("preserves Supabase rows after converting snake_case fields to camelCase", async () => {

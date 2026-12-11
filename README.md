@@ -193,6 +193,8 @@ npm run build        # build de produção
 
 O Discovery Engine também tem `npm test` (Vitest) e `npm run typecheck` próprios.
 
+Execute `npm test --prefix web` na raiz para rodar os 102 testes do site. Os 76 testes do scraper estão incluídos nesse total. A agenda usa senhas confirmadas por uma fonte para a edição atual do torneio.
+
 ---
 
 ## 🔐 Variáveis de ambiente

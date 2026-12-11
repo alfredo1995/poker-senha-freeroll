@@ -34,3 +34,10 @@ As migrações de produção habilitaram a proteção de senha em escritas conco
 102 testes do site e 40 do Discovery, builds e checagens TypeScript concluídos. As migrações foram exercitadas em PostgreSQL local e verificadas por consulta de catálogo no Supabase após aplicação. O comando ESLint do Discovery existe, com configuração ausente no repositório. A validação em Chromium desktop e mobile confirmou a persistência, o filtro de senha, a ausência do aviso temporário e zero erros de página.
 
 As configurações e os comandos locais estão no [README](./README.md). A associação da CLI da Vercel ao projeto fica no diretório ignorado `.vercel`.
+
+## Verificação de 11 de dezembro de 2026
+
+- O domínio oficial respondeu HTTP 200. A API de status reportou 634 torneios gravados e 584 fontes ativas. A API da agenda confirmou persistência ativa e retornou 274 torneios públicos.
+- Os dois workflows estavam ativos na API autenticada do GitHub. A configuração agenda a coleta a cada hora, com varredura adicional a cada três horas, e o Discovery a cada quatro horas.
+- A execução completa passou em 102 testes web e 40 do Discovery. O registro anterior de 76 aprovados era da suíte do scraper. As cinco suítes restantes somam 26 testes.
+- A correção da agenda restaura a data de Brasília, trata torneios sem horário definido e limita a classificação automática do CoinPoker à série Level Up. O scraper usa o histórico recente para associar nomes e exige uma fonte da edição atual para propagar a senha.
