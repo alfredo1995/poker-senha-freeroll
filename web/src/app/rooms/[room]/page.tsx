@@ -1,16 +1,15 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { isPublicTournament, selectAgenda, type DateFilter, type EntryFilter } from "@/lib/agenda";
+import { ROOM_BANNERS as roomBanners, getStartDisplay } from "@/lib/agenda-display";
+import { AgendaFilters } from "@/app/agenda-filters";
+import { use, useEffect, useMemo, useRef, useState } from "react";
 import { notFound } from "next/navigation";
 import {
   getPasswordAvailabilityInfo,
   getTournamentStatus,
-  hasPasswordOrOpenEntry,
   isFreebuy,
-  isNoPasswordRequired,
-  isRegionRestricted,
-  isTournamentActiveOrUpcoming,
 } from "@/lib/tournament-status";
 import type { FreerollTournament, PokerRoom } from "@/lib/types";
 import { POKER_ROOMS } from "@/lib/types";
@@ -43,59 +42,6 @@ const roomLabels: Record<PokerRoom, string> = {
   JackPoker: "JackPoker",
   PPPoker: "PPPoker",
 };
-
-const roomBanners: Partial<Record<PokerRoom, string>> = {
-  GGPoker: "/rooms/banners/ggpoker.png",
-  ACR: "/rooms/banners/acr.webp",
-  WPT: "/rooms/banners/wpt.webp",
-  PokerStars: "/rooms/banners/pokerstars.webp",
-  "888poker": "/rooms/banners/888poker.webp",
-  PartyPoker: "/rooms/banners/partypoker.webp",
-  CoinPoker: "/rooms/banners/coinpoker.webp",
-  KKPoker: "/rooms/banners/kkpoker.jpg",
-  PokerKing: "/rooms/banners/pokerking.png",
-  BetOnline: "/rooms/banners/betonline.jpg",
-  ChampionPoker: "/rooms/banners/championpoker.png",
-  RedStar: "/rooms/banners/redstar.png",
-  Suprema: "/rooms/banners/suprema.png",
-  YaPoker: "/rooms/banners/yapoker.webp",
-};
-
-const weekdayFormatter = new Intl.DateTimeFormat("pt-BR", {
-  timeZone: "America/Sao_Paulo",
-  weekday: "long",
-});
-const dateFormatter = new Intl.DateTimeFormat("pt-BR", {
-  timeZone: "America/Sao_Paulo",
-  day: "2-digit",
-  month: "short",
-});
-const timeFormatter = new Intl.DateTimeFormat("pt-BR", {
-  timeZone: "America/Sao_Paulo",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-});
-
-function getStartDisplay(value: string) {
-  const start = new Date(value);
-  return {
-    weekday: weekdayFormatter.format(start),
-    date: dateFormatter.format(start),
-    time: timeFormatter.format(start),
-  };
-}
-
-const brazilDayFormatter = new Intl.DateTimeFormat("en-CA", {
-  timeZone: "America/Sao_Paulo",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
-
-function getBrazilDay(value: string | Date) {
-  return brazilDayFormatter.format(value instanceof Date ? value : new Date(value));
-}
 
 function Password({
   tournament,
@@ -141,14 +87,15 @@ type Props = {
   params: Promise<{ room: string }>;
 };
 
-export default async function RoomPage({ params }: Props) {
+export default function RoomPage({ params }: Props) {
   const [tournaments, setTournaments] = useState<FreerollTournament[]>([]);
   const [now, setNow] = useState(() => new Date());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [lang, setLang] = useState<Lang>("pt");
   const [langOpen, setLangOpen] = useState(false);
-  const [passwordFilter, setPasswordFilter] = useState<"all" | "available" | "none">("all");
+  const [statusFilter, setStatusFilter] = useState<DateFilter>("all");
+  const [passwordFilter, setPasswordFilter] = useState<EntryFilter | null>(null);
   const langRef = useRef<HTMLDivElement>(null);
   const t = (key: string) => translate(lang, key);
 
@@ -186,7 +133,7 @@ export default async function RoomPage({ params }: Props) {
     return () => document.removeEventListener("mousedown", onClick);
   }, [langOpen]);
 
-  const { room: roomParam } = await params;
+  const { room: roomParam } = use(params);
   const room = roomParam as PokerRoom;
 
   // POKER_ROOMS doesn't include PPPoker, but PokerRoom type does
@@ -216,37 +163,13 @@ export default async function RoomPage({ params }: Props) {
   }, [room, lang]);
 
   const roomTournaments = useMemo(
-    () =>
-      tournaments.filter((tournament) => {
-        if (tournament.room !== room) return false;
-        if (isRegionRestricted(tournament)) return false;
-        if (!isTournamentActiveOrUpcoming(tournament.startAt, now)) return false;
-        return true;
-      }),
+    () => tournaments.filter((tournament) => tournament.room === room && isPublicTournament(tournament, now)),
     [now, tournaments, room],
   );
-  const visibleTournaments = roomTournaments.filter((tournament) => {
-    if (passwordFilter === "available") return hasPasswordOrOpenEntry(tournament);
-    if (passwordFilter === "none") return !tournament.password && isNoPasswordRequired(tournament);
-    return true;
-  });
-
-  const today = getBrazilDay(now);
-
-  const withPasswordCount = roomTournaments.filter(hasPasswordOrOpenEntry).length;
-  const noPasswordCount = roomTournaments.filter(
-    (t) => !Boolean(t.password?.trim()) && isNoPasswordRequired(t),
-  ).length;
-  const lateRegCount = roomTournaments.filter(
-    (tournament) => getTournamentStatus(tournament.startAt, now).status === "late_registration",
-  ).length;
-  const todayCount = roomTournaments.filter((tournament) => {
-    const status = getTournamentStatus(tournament.startAt, now).status;
-    return status !== "late_registration" && getBrazilDay(tournament.startAt) === today;
-  }).length;
-  const upcomingCount = roomTournaments.filter(
-    (tournament) => getBrazilDay(tournament.startAt) > today,
-  ).length;
+  const { visible: visibleTournaments, counts } = useMemo(
+    () => selectAgenda(roomTournaments, now, statusFilter, passwordFilter),
+    [now, roomTournaments, statusFilter, passwordFilter],
+  );
 
   return (
     <main className="page-shell">
@@ -354,38 +277,14 @@ export default async function RoomPage({ params }: Props) {
               </div>
             </details>
 
-            <div className="status-filters" role="group" aria-label="Filtrar por status">
-              <button
-                className="status-filter"
-                onClick={() => {}}
-                disabled
-              >
-                {t("lateRegistration")} <span>{lateRegCount}</span>
-              </button>
-              <button
-                className="status-filter"
-                onClick={() => {}}
-                disabled
-              >
-                {t("today")} <span>{todayCount}</span>
-              </button>
-              <button
-                className="status-filter"
-                onClick={() => {}}
-                disabled
-              >
-                {t("upcoming")} <span>{upcomingCount}</span>
-              </button>
-            </div>
-
-            <div className="status-filters password-filters" role="group" aria-label="Filtrar por senha">
-              <button
-                className={passwordFilter === "available" ? "status-filter active" : "status-filter"}
-                onClick={() => setPasswordFilter((prev) => (prev === "available" ? "all" : "available"))}
-              >
-                {t("withPassword")} <span>{withPasswordCount}</span>
-              </button>
-            </div>
+            <AgendaFilters
+              date={statusFilter}
+              entry={passwordFilter}
+              counts={counts}
+              onDate={setStatusFilter}
+              onEntry={setPasswordFilter}
+              t={t}
+            />
           </div>
         </div>
 
@@ -408,7 +307,7 @@ export default async function RoomPage({ params }: Props) {
         ) : (
           <div className="tournament-grid">
             {visibleTournaments.map((tournament) => {
-              const start = getStartDisplay(tournament.startAt);
+              const start = getStartDisplay(tournament);
               const roomClass = tournament.room.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
               const statusInfo = getTournamentStatus(tournament.startAt, now);
 
@@ -458,7 +357,7 @@ export default async function RoomPage({ params }: Props) {
 
                     <time
                       className="tournament-time"
-                      dateTime={tournament.startAt}
+                      dateTime={tournament.startAt ?? tournament.scheduleDate ?? undefined}
                       aria-label={`${start.weekday}, ${start.date}, às ${start.time}, horário de Brasília`}
                     >
                       <span className="schedule-icon" aria-hidden="true">◷</span>
@@ -467,8 +366,8 @@ export default async function RoomPage({ params }: Props) {
                         <span className="schedule-date">{start.date.replace(".", "")}</span>
                       </span>
                       <span className="schedule-time-group">
-                        <span className="schedule-time">{start.time}</span>
-                        <span className="timezone">BRT</span>
+                        <span className="schedule-time">{start.time ?? t("unknownTime")}</span>
+                        {start.time && <span className="timezone">BRT</span>}
                       </span>
                     </time>
 

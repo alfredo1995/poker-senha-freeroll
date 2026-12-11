@@ -1,15 +1,14 @@
 "use client";
 
 import Image from "next/image";
+import { isPublicTournament, selectAgenda, type DateFilter, type EntryFilter } from "@/lib/agenda";
+import { ROOM_BANNERS as roomBanners, getStartDisplay } from "@/lib/agenda-display";
+import { AgendaFilters } from "@/app/agenda-filters";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   getPasswordAvailabilityInfo,
   getTournamentStatus,
-  hasPasswordOrOpenEntry,
   isFreebuy,
-  isNoPasswordRequired,
-  isRegionRestricted,
-  isTournamentActiveOrUpcoming,
 } from "@/lib/tournament-status";
 import type { FreerollTournament, PokerRoom } from "@/lib/types";
 import { POKER_ROOMS } from "@/lib/types";
@@ -35,9 +34,6 @@ type ApiResponse = {
   persistenceEnabled?: boolean;
   error?: string;
 };
-
-type StatusFilter = "late_registration" | "today" | "upcoming" | undefined;
-type PasswordFilter = "all" | "available" | "none" | undefined;
 
 // TigerGaming removed from the public grid.
 const GRID_ROOMS = POKER_ROOMS.filter((room) => room !== "TigerGaming");
@@ -84,59 +80,6 @@ const roomLabels: Record<GridPokerRoom, string> = {
   JackPoker: "JackPoker",
 };
 
-const roomBanners: Partial<Record<GridPokerRoom, string>> = {
-  GGPoker: "/rooms/banners/ggpoker.png",
-  ACR: "/rooms/banners/acr.webp",
-  WPT: "/rooms/banners/wpt.webp",
-  PokerStars: "/rooms/banners/pokerstars.webp",
-  "888poker": "/rooms/banners/888poker.webp",
-  PartyPoker: "/rooms/banners/partypoker.webp",
-  CoinPoker: "/rooms/banners/coinpoker.webp",
-  KKPoker: "/rooms/banners/kkpoker.jpg",
-  PokerKing: "/rooms/banners/pokerking.png",
-  BetOnline: "/rooms/banners/betonline.jpg",
-  ChampionPoker: "/rooms/banners/championpoker.png",
-  RedStar: "/rooms/banners/redstar.png",
-  Suprema: "/rooms/banners/suprema.png",
-  YaPoker: "/rooms/banners/yapoker.webp",
-};
-
-const weekdayFormatter = new Intl.DateTimeFormat("pt-BR", {
-  timeZone: "America/Sao_Paulo",
-  weekday: "long",
-});
-const dateFormatter = new Intl.DateTimeFormat("pt-BR", {
-  timeZone: "America/Sao_Paulo",
-  day: "2-digit",
-  month: "short",
-});
-const timeFormatter = new Intl.DateTimeFormat("pt-BR", {
-  timeZone: "America/Sao_Paulo",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-});
-
-function getStartDisplay(value: string) {
-  const start = new Date(value);
-  return {
-    weekday: weekdayFormatter.format(start),
-    date: dateFormatter.format(start),
-    time: timeFormatter.format(start),
-  };
-}
-
-const brazilDayFormatter = new Intl.DateTimeFormat("en-CA", {
-  timeZone: "America/Sao_Paulo",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
-
-function getBrazilDay(value: string | Date) {
-  return brazilDayFormatter.format(value instanceof Date ? value : new Date(value));
-}
-
 function Password({
   tournament,
   now,
@@ -180,8 +123,8 @@ function Password({
 export default function Home() {
   const [tournaments, setTournaments] = useState<FreerollTournament[]>([]);
   const [selectedRooms, setSelectedRooms] = useState<PokerRoom[]>([]);
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("today");
-  const [passwordFilter, setPasswordFilter] = useState<PasswordFilter>("all");
+  const [statusFilter, setStatusFilter] = useState<DateFilter>("all");
+  const [passwordFilter, setPasswordFilter] = useState<EntryFilter | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [favorites, setFavorites] = useState<string[]>([]);
@@ -479,14 +422,13 @@ useEffect(() => {
     () =>
       tournaments.filter((tournament): tournament is GridTournament => {
         if (!GRID_ROOMS.some((room) => room === tournament.room)) return false;
-        if (isRegionRestricted(tournament)) return false;
-        if (!isTournamentActiveOrUpcoming(tournament.startAt, now)) return false;
+        if (!isPublicTournament(tournament, now)) return false;
         return selectedRooms.length === 0 || selectedRooms.includes(tournament.room);
       }),
     [now, selectedRooms, tournaments],
   );
   const roomCounts = useMemo(
-    () => Object.fromEntries(GRID_ROOMS.map((room) => [room, tournaments.filter((tournament) => tournament.room === room && !isRegionRestricted(tournament) && isTournamentActiveOrUpcoming(tournament.startAt, now)).length])) as Record<GridPokerRoom, number>,
+    () => Object.fromEntries(GRID_ROOMS.map((room) => [room, tournaments.filter((tournament) => tournament.room === room && isPublicTournament(tournament, now)).length])) as Record<GridPokerRoom, number>,
     [now, tournaments],
   );
   const sortedRooms = useMemo(
@@ -494,58 +436,13 @@ useEffect(() => {
     [roomCounts],
   );
 
-  const lateRegCount = useMemo(
-    () =>
-      roomTournaments.filter(
-        (tournament) =>
-          getTournamentStatus(tournament.startAt, now).status === "late_registration",
-      ).length,
-    [now, roomTournaments],
-  );
-
-  const today = getBrazilDay(now);
-  const todayCount = roomTournaments.filter((tournament) => {
-    const status = getTournamentStatus(tournament.startAt, now).status;
-    return status !== "late_registration" && getBrazilDay(tournament.startAt) === today;
-  }).length;
-  const upcomingCount = roomTournaments.filter(
-    (tournament) => getBrazilDay(tournament.startAt) > today,
-  ).length;
-  const withPasswordCount = roomTournaments.filter(hasPasswordOrOpenEntry).length;
-  const noPasswordCount = roomTournaments.filter(
-    (t) => !Boolean(t.password?.trim()) && isNoPasswordRequired(t),
-  ).length;
-
-  const visibleTournaments = useMemo(() => {
+  const { visible: visibleTournaments, counts } = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
-    return roomTournaments.filter((tournament) => {
-      if (favoritesOnly && !favorites.includes(tournament.id)) return false;
-      if (query) {
-        const haystack = `${tournament.name} ${tournament.room}`.toLowerCase();
-        if (!haystack.includes(query)) return false;
-      }
-      const { status } = getTournamentStatus(tournament.startAt, now);
-      if (statusFilter === "late_registration" && status !== "late_registration") {
-        return false;
-      }
-      if (statusFilter === "today") {
-        if (status === "late_registration" || getBrazilDay(tournament.startAt) !== today) {
-          return false;
-        }
-      } else if (statusFilter === "upcoming") {
-        if (getBrazilDay(tournament.startAt) <= today) {
-          return false;
-        }
-      }
-      if (passwordFilter === "available") {
-        return hasPasswordOrOpenEntry(tournament);
-      }
-      if (passwordFilter === "none") {
-        return !Boolean(tournament.password?.trim()) && isNoPasswordRequired(tournament);
-      }
-      return true;
-    });
-  }, [now, roomTournaments, statusFilter, passwordFilter, today, searchQuery, favoritesOnly, favorites]);
+    const candidates = roomTournaments.filter((tournament) =>
+      (!favoritesOnly || favorites.includes(tournament.id))
+      && (!query || `${tournament.name} ${tournament.room}`.toLowerCase().includes(query)));
+    return selectAgenda(candidates, now, statusFilter, passwordFilter);
+  }, [now, roomTournaments, statusFilter, passwordFilter, searchQuery, favoritesOnly, favorites]);
 
   return (
 <main className="page-shell">
@@ -555,7 +452,7 @@ useEffect(() => {
           __html: JSON.stringify({
             "@context": "https://schema.org",
             "@type": "ItemList",
-            itemListElement: visibleTournaments.slice(0, 20).map((t, i) => ({
+            itemListElement: visibleTournaments.filter((t) => t.startAt).slice(0, 20).map((t, i) => ({
               "@type": "ListItem",
               position: i + 1,
               item: {
@@ -720,40 +617,14 @@ useEffect(() => {
               </div>
             </details>
 
-<div className="status-filters" role="group" aria-label="Filtrar por status">
-              <button
-                className={statusFilter === "today" ? "status-filter active" : "status-filter"}
-                onClick={() => setStatusFilter((prev) => (prev === "today" ? undefined : "today"))}
-              >
-                {t("today")} <span>{todayCount}</span>
-              </button>
-              <button
-                className={
-                  statusFilter === "late_registration"
-                    ? "status-filter status-filter-late active"
-                    : "status-filter status-filter-late"
-                }
-                onClick={() => setStatusFilter((prev) => (prev === "late_registration" ? undefined : "late_registration"))}
-              >
-                <span className="live-dot" aria-hidden="true" />
-                {t("lateRegistration")} <span>{lateRegCount}</span>
-              </button>
-              <button
-                className={statusFilter === "upcoming" ? "status-filter active" : "status-filter"}
-                onClick={() => setStatusFilter((prev) => (prev === "upcoming" ? undefined : "upcoming"))}
-              >
-                {t("upcoming")} <span>{upcomingCount}</span>
-              </button>
-            </div>
-
-            <div className="status-filters password-filters" role="group" aria-label="Filtrar por senha">
-              <button
-                className={passwordFilter === "available" ? "status-filter active" : "status-filter"}
-                onClick={() => setPasswordFilter((prev) => (prev === "available" ? "all" : "available"))}
-              >
-                {t("withPassword")} <span>{withPasswordCount}</span>
-              </button>
-            </div>
+<AgendaFilters
+              date={statusFilter}
+              entry={passwordFilter}
+              counts={counts}
+              onDate={setStatusFilter}
+              onEntry={setPasswordFilter}
+              t={t}
+            />
           </div>
         </div>
 
@@ -799,7 +670,7 @@ useEffect(() => {
         ) : (
           <div className="tournament-grid">
             {visibleTournaments.map((tournament) => {
-              const start = getStartDisplay(tournament.startAt);
+              const start = getStartDisplay(tournament);
               const roomClass = tournament.room.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
               const statusInfo = getTournamentStatus(tournament.startAt, now);
 
@@ -859,8 +730,10 @@ useEffect(() => {
 
                     <time
                       className="tournament-time"
-                      dateTime={tournament.startAt}
-                      aria-label={`${start.weekday}, ${start.date}, às ${start.time}, horário de Brasília`}
+                      dateTime={tournament.startAt ?? tournament.scheduleDate ?? undefined}
+                      aria-label={start.time
+                        ? `${start.weekday}, ${start.date}, às ${start.time}, horário de Brasília`
+                        : `${start.weekday}, ${start.date}, horário não divulgado`}
                     >
                       <span className="schedule-icon" aria-hidden="true">◷</span>
                       <span className="schedule-date-group">
@@ -868,8 +741,8 @@ useEffect(() => {
                         <span className="schedule-date">{start.date.replace(".", "")}</span>
                       </span>
                       <span className="schedule-time-group">
-                        <span className="schedule-time">{start.time}</span>
-                        <span className="timezone">BRT</span>
+                        <span className="schedule-time">{start.time ?? t("unknownTime")}</span>
+                        {start.time && <span className="timezone">BRT</span>}
                       </span>
                     </time>
 

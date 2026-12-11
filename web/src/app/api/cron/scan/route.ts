@@ -98,7 +98,7 @@ export async function GET(request: Request) {
     const { data: todayRows, error: todayError } = alertsOnly ? { data: [], error: null } : await supabase
       .from("tournaments")
       .select(
-        "id, room, name, start_at, guaranteed_usd, buy_in_usd, password, password_status, password_available_at, entry_type, source_name, source_url, updated_at",
+        "id, room, name, start_at, open_entry_confirmed, guaranteed_usd, buy_in_usd, password, password_status, password_available_at, entry_type, source_name, source_url, updated_at",
       )
       .gt("start_at", until)
       .gte("start_at", dayStart)
@@ -157,7 +157,7 @@ export async function GET(request: Request) {
     const { data: passwordReleaseRows, error: passwordReleaseError } = await supabase
       .from("tournaments")
       .select(
-        "id, room, name, start_at, guaranteed_usd, buy_in_usd, password, password_status, password_available_at, entry_type, source_name, source_url, updated_at",
+        "id, room, name, start_at, open_entry_confirmed, guaranteed_usd, buy_in_usd, password, password_status, password_available_at, entry_type, source_name, source_url, updated_at",
       )
       .gte("start_at", new Date(now).toISOString())
       .lte("start_at", new Date(now + 24 * 60 * 60_000).toISOString())
@@ -186,7 +186,7 @@ export async function GET(request: Request) {
       const tournament = toTournament(row);
       if (!tournament.password || !shouldNotifyTournament(tournament) || !missingPassword.has(row.id) || sentWithPassword.has(row.id)) continue;
       // A reminder that is due will include the newly available password.
-      if (Date.parse(row.start_at) <= Date.parse(until) && !sentReminder.has(row.id)) continue;
+      if (Date.parse(row.start_at ?? "") <= Date.parse(until) && !sentReminder.has(row.id)) continue;
       
       const { data: claim, error: claimError } = await supabase
         .from("alert_deliveries")
@@ -239,7 +239,7 @@ export async function GET(request: Request) {
     const { data, error } = await supabase
       .from("tournaments")
       .select(
-        "id, room, name, start_at, guaranteed_usd, buy_in_usd, password, password_status, password_available_at, entry_type, source_name, source_url, updated_at",
+        "id, room, name, start_at, open_entry_confirmed, guaranteed_usd, buy_in_usd, password, password_status, password_available_at, entry_type, source_name, source_url, updated_at",
       )
       .gte("start_at", from)
       .lte("start_at", until)

@@ -30,7 +30,9 @@ export type FreerollTournament = {
   id: string;
   room: PokerRoom;
   name: string;
-  startAt: string;
+  startAt: string | null;
+  scheduleDate?: string | null;
+  openEntryConfirmed?: boolean | null;
   guaranteedUsd: number | null;
   buyInUsd: number | null;
   password: string | null;
@@ -46,7 +48,9 @@ export type TournamentRow = {
   id: string;
   room: PokerRoom;
   name: string;
-  start_at: string;
+  start_at: string | null;
+  schedule_date?: string | null;
+  open_entry_confirmed?: boolean | null;
   guaranteed_usd: number | null;
   buy_in_usd: number | null;
   password: string | null;
@@ -76,6 +80,12 @@ export function validateTournamentPassword(
   return trimmed;
 }
 
+export function isScheduleDate(value: unknown): value is string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(value + "T00:00:00Z");
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
 export function toTournament(row: TournamentRow): FreerollTournament {
   const password = validateTournamentPassword(row.password);
   return {
@@ -83,6 +93,8 @@ export function toTournament(row: TournamentRow): FreerollTournament {
     room: row.room,
     name: row.name,
     startAt: row.start_at,
+    scheduleDate: row.schedule_date ?? null,
+    openEntryConfirmed: row.open_entry_confirmed ?? null,
     guaranteedUsd: row.guaranteed_usd,
     buyInUsd: row.buy_in_usd ?? null,
     password,

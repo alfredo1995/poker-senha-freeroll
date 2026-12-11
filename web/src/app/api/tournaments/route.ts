@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { getSupabase, upsertTournamentsResilient } from "@/lib/supabase";
-import { isRegionRestricted, isTournamentActiveOrUpcoming, LATE_REG_WINDOW_MS } from "@/lib/tournament-status";
+import { brazilDay, LATE_REG_WINDOW_MS } from "@/lib/tournament-status";
+import { isPublicTournament, sortAgenda, tournamentDay } from "@/lib/agenda";
 import {
+  isScheduleDate,
   toTournament,
   POKER_ROOMS,
   validateTournamentPassword,
@@ -35,39 +37,27 @@ export function buildResponse(
   persistenceEnabled: boolean,
   warning?: string,
 ) {
-  // PartyPoker: nunca exibir torneios com entrada via bilhete/ticket.
   const unique = new Map<string, FreerollTournament>();
   const now = new Date();
-  for (const tournament of tournaments) {
-    if (!POKER_ROOMS.some((room) => room === tournament.room) || isRegionRestricted(tournament) ||
-        !isTournamentActiveOrUpcoming(tournament.startAt, now) ||
-        (tournament.room === "PartyPoker" && tournament.entryType === "ticket")) continue;
-    const key = JSON.stringify([tournament.room, tournament.name.trim().toLowerCase(), Date.parse(tournament.startAt)]);
+  const eligible = tournaments.filter((tournament) => isPublicTournament(tournament, now));
+  const dayIdentity = (tournament: FreerollTournament) =>
+    JSON.stringify([tournament.room, tournament.name.trim().toLowerCase(), tournamentDay(tournament)]);
+  const confirmedDays = new Set(eligible.filter((tournament) => tournament.startAt).map(dayIdentity));
+
+  for (const tournament of eligible) {
+    if (!tournament.startAt && confirmedDays.has(dayIdentity(tournament))) continue;
+    const key = JSON.stringify([dayIdentity(tournament), tournament.startAt && Date.parse(tournament.startAt)]);
     const existing = unique.get(key);
     if (!existing || (tournament.password && !existing.password) ||
         (Boolean(tournament.password) === Boolean(existing.password) && Date.parse(tournament.updatedAt) > Date.parse(existing.updatedAt))) {
       unique.set(key, tournament);
     }
   }
-  const filteredTournaments = [...unique.values()];
+  const filteredTournaments = sortAgenda([...unique.values()]);
 
   return NextResponse.json(
     {
-      tournaments: filteredTournaments.map((tournament) => ({
-        id: tournament.id,
-        room: tournament.room,
-        name: tournament.name,
-        startAt: tournament.startAt,
-        guaranteedUsd: tournament.guaranteedUsd,
-        buyInUsd: tournament.buyInUsd,
-        password: tournament.password,
-        passwordStatus: tournament.passwordStatus,
-        passwordAvailableAt: tournament.passwordAvailableAt,
-        entryType: tournament.entryType,
-        sourceName: tournament.sourceName,
-        sourceUrl: tournament.sourceUrl,
-        updatedAt: tournament.updatedAt,
-      })),
+      tournaments: filteredTournaments,
       sourceOutcomes: outcomes,
       persistenceEnabled,
       queriedCount: tournaments.length,
@@ -94,10 +84,15 @@ async function collectTournamentsFallback() {
 
 export async function GET(request: Request) {
   try {
-    const refresh = new URL(request.url).searchParams.get("refresh") === "1";
+    const params = new URL(request.url).searchParams;
+    const refresh = params.get("refresh") === "1";
+    const room = params.get("room");
     let fallbackResult: Awaited<ReturnType<typeof collectTournamentsFallback>> | null = null;
     const collectFallbackOnce = async () => {
-      fallbackResult ??= await collectTournamentsFallback();
+      if (!fallbackResult) {
+        const collected = await collectTournamentsFallback();
+        fallbackResult = { ...collected, tournaments: collected.tournaments.filter((row) => !room || row.room === room) };
+      }
       return fallbackResult;
     };
 
@@ -130,15 +125,26 @@ export async function GET(request: Request) {
     }
 
     const now = new Date();
-    const loadSavedTournaments = () =>
-      supabase
-        .from("tournaments")
-        .select(
-          "id, room, name, start_at, guaranteed_usd, buy_in_usd, password, password_status, password_available_at, entry_type, source_name, source_url, updated_at",
-        )
-        .gte("start_at", new Date(now.getTime() - LATE_REG_WINDOW_MS).toISOString())
-        .lte("start_at", new Date(now.getTime() + 30 * 86_400_000).toISOString())
-        .order("start_at", { ascending: true });
+    const horizon = new Date(now.getTime() + 30 * 86_400_000);
+    const earliest = new Date(now.getTime() - LATE_REG_WINDOW_MS).toISOString();
+    async function loadSavedTournaments() {
+      const data: TournamentRow[] = [];
+      const batchSize = 500;
+      for (let offset = 0; ; offset += batchSize) {
+        let query = supabase.from("tournaments")
+          .select("id, room, name, start_at, schedule_date, open_entry_confirmed, guaranteed_usd, buy_in_usd, password, password_status, password_available_at, entry_type, source_name, source_url, updated_at")
+          .or(`and(start_at.gte.${earliest},start_at.lte.${horizon.toISOString()}),and(start_at.is.null,schedule_date.gte.${brazilDay(now)},schedule_date.lte.${brazilDay(horizon)})`)
+          .order("start_at", { ascending: true, nullsFirst: false })
+          .order("id")
+          .range(offset, offset + batchSize - 1);
+        if (room) query = query.eq("room", room);
+        const result = await query;
+        if (result.error) return { data: null, error: result.error };
+        const rows = result.data as TournamentRow[];
+        data.push(...rows);
+        if (rows.length < batchSize) return { data, error: null };
+      }
+    }
 
     let { data, error } = await loadSavedTournaments();
     if (error) {
@@ -242,6 +248,7 @@ export async function POST(request: Request) {
       room,
       name,
       start_at,
+      schedule_date,
       guaranteed_usd,
       buy_in_usd,
       password,
@@ -255,9 +262,19 @@ export async function POST(request: Request) {
     if (!POKER_ROOMS.some((supported) => supported === room) || typeof name !== "string" || !name.trim()) {
       return NextResponse.json({ error: "Sala ou nome do torneio inválido." }, { status: 400 });
     }
-    if (typeof start_at !== "string" || !/(Z|[+-]\d{2}:\d{2})$/i.test(start_at) || !Number.isFinite(Date.parse(start_at))) {
-      return NextResponse.json({ error: "Informe o início com fuso horário em start_at." }, { status: 400 });
+    const hasTimestamp = typeof start_at === "string"
+      && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?(?:Z|[+-]\d{2}:\d{2})$/i.test(start_at)
+      && isScheduleDate(start_at.slice(0, 10)) && Number.isFinite(Date.parse(start_at));
+    if (!hasTimestamp && !(start_at == null && isScheduleDate(schedule_date))) {
+      return NextResponse.json({ error: "Informe start_at com fuso ou schedule_date com o dia anunciado." }, { status: 400 });
     }
+
+    for (const amount of [buy_in_usd, guaranteed_usd]) {
+      if (amount != null && (typeof amount !== "number" || !Number.isFinite(amount) || amount < 0)) {
+        return NextResponse.json({ error: "Valor monetário inválido." }, { status: 400 });
+      }
+    }
+    if (buy_in_usd > 0) return NextResponse.json({ error: "Entrada paga." }, { status: 422 });
 
     if (password !== undefined && password !== null && typeof password !== "string") {
       return NextResponse.json({ error: "Senha inválida." }, { status: 400 });
@@ -268,7 +285,7 @@ export async function POST(request: Request) {
     }
 
     const entryTypes: EntryType[] = ["password", "none", "ticket", "invite"];
-    const resolvedEntryType = entry_type ?? (validPassword ? "password" : "none");
+    const resolvedEntryType = entry_type ?? "password";
     if (!entryTypes.includes(resolvedEntryType)) {
       return NextResponse.json({ error: "Tipo de entrada inválido." }, { status: 400 });
     }
@@ -292,7 +309,9 @@ export async function POST(request: Request) {
       id: randomUUID(),
       room,
       name: name.trim(),
-      start_at: new Date(start_at).toISOString(),
+      start_at: hasTimestamp ? new Date(start_at).toISOString() : null,
+      schedule_date: hasTimestamp ? null : schedule_date,
+      open_entry_confirmed: resolvedEntryType === "none" && resolvedPasswordStatus === "none" && !validPassword,
       guaranteed_usd: guaranteed_usd ?? null,
       buy_in_usd: buy_in_usd ?? null,
       password: validPassword,

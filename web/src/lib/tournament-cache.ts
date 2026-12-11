@@ -1,5 +1,6 @@
 import {
   POKER_ROOMS,
+  isScheduleDate,
   type EntryType,
   type FreerollTournament,
   type PasswordStatus,
@@ -46,13 +47,15 @@ function normalizeTournament(value: unknown, fallbackUpdatedAt: string): Freerol
   const guaranteedUsd = value.guaranteedUsd;
   const buyInUsd = value.buyInUsd;
 
+  const startAt = value.startAt;
+  const scheduleDate = isScheduleDate(value.scheduleDate) ? value.scheduleDate : null;
   if (
     typeof value.id !== "string" ||
     !value.id ||
     !room ||
     typeof value.name !== "string" ||
     !value.name ||
-    !validTimestamp(value.startAt) ||
+    (!validTimestamp(startAt) && !(startAt === null && scheduleDate)) ||
     !isPasswordStatus(passwordStatus) ||
     (password !== null && typeof password !== "string") ||
     (passwordAvailableAt != null && !validTimestamp(passwordAvailableAt)) ||
@@ -66,7 +69,9 @@ function normalizeTournament(value: unknown, fallbackUpdatedAt: string): Freerol
     id: value.id,
     room,
     name: value.name,
-    startAt: value.startAt,
+    startAt: validTimestamp(startAt) ? startAt : null,
+    scheduleDate,
+    openEntryConfirmed: typeof value.openEntryConfirmed === "boolean" ? value.openEntryConfirmed : null,
     guaranteedUsd: guaranteedUsd ?? null,
     buyInUsd: buyInUsd ?? null,
     password: password ?? null,

@@ -29,21 +29,19 @@ export function isFreebuy(tournament: Pick<FreerollTournament, "name">): boolean
 export function isNoPasswordRequired(
   tournament: { room?: string | null; name?: string | null; buyInUsd?: number | null },
 ): boolean {
-  const room = (tournament.room ?? "").toLowerCase();
-  // CoinPoker freerolls (incl. "Level Up") are open — no password is required.
-  if (room === "coinpoker") return true;
-  // JackPoker freerolls are open (no password).
-  if (room === "jackpoker") return true;
+  if (tournament.password || tournament.entryType === "ticket" || tournament.entryType === "invite") return false;
+  if (tournament.openEntryConfirmed) return true;
   // partypoker: free and €0.01 buy-in tournaments are open freerolls (no password).
   // Paid PartyPoker tournaments (buy-in above €0.01) still require a password.
-  if (room === "partypoker") {
+  if (tournament.room === "partypoker") {
     const buyIn = tournament.buyInUsd ?? null;
     if (buyIn === null || buyIn === 0 || buyIn === 0.01) return true;
     return false;
   }
-  // GGPoker "Super Segundas": freeroll com recompra/add-on, marcado como
-  // "Freeroll aberto" (sem senha) mesmo tendo buy-in de recompra.
-  if (room === "ggpoker" && /super\s*segundas/i.test(tournament.name ?? "")) return true;
+  // CoinPoker Level Up freerolls are always open — no password is required.
+  if (tournament.room === "coinpoker") return true;
+  // GGPoker "Super Segundas": freeroll aberto, sem senha.
+  if (tournament.room === "ggpoker" && /super\s*segundas/i.test(tournament.name ?? "")) return true;
   return false;
 }
 

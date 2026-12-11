@@ -75,16 +75,16 @@ export async function upsertTournamentsResilient(
 
   // PartyPoker: torneios com entrada via bilhete/ticket nunca são salvos.
   const rowsToSave = rows.filter(
-    (row) => !(row.room === "PartyPoker" && row.entry_type === "ticket"),
+    (row) => !(row.room === "PartyPoker" && row.entry_type === "ticket") && !(Number(row.buy_in_usd) > 0),
   );
-  const skippedTickets = rows.length - rowsToSave.length;
+  const skippedEntries = rows.length - rowsToSave.length;
   if (rowsToSave.length === 0) {
-    return { saved: 0, skipped: skippedTickets, ids: [] };
+    return { saved: 0, skipped: skippedEntries, ids: [] };
   }
 
-  const columns = "id, room, name, start_at, guaranteed_usd, buy_in_usd, password, password_status, password_available_at, entry_type, source_name, source_url";
+  const columns = "id, room, name, start_at, schedule_date, open_entry_confirmed, guaranteed_usd, buy_in_usd, password, password_status, password_available_at, entry_type, source_name, source_url";
   const identity = (row: Record<string, unknown>) =>
-    JSON.stringify([row.room, String(row.name).trim().toLowerCase(), new Date(String(row.start_at)).toISOString()]);
+    JSON.stringify([row.room, String(row.name).trim().toLowerCase(), row.start_at ? new Date(String(row.start_at)).toISOString() : row.schedule_date]);
   const mergedByIdentity = new Map<string, Record<string, unknown>>();
   const merge = (row: Record<string, unknown>, existing?: Record<string, unknown>): Record<string, unknown> => {
     const incomingPassword = validateTournamentPassword(row.password as string | null);
@@ -97,6 +97,8 @@ export async function upsertTournamentsResilient(
       name: existing?.name ?? row.name,
       guaranteed_usd: row.guaranteed_usd ?? existing?.guaranteed_usd ?? null,
       buy_in_usd: row.buy_in_usd ?? existing?.buy_in_usd ?? null,
+      schedule_date: row.schedule_date ?? null,
+      open_entry_confirmed: password ? false : row.open_entry_confirmed ?? existing?.open_entry_confirmed ?? null,
       password,
       password_status: password ? "available" : row.password_status === "available" ? "unknown" : row.password_status,
       password_available_at: row.password_available_at ?? existing?.password_available_at ?? null,
@@ -110,21 +112,26 @@ export async function upsertTournamentsResilient(
     mergedByIdentity.set(key, merge(row, mergedByIdentity.get(key)));
   }
 
-  const startTimes = [...new Set(rowsToSave.map((row) => new Date(String(row.start_at)).toISOString()))];
   const existingByIdentity = new Map<string, Record<string, unknown>>();
-  for (let offset = 0; offset < startTimes.length; offset += 40) {
-    const { data, error } = await supabase.from("tournaments").select(columns)
-      .in("start_at", startTimes.slice(offset, offset + 40));
-    if (error) throw error;
-    for (const row of data ?? []) {
-      const key = identity(row);
-      if (!existingByIdentity.has(key) || validateTournamentPassword(row.password)) existingByIdentity.set(key, row);
+  for (const column of ["start_at", "schedule_date"] as const) {
+    const values = [...new Set(rowsToSave.flatMap((row) => column === "start_at"
+      ? row.start_at ? [new Date(String(row.start_at)).toISOString()] : []
+      : row.start_at ? [] : [row.schedule_date]))];
+    for (let offset = 0; offset < values.length; offset += 40) {
+      let query = supabase.from("tournaments").select(columns).in(column, values.slice(offset, offset + 40));
+      if (column === "schedule_date") query = query.is("start_at", null);
+      const { data, error } = await query;
+      if (error) throw error;
+      for (const row of data ?? []) {
+        const key = identity(row);
+        if (!existingByIdentity.has(key) || validateTournamentPassword(row.password)) existingByIdentity.set(key, row);
+      }
     }
   }
 
   const normalizedRows = [...mergedByIdentity].map(([key, row]) => merge(row, existingByIdentity.get(key)));
   const ids: string[] = [];
-  let skipped = skippedTickets;
+  let skipped = skippedEntries;
   for (let offset = 0; offset < normalizedRows.length; offset += 100) {
     const batch = normalizedRows.slice(offset, offset + 100);
     const { error } = await supabase.from("tournaments").upsert(batch, { onConflict: "id" });
@@ -137,8 +144,10 @@ export async function upsertTournamentsResilient(
       let storedId = String(row.id);
       let { error: rowError } = await supabase.from("tournaments").upsert(row, { onConflict: "id" });
       if (rowError?.code === "23505") {
-        const { data: existing, error: lookupError } = await supabase.from("tournaments").select(columns)
-          .eq("room", row.room).eq("name", row.name).eq("start_at", row.start_at).maybeSingle();
+        const lookup = supabase.from("tournaments").select(columns).eq("room", row.room).eq("name", row.name);
+        const { data: existing, error: lookupError } = await (row.start_at
+          ? lookup.eq("start_at", row.start_at)
+          : lookup.is("start_at", null).eq("schedule_date", row.schedule_date)).maybeSingle();
         if (lookupError) throw lookupError;
         if (existing) {
           storedId = existing.id;
