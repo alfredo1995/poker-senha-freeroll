@@ -10,11 +10,11 @@ export const ROOM_BANNERS: Partial<Record<PokerRoom, string>> = {
   CoinPoker: "/rooms/banners/coinpoker.webp",
   KKPoker: "/rooms/banners/kkpoker.jpg",
   PokerKing: "/rooms/banners/pokerking.png",
-  BetOnline: "/rooms/banners/betonline.jpg",
+  BetOnline: "/rooms/banners/betonline.png",
   ChampionPoker: "/rooms/banners/championpoker.png",
   RedStar: "/rooms/banners/redstar.png",
   Suprema: "/rooms/banners/suprema.png",
-  JackPoker: "/rooms/banners/jackpoker.webp",
+  JackPoker: "/rooms/banners/jackpoker.jpg",
   Ignition: "/rooms/banners/ignition.webp",
   YaPoker: "/rooms/banners/yapoker.webp",
 };
