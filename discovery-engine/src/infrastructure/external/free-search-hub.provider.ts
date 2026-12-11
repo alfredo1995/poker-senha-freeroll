@@ -21,6 +21,7 @@ type HubEngine = {
     provider: string;
     fromCache: boolean;
     tookMs: number;
+    execution?: { id: string };
   }>;
   shutdown(): Promise<void>;
 };
@@ -223,6 +224,7 @@ export async function searchWeb(query: string, count = 20): Promise<SearchResult
         url,
         title: typeof r.title === "string" ? r.title : "",
         description: typeof r.snippet === "string" ? r.snippet : "",
+        ...(response.execution?.id ? { hubResult: { searchId: response.execution.id, url: r.url } } : {}),
       });
     }
 
@@ -249,6 +251,43 @@ export async function searchWeb(query: string, count = 20): Promise<SearchResult
 
     throw error;
   }
+}
+
+export async function reportHubSources(items: Array<{ searchId: string; url: string; status: "converted" | "irrelevant" }>) {
+  const base = process.env.SEARCH_HUB_URL;
+  const key = process.env.SEARCH_HUB_API_KEY;
+  if (!base || !key || !items.length) return;
+  const endpoint = new URL("/api/feedback", base);
+  if (endpoint.protocol !== "https:" && !["127.0.0.1", "localhost"].includes(endpoint.hostname)) return;
+  try {
+    const response = await fetch(endpoint, {
+      method: "POST", redirect: "error",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+      body: JSON.stringify({ items: items.slice(0, 50) }), signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) hubLogger.warn({ status: response.status }, "Hub feedback unavailable");
+    await response.body?.cancel();
+  } catch { hubLogger.warn("Hub feedback unavailable"); }
+}
+
+export async function loadHubDiscoveredSources(): Promise<SearchResult[]> {
+  const base = process.env.SEARCH_HUB_URL;
+  const key = process.env.SEARCH_HUB_API_KEY;
+  if (!base || !key || config.search.provider !== "hub") return [];
+  const endpoint = new URL("/api/sources?status=available&minScore=70&limit=12", base);
+  if (endpoint.protocol !== "https:" && !["127.0.0.1", "localhost"].includes(endpoint.hostname)) return [];
+  try {
+    const response = await fetch(endpoint, {
+      redirect: "error", headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(4000),
+    });
+    if (!response.ok) { await response.body?.cancel(); return []; }
+    const { items } = await response.json() as {
+      items: Array<{ url: string; title: string; feedbackRef?: SearchResult["hubResult"] }>;
+    };
+    return items
+      .filter(item => typeof item.url === "string" && typeof item.title === "string")
+      .map(item => ({ url: item.url, title: item.title, description: "", hubResult: item.feedbackRef }));
+  } catch { return []; }
 }
 
 /** ISearchProvider implementation backed by the Hub (clean-arch path). */

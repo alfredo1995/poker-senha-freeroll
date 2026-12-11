@@ -13,7 +13,7 @@ import {
 } from "../db/supabase.js";
 import { SourceType, DiscoveryQueryCategory } from "../shared/types.js";
 import { scoreDiscoveredSourceLink } from "../scoring.js";
-import { searchWeb } from "../infrastructure/external/free-search-hub.provider.js";
+import { loadHubDiscoveredSources, reportHubSources, searchWeb } from "../infrastructure/external/free-search-hub.provider.js";
 
 const discoveryLogger = logger.child({ component: "discovery" });
 
@@ -257,15 +257,21 @@ export async function runDiscoveryCycle(): Promise<{ searched: number; failed: n
   let totalNewSources = 0;
   let failed = 0;
 
-  for (const query of queries) {
+  const discoveredSources = queries.length ? await loadHubDiscoveredSources() : [];
+  for (const [index, query] of queries.entries()) {
     try {
       discoveryLogger.debug({ query: query.query, language: query.language }, "Executing search");
 
       const results = await searchWeb(query.query, config.discovery.maxResultsPerQuery);
+      if (index === 0) {
+        const seen = new Set(results.map(result => result.url));
+        results.unshift(...discoveredSources.filter(source => !seen.has(source.url)));
+      }
 
       discoveryLogger.debug({ query: query.query, results: results.length }, "Search completed");
 
       let newSourcesFromQuery = 0;
+      const reviews: Array<{ searchId: string; url: string; status: "converted" | "irrelevant" }> = [];
 
       for (const result of results) {
         if (totalNewSources >= config.discovery.maxNewSourcesPerRun) break;
@@ -326,10 +332,11 @@ export async function runDiscoveryCycle(): Promise<{ searched: number; failed: n
               },
             });
             if (sourceId) {
+              if (result.hubResult) reviews.push({ ...result.hubResult, status: "converted" });
               newSourcesFromQuery++;
               totalNewSources++;
             }
-          }
+          } else if (result.hubResult) reviews.push({ ...result.hubResult, status: "irrelevant" });
 
           totalResults++;
         } catch (urlError) {
@@ -337,6 +344,7 @@ export async function runDiscoveryCycle(): Promise<{ searched: number; failed: n
         }
       }
 
+      await reportHubSources(reviews);
       await updateDiscoveryQueryRun(query.id, results.length > 0);
       discoveryLogger.debug({ query: query.query, newSources: newSourcesFromQuery }, "Query processed");
     } catch (error) {
