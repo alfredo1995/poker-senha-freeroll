@@ -160,6 +160,26 @@ async function getHubEngine(): Promise<HubEngine> {
   return enginePromise;
 }
 
+async function searchHub(query: Parameters<HubEngine["search"]>[0]): ReturnType<HubEngine["search"]> {
+  const base = process.env.SEARCH_HUB_URL;
+  const apiKey = process.env.SEARCH_HUB_API_KEY;
+  if (!base && !apiKey) return (await getHubEngine()).search(query);
+  if (!base || !apiKey) throw new Error("Configure SEARCH_HUB_URL e SEARCH_HUB_API_KEY juntos");
+  const endpoint = new URL("/api/search", base);
+  if (endpoint.protocol !== "https:" && !["localhost", "127.0.0.1"].includes(endpoint.hostname)) {
+    throw new Error("SEARCH_HUB_URL precisa usar HTTPS");
+  }
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+    body: JSON.stringify(query),
+    redirect: "error",
+    signal: AbortSignal.timeout(20000),
+  });
+  if (!response.ok) throw new Error(`Free Search Hub respondeu HTTP ${response.status}`);
+  return response.json() as ReturnType<HubEngine["search"]>;
+}
+
 /**
  * Provider-agnostic web search used by the discovery cycle.
  *
@@ -175,8 +195,7 @@ export async function searchWeb(query: string, count = 20): Promise<SearchResult
   }
 
   try {
-    const engine = await getHubEngine();
-    const response = await engine.search({
+    const response = await searchHub({
       query,
       options: {
         maxResults: Math.min(Math.max(count, 1), 50),
