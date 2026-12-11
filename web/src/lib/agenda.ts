@@ -60,24 +60,13 @@ export function selectAgenda<T extends FreerollTournament>(
       : isNoPasswordRequired(tournament) ? "open"
       : tournament.entryType === "password" ? "waiting" : null;
     const matchesEntry = !entryFilter || entry === entryFilter;
-
-    let visibleForThis: T[] = [];
-    if (dateFilter === "all") {
-      if (matchesEntry) visibleForThis = [tournament];
-    } else if (dates[dateFilter] && matchesEntry) {
-      visibleForThis = [tournament];
-    }
-
-    if (visibleForThis.length > 0) {
-      visible.push(tournament);
-      counts.all++;
-
+    if (matchesEntry) {
       for (const date of DATE_FILTERS) {
-        if (date !== "all" && dates[date]) counts[date]++;
+        if (dates[date]) counts[date]++;
       }
-
-      if (entry) counts[entry]++;
     }
+    if (dates[dateFilter] && entry) counts[entry]++;
+    if (dates[dateFilter] && matchesEntry) visible.push(tournament);
   }
 
   return { visible: sortAgenda(visible), counts };

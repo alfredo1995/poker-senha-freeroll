@@ -1,13 +1,13 @@
 import { DATE_FILTERS, ENTRY_FILTERS, type AgendaCounts, type DateFilter, type EntryFilter } from "@/lib/agenda";
 
 const labels = {
-  all: "todos",
-  today: "hoje",
-  late_registration: "registroTardio",
-  upcoming: "agendados",
-  available: "comSenha",
-  open: "abertos",
-  waiting: "aguardandoSenha",
+  all: "all",
+  today: "today",
+  late_registration: "lateRegistration",
+  upcoming: "upcoming",
+  available: "withPassword",
+  open: "openFreerolls",
+  waiting: "awaitingPassword",
 };
 
 export function AgendaFilters({ date, entry, counts, onDate, onEntry, t }: {

@@ -29,7 +29,7 @@ jobs:
       LLM_BASE_URL: ${{ secrets.LLM_BASE_URL }}
       LLM_MODEL: ${{ secrets.LLM_MODEL }}
       LLM_TEMPERATURE: ${{ secrets.LLM_TEMPERATURE }}
-      LLM_MAX_TOKENS: ${{ secrets.LLM_MAX_TOKENS }}
+      LLM_MAX_TOKENS: "500"
       PUBLISHER_API_URL: https://www.senhafreeroll.com
       PUBLISHER_API_KEY: ${{ secrets.TOURNAMENT_PUBLISHER_API_KEY || secrets.PUBLISHER_API_KEY }}
       PUBLISHER_BATCH_SIZE: ${{ secrets.PUBLISHER_BATCH_SIZE }}
