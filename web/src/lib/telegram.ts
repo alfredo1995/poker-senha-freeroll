@@ -47,10 +47,11 @@ function buildTelegramCaption(tournament: FreerollTournament): string {
   const name = tournament.name.replace(/\s+/g, " ").trim();
   const prize = prizeLine(tournament);
 
-  // Password handling with inline code block for easy copy
+   // Password as clickable button
   let passwordLine: string;
   if (tournament.passwordStatus === "available" && tournament.password) {
-    passwordLine = `<b>🔑 Senha:</b> <code>${tournament.password.trim()}</code>`;
+    const password = tournament.password.trim();
+    passwordLine = `<b>🔑 Senha:</b> <a href="data:text/plain,${encodeURIComponent(password)}">${password}</a>`;
   } else if (isNoPasswordRequired(tournament)) {
     passwordLine = "<b>🔑 Senha:</b> <i>Freeroll aberto</i>";
   } else if (tournament.passwordStatus === "none") {
