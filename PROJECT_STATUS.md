@@ -1,32 +1,36 @@
-﻿# Estado do SENHA FREEROLL POKER em 10 de dezembro de 2026
+﻿# SENHA FREEROLL POKER em produção
 
-## Produção
+Validação de 10 de dezembro de 2026, no horário de Brasília.
 
-- O GitHub confirmou que a Vercel publicou a correção do deploy Hobby no commit `d73049d`. O domínio oficial retornou HTTP 200 no navegador desktop e mobile. [Deploy da Vercel](https://vercel.com/alfredo-gomes-projects-e1fd16c7/senha-freeroll-poker/4rzsuZtWiW7BAe9GwCL93eW9sQeb)
-- A agenda do domínio ainda usa a coleta temporária. A API pública retorna `persistenceEnabled: false` e `Unregistered API key`, e `/api/status` responde `ok: false`. A mesma aplicação executada localmente leu o projeto Supabase existente com a credencial já configurada em `web/.env.local`. [Agenda em produção](https://www.senhafreeroll.com/api/tournaments)
-- A execução manual de `cron-scan.yml` chegou ao endpoint autenticado e recebeu HTTP 401 antes de verificar o Telegram. A Vercel e o ambiente `CRON_SECRET` do GitHub precisam usar a mesma credencial autorizada. A entrega de teste continua pendente. [Execução manual da coleta](https://github.com/alfredo1995/poker-senha-freeroll/actions/runs/48628194915)
+## Persistência e publicação
 
-## Dados e validação
+- A Vercel passou a usar o par de URL e chave da Data API que já funcionava localmente. `SUPABASE_DATA_API_URL` e `SUPABASE_DATA_API_SERVICE_ROLE_KEY` estão configuradas no projeto de produção e no ambiente do Discovery. As APIs de produção confirmaram `ok: true` e `persistenceEnabled: true`. [Site](https://www.senhafreeroll.com) · [Status](https://www.senhafreeroll.com/api/status) · [Agenda](https://www.senhafreeroll.com/api/tournaments)
+- Os 277 torneios da captura correspondem ao fallback de fontes públicas identificado por `persistenceEnabled: false` e `Unregistered API key`. O frontend agora lê a agenda do Supabase no domínio oficial.
+- A consulta não autenticada à API de Actions devolvia 404 para o repositório privado. A credencial existente do GitHub autenticou a consulta dos logs e os disparos manuais. [Automações](https://github.com/alfredo1995/poker-senha-freeroll/actions)
+- O primeiro ciclo autenticado publicou oito torneios com zero falhas. Os oito foram encontrados na API pública da agenda. Dois reenvios concorrentes de um evento real mantiveram o mesmo ID, uma linha no banco e a senha. [Discovery com oito publicações](https://github.com/alfredo1995/poker-senha-freeroll/actions/runs/48693477957)
+
+## Banco e agenda
 
 | Medição | Resultado observado |
 |---|---|
-| Fontes ativas no Supabase | 524 após os ciclos locais, 24 acima da leitura inicial |
-| Fontes consultadas pelo fallback público | 91 no ciclo observado |
-| Torneios no Supabase | 347, com 18 futuros e 19 visíveis na agenda local, que inclui eventos recém-iniciados |
-| Senhas com formato válido | 17 na agenda persistida e 44 no fallback observado em produção |
-| Consultas em `discovery_queries` | 6.109 entradas, com 101 identidades distintas antes da migração |
-| Validação de atualização | Três publicações de um torneio real mantiveram o mesmo ID, uma única linha e a senha registrada |
-| Hub | 21 adaptadores no catálogo. DuckDuckGo, Jina, Tavily e Exa retornaram resultados em buscas reais sem Brave |
+| Supabase | 594 torneios gravados em leitura após a coleta e 561 fontes ativas |
+| Agenda pública | 260 torneios visíveis e 27 com código de senha na validação desktop e mobile |
+| Filtro **Com senha** | 177 cartões, incluindo 150 identificados como **Freeroll aberto** |
+| Consultas do Discovery | 101 identidades após a migração `009`, com 6.008 redundâncias consolidadas e backup das 6.109 linhas originais fora do Git |
+| Torneios de mesma sala, nome e início | Sete linhas redundantes removidas da agenda. As linhas originais e seus alertas estão arquivados em `freeroll_archive.tournament_duplicates`. O índice único está ativo. |
+| Hub | 21 adaptadores na revisão `e073f5f`. DuckDuckGo, Jina, Tavily e Exa retornaram resultados em buscas reais. |
 
-O Discovery Engine publicou lotes reais por meio do frontend local conectado ao Supabase existente. Um ciclo encontrou 10 fontes pela busca e nove pela expansão de links. O publisher usa o registro de publicações para reenviar somente eventos novos ou atualizados. O teste com dados reais encontrou duas publicações pendentes e as concluiu sem reenviar as já registradas.
+As migrações de produção habilitaram a proteção de senha em escritas concorrentes, o controle de entrega com senha e a unicidade das consultas e dos torneios. A data do torneio faz parte da identidade. A migração escolhe a entrada com senha disponível e usa a mais recente quando as evidências têm a mesma prioridade.
 
-O GitHub Actions instalou e compilou o snapshot fixado do Hub. A execução manual encontrou uma credencial inválida na consulta ao Supabase. A configuração do workflow passou a usar os secrets `SUPABASE_DATA_API_URL` e `SUPABASE_DATA_API_SERVICE_ROLE_KEY`, preenchidos com a configuração existente já validada localmente. [Execução manual do Discovery](https://github.com/alfredo1995/poker-senha-freeroll/actions/runs/48630738330)
+## Operação na nuvem
 
-Os testes unitários, a checagem TypeScript e os builds foram executados no site e no Discovery Engine. As duas novas migrações foram executadas em PostgreSQL local com dados de validação, incluindo consolidação de duplicatas, preservação de senha e reservas de alertas separadas. O Discovery Engine tem um comando ESLint sem arquivo de configuração no repositório.
+- A coleta manual importou 28 registros de cinco páginas pelo coletor adicional. A etapa principal coletou 270, gravou 264 identidades e terminou sem erros de entrega. [Coleta em produção](https://github.com/alfredo1995/poker-senha-freeroll/actions/runs/48694391532)
+- A reexecução após as migrações encontrou nove novas fontes e confirmou que o publisher tinha processado todas as entradas elegíveis. Cinco fontes bloquearam o crawler naquele ciclo. [Discovery após as migrações](https://github.com/alfredo1995/poker-senha-freeroll/actions/runs/48694394668)
+- O bot e o canal responderam ao diagnóstico. O Telegram confirmou uma única mensagem identificada como teste, com ID `59`. As verificações seguintes usaram diagnóstico sem repetir o teste.
+- Os workflows usam runners Linux e cache de dependências para reduzir o consumo de minutos. O agendamento do GitHub é aproximado e separado da antecedência configurada para o lembrete. Nenhum plano, crédito ou serviço pago foi contratado.
 
-## Operação e pendências
+## Testes
 
-- As credenciais e suas localizações estão documentadas no README. A credencial da Data API serviu para leitura e gravação, mas o token administrativo local do Supabase retornou HTTP 401 na API de gestão.
-- As migrações `web/supabase/migrations/20261210_preserve_passwords_and_track_alerts.sql` e `discovery-engine/supabase/migrations/009_discovery_query_identity.sql` aguardam acesso administrativo ao Supabase de produção.
-- O acesso administrativo à Vercel é necessário para validar as variáveis usadas pelo deploy. Depois de restabelecer a persistência e a autenticação da coleta, valide o domínio e a entrega de teste pelo workflow. A agenda exibe o aviso enquanto serve dados sem persistência.
-- Nenhum plano, crédito ou serviço pago foi contratado. O GitHub executa a coleta horária e o ciclo do Discovery a cada quatro horas, sujeitos ao agendamento da plataforma. Os alertas usam a primeira execução disponível após a antecedência configurada.
+102 testes do site e 40 do Discovery, builds e checagens TypeScript concluídos. As migrações foram exercitadas em PostgreSQL local e verificadas por consulta de catálogo no Supabase após aplicação. O comando ESLint do Discovery existe, com configuração ausente no repositório. A validação em Chromium desktop e mobile confirmou a persistência, o filtro de senha, a ausência do aviso temporário e zero erros de página.
+
+As configurações e os comandos locais estão no [README](./README.md). A associação da CLI da Vercel ao projeto fica no diretório ignorado `.vercel`.

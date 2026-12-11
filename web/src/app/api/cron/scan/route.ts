@@ -80,6 +80,8 @@ export async function GET(request: Request) {
     const lead = alertLeadMinutes();
 
     const now = Date.now();
+    const from = new Date(now).toISOString();
+    const until = new Date(now + lead * 60_000).toISOString();
     const todayParts = new Intl.DateTimeFormat("en-CA", {
       timeZone: "America/Sao_Paulo",
       year: "numeric",
@@ -94,7 +96,7 @@ export async function GET(request: Request) {
       .select(
         "id, room, name, start_at, guaranteed_usd, buy_in_usd, password, password_status, password_available_at, entry_type, source_name, source_url, updated_at",
       )
-      .gte("start_at", new Date(now).toISOString())
+      .gt("start_at", until)
       .gte("start_at", dayStart)
       .lt("start_at", dayEnd)
       .or("password_status.eq.available,and(password_status.eq.pending,password_available_at.not.is.null),password_status.eq.none")
@@ -164,19 +166,23 @@ export async function GET(request: Request) {
     const releasedIds = (passwordReleaseRows as TournamentRow[]).map((row) => row.id);
     const missingPassword = new Set<string>();
     const sentWithPassword = new Set<string>();
+    const sentReminder = new Set<string>();
     for (let offset = 0; offset < releasedIds.length; offset += 40) {
       const { data: deliveries, error } = await supabase.from("alert_deliveries")
-        .select("tournament_id, included_password").eq("status", "sent")
+        .select("tournament_id, included_password, lead_minutes").eq("status", "sent")
         .in("tournament_id", releasedIds.slice(offset, offset + 40));
       if (error) throw error;
       for (const delivery of deliveries ?? []) {
         if (delivery.included_password === false) missingPassword.add(delivery.tournament_id);
         if (delivery.included_password === true) sentWithPassword.add(delivery.tournament_id);
+        if (delivery.lead_minutes === lead) sentReminder.add(delivery.tournament_id);
       }
     }
     for (const row of (passwordReleaseRows as TournamentRow[])) {
       const tournament = toTournament(row);
-      if (!tournament.password || !missingPassword.has(row.id) || sentWithPassword.has(row.id)) continue;
+      if (!tournament.password || !shouldNotifyTournament(tournament) || !missingPassword.has(row.id) || sentWithPassword.has(row.id)) continue;
+      // A reminder that is due will include the newly available password.
+      if (Date.parse(row.start_at) <= Date.parse(until) && !sentReminder.has(row.id)) continue;
       
       const { data: claim, error: claimError } = await supabase
         .from("alert_deliveries")
@@ -226,8 +232,6 @@ export async function GET(request: Request) {
     }
 
     // Catch up on still-upcoming reminders after a late or missed run.
-    const from = new Date(now).toISOString();
-    const until = new Date(now + lead * 60_000).toISOString();
     const { data, error } = await supabase
       .from("tournaments")
       .select(
@@ -310,6 +314,7 @@ export async function GET(request: Request) {
       collected: scraped.length,
       saved,
       skipped,
+      leadMinutes: lead,
       sourcesFailed: sourceFailures.length,
       dailyTournamentsSent: dailySent,
       dailyTournamentsFailed: dailyFailed,

@@ -278,7 +278,9 @@ Os alertas de antecedência saem na primeira execução após o horário desejad
 
 ### Migrações do banco existente
 
-Confira as migrações em `web/supabase/migrations` e `discovery-engine/supabase/migrations`. A migração web `20261210_preserve_passwords_and_track_alerts.sql` protege senhas em atualizações concorrentes e registra se uma entrega do Telegram já incluiu a senha. A migração `009_discovery_query_identity.sql` corrige a identidade de consultas por sala, inclusive quando a sala está vazia. Aplique cada revisão uma vez no projeto existente. `PROJECT_STATUS.md` registra a situação validada em produção.
+Confira as migrações em `web/supabase/migrations` e `discovery-engine/supabase/migrations`. A migração web `20261210_preserve_passwords_and_track_alerts.sql` protege senhas em atualizações concorrentes e registra quando uma entrega do Telegram incluiu a senha. A `20261210230000_merge_duplicate_tournament_rows.sql` arquiva as linhas e alertas originais em `freeroll_archive`, consolida eventos de mesma sala, nome e início e estabelece um índice único. A `009_discovery_query_identity.sql` garante a unicidade de consultas inclusive quando a sala está vazia. `PROJECT_STATUS.md` registra as validações de produção.
+
+O filtro **Com senha** inclui freerolls abertos. O cartão mantém a indicação **Freeroll aberto** e a contagem de senhas efetivamente publicadas vem dos códigos disponíveis na agenda.
 
 ```bash
 git add -A
