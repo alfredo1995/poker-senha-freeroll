@@ -55,7 +55,8 @@ export async function GET(request: Request) {
   }
 
   try {
-    if (new URL(request.url).searchParams.get("telegramDiagnostic") === "1") {
+    const params = new URL(request.url).searchParams;
+    if (params.get("telegramDiagnostic") === "1") {
       const token = process.env.TELEGRAM_BOT_TOKEN;
       if (!token) return NextResponse.json({ error: "TELEGRAM_BOT_TOKEN ausente." }, { status: 503 });
       const base = `https://api.telegram.org/bot${token}`;
@@ -72,9 +73,12 @@ export async function GET(request: Request) {
     const token = process.env.TELEGRAM_BOT_TOKEN;
     const chatId = process.env.TELEGRAM_CHAT_ID;
     const telegramConfigOk = Boolean(token && chatId);
+    const alertsOnly = params.get("alertsOnly") === "1";
 
     const supabase = getSupabase();
-    const { tournaments: scraped, outcomes } = await collectTournaments();
+    const { tournaments: scraped, outcomes } = alertsOnly
+      ? { tournaments: [], outcomes: [] }
+      : await collectTournaments();
     const { saved, skipped } = await upsertTournamentsResilient(scraped);
     if (!telegramConfigOk) return NextResponse.json({ collected: scraped.length, saved, skipped, telegramConfigOk }, { status: 503 });
     const lead = alertLeadMinutes();
@@ -91,7 +95,7 @@ export async function GET(request: Request) {
     const today = Object.fromEntries(todayParts.map(({ type, value }) => [type, value]));
     const dayStart = new Date(`${today.year}-${today.month}-${today.day}T00:00:00-03:00`).toISOString();
     const dayEnd = new Date(Date.parse(dayStart) + 24 * 60 * 60_000).toISOString();
-    const { data: todayRows, error: todayError } = await supabase
+    const { data: todayRows, error: todayError } = alertsOnly ? { data: [], error: null } : await supabase
       .from("tournaments")
       .select(
         "id, room, name, start_at, guaranteed_usd, buy_in_usd, password, password_status, password_available_at, entry_type, source_name, source_url, updated_at",
@@ -302,7 +306,7 @@ export async function GET(request: Request) {
     // Daily donation request to the Telegram channel (once per day, best-effort).
     let donationRequested = false;
     try {
-      if (await shouldSendDonationToday()) {
+      if (!alertsOnly && await shouldSendDonationToday()) {
         await sendDonationRequest();
         donationRequested = true;
       }
@@ -315,6 +319,7 @@ export async function GET(request: Request) {
       saved,
       skipped,
       leadMinutes: lead,
+      alertsOnly,
       sourcesFailed: sourceFailures.length,
       dailyTournamentsSent: dailySent,
       dailyTournamentsFailed: dailyFailed,

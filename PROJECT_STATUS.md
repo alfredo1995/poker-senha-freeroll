@@ -13,8 +13,8 @@ Validação de 10 de dezembro de 2026, no horário de Brasília.
 
 | Medição | Resultado observado |
 |---|---|
-| Supabase | 594 torneios gravados em leitura após a coleta e 561 fontes ativas |
-| Agenda pública | 260 torneios visíveis e 27 com código de senha na validação desktop e mobile |
+| Supabase | 619 torneios gravados, 571 fontes ativas e 350 fontes já monitoradas na leitura após o deploy |
+| Agenda pública | 285 torneios visíveis com 43 códigos de senha na leitura após o deploy |
 | Filtro **Com senha** | 177 cartões, incluindo 150 identificados como **Freeroll aberto** |
 | Consultas do Discovery | 101 identidades após a migração `009`, com 6.008 redundâncias consolidadas e backup das 6.109 linhas originais fora do Git |
 | Torneios de mesma sala, nome e início | Sete linhas redundantes removidas da agenda. As linhas originais e seus alertas estão arquivados em `freeroll_archive.tournament_duplicates`. O índice único está ativo. |
@@ -24,10 +24,10 @@ As migrações de produção habilitaram a proteção de senha em escritas conco
 
 ## Operação na nuvem
 
-- A coleta manual importou 28 registros de cinco páginas pelo coletor adicional. A etapa principal coletou 270, gravou 264 identidades e terminou sem erros de entrega. [Coleta em produção](https://github.com/alfredo1995/poker-senha-freeroll/actions/runs/48694391532)
-- A reexecução após as migrações encontrou nove novas fontes e confirmou que o publisher tinha processado todas as entradas elegíveis. Cinco fontes bloquearam o crawler naquele ciclo. [Discovery após as migrações](https://github.com/alfredo1995/poker-senha-freeroll/actions/runs/48694394668)
+- A coleta manual gravou 264 identidades. A reexecução importou 28 registros pelo coletor adicional, gravou 283 identidades na etapa principal e teve zero envios repetidos e zero falhas de Telegram. [Primeira coleta](https://github.com/alfredo1995/poker-senha-freeroll/actions/runs/48694391532) · [Reexecução](https://github.com/alfredo1995/poker-senha-freeroll/actions/runs/48695152046)
+- A última reexecução do Discovery completou quatro buscas e cinco crawls. A fila de publicação ficou vazia após as oito entregas do primeiro ciclo autenticado. [Discovery reexecutado](https://github.com/alfredo1995/poker-senha-freeroll/actions/runs/48695155937)
 - O bot e o canal responderam ao diagnóstico. O Telegram confirmou uma única mensagem identificada como teste, com ID `59`. As verificações seguintes usaram diagnóstico sem repetir o teste.
-- Os workflows usam runners Linux e cache de dependências para reduzir o consumo de minutos. O agendamento do GitHub é aproximado e separado da antecedência configurada para o lembrete. Nenhum plano, crédito ou serviço pago foi contratado.
+- O Supabase Cron verifica os lembretes a cada minuto quando há torneios próximos. A antecedência confirmada na Vercel é de 10 minutos. Os workflows usam runners Linux e cache de dependências para reduzir o consumo de minutos. Nenhum plano, crédito ou serviço pago foi contratado.
 
 ## Testes
 

@@ -274,11 +274,11 @@ O workflow define `PUBLISHER_API_URL` com o domínio oficial. No desenvolvimento
 | `discovery-engine.yml` | `23 */4 * * *` (UTC), push em `discovery-engine/**` e manual | Instala o Hub da revisão fixada, compila e executa o ciclo sem Redis. O tempo limite é de oito minutos. |
 | Deploy web | push na `main` | Build automático na Vercel (Root Directory = `web`). |
 
-Os alertas de antecedência saem na primeira execução após o horário desejado, enquanto o torneio estiver por começar. Os horários do GitHub Actions são aproximados. A Vercel Hobby limita a frequência do seu próprio agendador. [Limites de cron da Vercel](https://vercel.com/docs/schedules/cron-jobs/usage-and-pricing)
+O Supabase Cron verifica os lembretes a cada minuto quando há torneios próximos. A antecedência em produção vem de `ALERT_LEAD_MINUTES` na Vercel. O job usa `freeroll_scan_auth` no Supabase Vault e chama o endpoint autenticado no modo `alertsOnly`. A coleta completa segue o agendamento do GitHub Actions. [Supabase Cron](https://supabase.com/docs/guides/cron)
 
 ### Migrações do banco existente
 
-Confira as migrações em `web/supabase/migrations` e `discovery-engine/supabase/migrations`. A migração web `20261210_preserve_passwords_and_track_alerts.sql` protege senhas em atualizações concorrentes e registra quando uma entrega do Telegram incluiu a senha. A `20261210230000_merge_duplicate_tournament_rows.sql` arquiva as linhas e alertas originais em `freeroll_archive`, consolida eventos de mesma sala, nome e início e estabelece um índice único. A `009_discovery_query_identity.sql` garante a unicidade de consultas inclusive quando a sala está vazia. `PROJECT_STATUS.md` registra as validações de produção.
+Confira as migrações em `web/supabase/migrations` e `discovery-engine/supabase/migrations`. A migração web `20261210_preserve_passwords_and_track_alerts.sql` protege senhas em atualizações concorrentes e registra quando uma entrega do Telegram incluiu a senha. A `20261210230000_merge_duplicate_tournament_rows.sql` arquiva as linhas e alertas originais em `freeroll_archive`, consolida eventos de mesma sala, nome e início e estabelece um índice único. A `20261210231000_schedule_telegram_reminders.sql` registra o job de lembretes. A `009_discovery_query_identity.sql` garante a unicidade de consultas inclusive quando a sala está vazia. `PROJECT_STATUS.md` registra as validações de produção.
 
 O filtro **Com senha** inclui freerolls abertos. O cartão mantém a indicação **Freeroll aberto** e a contagem de senhas efetivamente publicadas vem dos códigos disponíveis na agenda.
 
