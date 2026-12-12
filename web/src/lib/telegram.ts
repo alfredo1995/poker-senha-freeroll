@@ -47,39 +47,35 @@ function buildTelegramCaption(tournament: FreerollTournament): string {
   const name = tournament.name.replace(/\s+/g, " ").trim();
   const prize = prizeLine(tournament);
 
-   // Password as clickable button
-  let passwordLine: string;
+  // Password link for the footer line
+  let passwordLink: string;
   if (tournament.passwordStatus === "available" && tournament.password) {
     const password = tournament.password.trim();
-    passwordLine = `<b>🔑 Senha:</b> <a href="data:text/plain,${encodeURIComponent(password)}">${password}</a>`;
+    passwordLink = `<a href="data:text/plain,${encodeURIComponent(password)}">🔑 Senha</a>`;
   } else if (isNoPasswordRequired(tournament)) {
-    passwordLine = "<b>🔑 Senha:</b> <i>Freeroll aberto</i>";
+    passwordLink = `<i>🔑 Freeroll aberto</i>`;
   } else if (tournament.passwordStatus === "none") {
-    passwordLine = "<b>🔑 Senha:</b> <i>Sem senha</i>";
+    passwordLink = `<i>🔑 Sem senha</i>`;
   } else if (tournament.passwordAvailableAt) {
-    passwordLine = `<b>🔑 Senha:</b> <i>Liberada às ${time(tournament.passwordAvailableAt)} ${TZ_LABEL}</i>`;
+    passwordLink = `<i>🔑 Liberada às ${time(tournament.passwordAvailableAt)} ${TZ_LABEL}</i>`;
   } else {
-    passwordLine = "<b>🔑 Senha:</b> <i>Aguardando</i>";
+    passwordLink = `<i>🔑 Aguardando</i>`;
   }
 
-  // Build caption with icons
   const lines = [
     `<b>🏷 ${tournament.room}</b> | ${start ? `${time(start)} ${TZ_LABEL}` : "Horário não divulgado"}`,
     `<b>📅</b> ${(start ? date(start) : tournament.scheduleDate ?? "")}`,
     `<b>🏆</b> ${name}`,
     `<b>💰 Premiação:</b> ${prize}`,
-    passwordLine,
-    "", // separator
-    `<b>🌐</b> <a href="${tournament.sourceUrl || SITE_URL}">Ver no site</a> | <b>💚</b> <a href="${DONATION_URL}">Apoie via PIX</a>`,
+    "",
+    `<b>🌐</b> <a href="${tournament.sourceUrl || SITE_URL}">Site</a> | <b>💚</b> <a href="${DONATION_URL}">Apoie</a> | ${passwordLink}`,
   ];
 
   const caption = lines.join("\n");
 
-  // Telegram caption limit is 1024 chars; truncate if needed (keep footer)
   if (caption.length <= 1024) return caption;
 
-  // Truncate tournament name if too long
-  const footer = "\n\n<b>🌐</b> <a href=\"${SITE_URL}\">Ver no site</a> | <b>💚</b> <a href=\"${DONATION_URL}\">Apoie via PIX</a>";
+  const footer = `\n\n<b>🌐</b> <a href="${SITE_URL}">Site</a> | <b>💚</b> <a href="${DONATION_URL}">Apoie</a> | ${passwordLink}`;
   const maxNameLen = 1024 - (caption.length - name.length) - footer.length;
   if (maxNameLen > 20) {
     const shortName = name.slice(0, maxNameLen) + "…";
@@ -88,20 +84,18 @@ function buildTelegramCaption(tournament: FreerollTournament): string {
       `<b>📅</b> ${(start ? date(start) : tournament.scheduleDate ?? "")}`,
       `<b>🏆</b> ${shortName}`,
       `<b>💰 Premiação:</b> ${prize}`,
-      passwordLine,
       "",
-      `<b>🌐</b> <a href="${tournament.sourceUrl || SITE_URL}">Ver no site</a> | <b>💚</b> <a href="${DONATION_URL}">Apoie via PIX</a>`,
+      `<b>🌐</b> <a href="${tournament.sourceUrl || SITE_URL}">Site</a> | <b>💚</b> <a href="${DONATION_URL}">Apoie</a> | ${passwordLink}`,
     ];
     return shortLines.join("\n");
   }
 
-  // Fallback: minimal caption
   return [
     `<b>${tournament.room}</b> | ${start ? `${time(start)} ${TZ_LABEL}` : "Horário não divulgado"}`,
     name,
     prize,
-    passwordLine,
-    `<a href="${DONATION_URL}">💚 PIX</a>`,
+    "",
+    `<a href="${DONATION_URL}">💚 Apoie</a> | ${passwordLink}`,
   ].join("\n");
 }
 
